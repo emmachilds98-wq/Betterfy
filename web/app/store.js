@@ -24,7 +24,7 @@ const store = (() => {
 /* Which slices repaint which screen. `ui.<screen>` always repaints that screen
  * (and only it); the shared slices are listed here. A screen not listed for a
  * slice ignores it. */
-const STORE_SCREENS = ['inbox', 'tidy', 'new', 'discover', 'shuffle', 'lists', 'engine', 'history', 'sources'];
+const STORE_SCREENS = ['inbox', 'tidy', 'new', 'discover', 'shuffle', 'lists', 'engine', 'history', 'sources', 'top'];
 const STORE_WATCH = {
   lib:     STORE_SCREENS,
   reports: STORE_SCREENS,

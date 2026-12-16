@@ -46,6 +46,7 @@ const liked = [];
 for (const g of Object.keys(want)) for (const id of (byG[g]||[]).slice(20, 26)) liked.push(mkTrack(id));
 for (const p of playlists) liked.push(...p.tracks.slice(0, 3));
 const page = items => ({ items, next:null, total:items.length });
+const topTracks = [...playlists.flatMap(p => p.tracks.slice(0, 5)), ...liked.slice(0, 12)].sort(() => rnd() - 0.5).slice(0, 50);
 async function shoot(b, FORM, THEME) {
   const srv = http.createServer((q, r) => { let f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html';
     fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, {'content-type': f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':f.endsWith('.json')?'application/json':f.endsWith('.svg')?'image/svg+xml':'application/octet-stream'}); r.end(b); }); }).listen(0);
@@ -64,6 +65,8 @@ async function shoot(b, FORM, THEME) {
       else if (p === '/me/playlists') body = page(playlists.map(({tracks, ...x}) => x));
       else if (/^\/playlists\/[^/]+\/(items|tracks)$/.test(p)) { const pl = playlists.find(x => x.id === p.split('/')[2]); body = page(pl.tracks.map(t => ({ added_at:'2024-03-01T00:00:00Z', item:t }))); }
       else if (p === '/me/tracks') body = page(liked.map(t => ({ added_at:'2024-05-01T00:00:00Z', track:t })));
+      // Top songs: a ranking drawn from the playlists and liked songs, so genres show (offset 49 is the second page).
+      else if (p === '/me/top/tracks') body = u.searchParams.get('offset') === '0' ? page(topTracks) : page([]);
       else if (p.startsWith('/me/top/') || p.startsWith('/me/player/recently')) body = page([]);
       else body = page([]);
       return route.fulfill({ status:200, contentType:'application/json', body: JSON.stringify(body) });
@@ -82,13 +85,19 @@ async function shoot(b, FORM, THEME) {
   const cdp = FORM === 'phone' ? await ctx.newCDPSession(pg) : null;
   const touchBack = () => cdp?.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   // The four tabs, then Library's two sub-screens (Engine is a Settings section).
-  const views = ['inbox','tidy','discover','lists','new','shuffle'];
+  const views = ['inbox','tidy','discover','lists','new','shuffle','top'];
   for (const v of views) {
     await pg.evaluate(v => { try { go(v); } catch (e) { console.log(e); } }, v);
     await pg.waitForTimeout(700);
     await pg.screenshot({ path: path.join(OUT, `${FORM}-${THEME}-${v}.png`), fullPage: true });
     await touchBack();
   }
+  // Top songs with one genre picked.
+  await pg.evaluate(() => { S.topGenre = BetterfyScreens.top.rankByGenre(TOP.data?.short_term ?? [], topIndex(), topPicks()).genres[0]?.name ?? null; go('top'); render(); });
+  await pg.waitForTimeout(500);
+  await pg.screenshot({ path: path.join(OUT, `${FORM}-${THEME}-top-genre.png`), fullPage: true });
+  await pg.evaluate(() => { S.topGenre = null; });
+  await touchBack();
   // Discover with picks (Wave F): the card, then every pick as a playable row. The fake
   // library stands in for a run's results, so no Deezer or Last.fm is asked.
   await pg.evaluate(() => {

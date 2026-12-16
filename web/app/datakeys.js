@@ -33,6 +33,8 @@ const DATA_KEYS = [
   { where:'idb', key:'actions', name:'History', group:'Your library', why:'History: every change Betterfy made to your Spotify playlists, with what is needed to undo it.' },
   { where:'idb', key:'offline_queue', name:'Waiting to send (offline)', group:'Your library', why:'Decisions you made with no connection (filings, removals, unlikes), kept until the page is next open and online and then sent to Spotify once each. Empty the rest of the time. The page itself is kept for offline use in the browser\'s cache under "betterfy-shell-<build>".' },
   { where:'idb', key:'feedback', name:'Skips and turn-downs', group:'Your library', why:'Tracks you skipped or turned down for a playlist, and filings you accepted, so the same suggestion is not made again.' },
+  { where:'idb', key:'top_tracks', name:'Your top songs', group:'Your library', why:'Your top tracks from Spotify for the last 4 weeks, 6 months and year, for Top songs, kept for four hours.' },
+  { where:'local', key:'bf_lfm_user', name:'Your Last.fm user name', group:'Your library', why:'Your Last.fm user name, if you added one on Top songs, to show play counts. Sent only to Last.fm.' },
   { where:'idb', key:'listening_raw', name:'What you play (top artists, recent)', group:'Your library', why:'Your top artists and recently played tracks from Spotify, used to put what you actually play first.' },
   { where:'local', key:'bf_axes', name:'Playlist types', group:'Your library', why:'What kind of playlist each one is (genre, mood, occasion...), as you set it.' },
   { where:'local', key:'bf_allsongs', name:'All Songs playlist', group:'Your library', why:'The id of the "all songs" playlist Betterfy keeps for you, so it updates that one instead of making another.' },
@@ -118,7 +120,7 @@ const DATA_KEYS = [
 /** Who outside this device hears from the page, and what they are sent. */
 const DATA_SERVICES = [
   { name:'Spotify', what:'Your sign-in. The page reads your profile, playlists, liked songs, top artists, recently played and playback; it writes to your playlists and liked songs only when you tap (every write is in History).' },
-  { name:'Last.fm', what:'Artist names, to fetch their genre tags and similar artists, with the shared key or your own.' },
+  { name:'Last.fm', what:'Artist names, to fetch their genre tags and similar artists, with the shared key or your own. Your Last.fm user name too, only if you added it on Top songs for play counts.' },
   { name:'Wikidata', what:'Spotify artist ids, in batches, to find genres and MusicBrainz ids. No key.' },
   { name:'ListenBrainz', what:'MusicBrainz artist ids, for similar artists. No key.' },
   { name:'Deezer', what:'Track ISRCs, to find related artists and, when Listening is on, the 30-second previews it listens to on this device. No key.' },
