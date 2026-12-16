@@ -1,0 +1,25 @@
+/* Top songs (web/screens/top.mjs) */
+  .tp-win{margin:4px 0 14px}
+  .tp-genres{margin:0 0 18px; max-width:100%}
+  .tp-head{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:6px 0 10px}
+  .tp-head h2{margin:0}
+  .tp-head .hint{margin:4px 0 0}
+  .tp-list .tp-row{display:flex; align-items:center; gap:12px}
+  .tp-row .tp-n{width:2.2em; text-align:right; color:var(--ink-3); font-size:var(--fs-micro, 12px); flex:none}
+  .tp-row .thumb{width:40px; height:40px; border-radius:6px; flex:none; object-fit:cover}
+  .tp-row .main{min-width:0; flex:1}
+  .tp-row .ttl, .tp-row .sub{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .tp-row .tp-plays{color:var(--ink-2); font-size:12px; white-space:nowrap; flex:none}
+  .tp-row .acts{display:flex; gap:6px; flex:none}
+  .tp-row .acts a.b{text-decoration:none}
+  .tp-fill .tp-n{color:var(--ink-2); font-weight:600}
+  .tp-lfm{margin-top:22px}
+  .tp-lfm summary{cursor:pointer; color:var(--ink-2)}
+  .tp-lfm input{min-width:0; flex:1; max-width:260px}
+  @media (max-width: 560px){
+    .tp-list .tp-row{flex-wrap:nowrap; gap:10px}
+    .tp-row .acts{width:auto} .tp-row .acts .b{flex:none}
+    .tp-row .acts a.b{display:none}
+    .tp-row .tp-n{width:1.6em}
+    .tp-row .thumb{width:36px; height:36px}
+  }

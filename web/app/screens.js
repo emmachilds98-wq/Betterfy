@@ -161,6 +161,9 @@ Object.assign(SCREEN_CTX, {
 });
 // --- /home/inbox ---
 // --- shuffle/discover ---
+// Top songs (web/screens/top.mjs): your own top tracks by genre; the fetch is app/topsongs.js.
+SCREEN_CTX.top = () => ({ S, LS, TOP, esc, $, emptyState, thumbHTML, toast, render, playFrom, gapsCreate,
+  topEnsure, topLfm, topIndex, topPicks, topWeights, diaryCounts: topDiary });
 SCREEN_CTX.shuffle = () => ({ S, LIB, LS, esc, emptyState, isMirrorPlaylist, dedupe, spacedShuffle, shuffleStats, rnd, artistOf,
   mixHeardIn, shuffleMix, shuffleOrder, flowReady, flowNear, rediscoverKick, MIX_MODES, MIX_PAGE, paged, sp, plCall, chunk, logAction, toast, render, syncAllSongsPlaylist,
   get skeleton() { return typeof skeleton === 'function' ? skeleton : undefined; },

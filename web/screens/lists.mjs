@@ -802,9 +802,12 @@ export function view(c) {
   const knows = rows.some(p => p.target);
   const footHTML = `<p class="axcov plfoot"><span class="plfoot-b">${knows ? '<button class="b sm" data-go="engine">How it picks</button>' : ''}
       <button class="b sm" data-act="lshufall">Shuffle everything</button></span></p>`;
+  // Top songs (your own most played, by genre): one line near the top, so it is found without scrolling.
+  const topHTML = `<div class="plrows"><button class="plrow tp-link" type="button" data-go="top"><span class="plmain"><span class="ttl">Your top songs</span>
+      <span class="plmeta">What you play most, and your top 20 in each genre</span></span></button></div>`;
   return `<h1>Library</h1>
     <p class="lede">${needN ? `${needN} playlist${needN === 1 ? '' : 's'} could use a look, listed first. ` : ''}Tap a playlist for its health, sound and shuffle.</p>
-    ${scoreCardHTML(c)}${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}
+    ${scoreCardHTML(c)}${topHTML}${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}
     <div class="plrows">${rows.map(p => plRowHTML(c, p, infos.get(p.id), undecidedIds.has(p.id))).join('')}</div>
     ${c.soundSearchHTML?.() ?? ''}${footHTML}`;
 }

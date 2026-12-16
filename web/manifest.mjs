@@ -37,6 +37,7 @@ export const APP_FILES = [
   'app/discover-engine.js',
   'app/preview.js',
   'app/radar.js',
+  'app/topsongs.js',
   'app/tagshare.js',
   'app/sync.js',
   'app/sync-tags.js',
