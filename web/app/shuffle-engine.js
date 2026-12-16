@@ -320,7 +320,7 @@ async function syncAllSongsPlaylist() {
   const savedAxes = JSON.parse(LS.getItem('bf_axes') || '{}');
   savedAxes[pl.id] = { axis:'context', target:false, at:Date.now() };
   LS.setItem('bf_axes', JSON.stringify(savedAxes));
-  R = buildReports(LIB, CFG, TAGS);
+  await refreshReports();   // in the worker: on a big library this was a 3 s freeze
   S.shufPl = pl.id; S.shufCache = null;
   const say = [];
   if (adding.length) say.push(`${adding.length} track${adding.length===1?'':'s'} added`);
