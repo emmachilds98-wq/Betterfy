@@ -556,17 +556,27 @@ async function fillMaest(deps, record, track = {}) {
 return { MAEST_VERSION, MAEST_FILE, MAEST_LABELS_FILE, MAEST_PATCH_FRAMES, MAEST_PATCH_HOP, MAEST_MIN_FRAMES, MAEST_MEAN, MAEST_STD, INPUT_NAME, ACT_OUTPUT, EMB_OUTPUT, maestPatches, createMaestEar, pickMaestOutputs, hearMaest, needsMaest, fillMaest };
 })();
 globalThis["BetterfyMaest"] = __mod["core/audio/maest.mjs"];
+
+async function loadOrt(first) {
+  let lastErr = null;
+  for (const base of [...new Set([first, "https://unpkg.com/onnxruntime-web@1.31.1/dist/"].filter(Boolean))]) {
+    try {
+      const o = await import(base + 'ort.wasm.bundle.min.mjs');
+      o.env.wasm.numThreads = 1;
+      o.env.wasm.proxy = false;
+      o.env.wasm.wasmPaths = base;
+      return o;
+    } catch (err) { lastErr = err; }
+  }
+  throw lastErr;
+}
 let ort = null, ear = null;
 self.onmessage = async function (e) {
   const m = e.data || {};
   try {
     let result = null, transfer = [];
     if (m.op === 'init') {
-      const base = m.ortBase || "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
-      ort = await import(base + 'ort.wasm.bundle.min.mjs');
-      ort.env.wasm.numThreads = 1;
-      ort.env.wasm.proxy = false;
-      ort.env.wasm.wasmPaths = base;
+      ort = await loadOrt(m.ortBase || "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/");
       ear = await BetterfyMaest.createMaestEar({ ort, modelUrl: m.modelUrl,
         sessionOptions: { executionProviders: ['wasm'], graphOptimizationLevel: 'all' } });
       result = {};

@@ -13,7 +13,7 @@
  * Nothing here changes a suggestion: the records are what the engine's audio
  * component and the learner read, and WP-E2's gate decides when that counts.
  * ======================================================================== */
-const ORT_BASE = '__ORT_BASE__', AUDIO_MODELS = '__AUDIO_MODELS__';
+const ORT_BASE = '__ORT_BASE__', ORT_FALLBACK = '__ORT_FALLBACK__', AUDIO_MODELS = '__AUDIO_MODELS__';
 const AUDIO_MODEL_FILE = 'discogs-effnet-bsdynamic-1.onnx';
 // The heads this build hosts. approachability/engagement are not shipped.
 const AUDIO_HEAD_FILES = { mtg_jamendo_moodtheme: 'mtg_jamendo_moodtheme-discogs-effnet-1.onnx',
