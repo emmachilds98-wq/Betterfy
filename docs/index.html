@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-16-2124">
+<meta name="bf-build" content="2026-12-16-2306">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -1763,6 +1763,39 @@ main:focus{outline:none}
     main[data-view="tidy"] .rows > :not(.row), main[data-view="tidy"] .rows > .row:only-child,
     main[data-view="tidy"] .rows > .row:has(table){grid-column:1 / -1}
   }
+
+/* ---------- phone tidy-up (2026-11-19) ----------
+   File's picks were three tall rows with a number badge, a 62px bar and a
+   reason wrapped to three lines: on a 390px phone pick 3 sat under File/Skip.
+   One line of reason, a narrower score column and a smaller badge keep all
+   three in view. Tidy's rows lose their wide thumbnail gutter. */
+@media (max-width:820px){
+  .swipecard .pick{gap:10px; padding:10px 12px; border-radius:14px}
+  .swipecard .pickw .pick{padding-right:34px}
+  .swipecard .pick .k{width:22px; height:22px; font-size:12px; border-radius:7px}
+  .swipecard .pick .nm{font-size:15px}
+  .swipecard .pick .ax, .swipecard .pick .ax.evline{font-size:12.5px; line-height:1.3;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+  .swipecard .pick .rt{gap:4px}
+  .swipecard .pick .bar{width:40px; height:4px}
+  .swipecard .pickw .nope{top:50%; transform:translateY(-50%); right:4px}
+  .swipecard .famline{margin:14px 0 -6px; font-size:14px}
+  .counter.filecount{margin:0 0 10px}
+  .today .status{row-gap:2px}
+
+  main[data-view="tidy"] .row{gap:10px}
+  main[data-view="tidy"] .row .thumb, main[data-view="tidy"] .row .art{width:44px; height:44px; flex:none; align-self:flex-start; font-size:18px}
+  main[data-view="tidy"] .row .why{font-size:13px}
+  table.cmp{font-size:13px}
+  table.cmp th, table.cmp td{padding-right:8px}
+}
+@media (max-width:820px){
+  .plsugg-head{flex-wrap:nowrap; align-items:center; gap:10px}
+  .plsugg-head h2{min-width:0}
+  .plsugg-head .b{flex:none; white-space:nowrap}
+  .plrow .plmeta{flex-wrap:nowrap; white-space:nowrap; overflow:hidden}
+  .plrow .placts, .plline .placts{flex:none}
+}
 /* "What's helping your picks" (web/screens/helpers.mjs): every source and engine part,
    on or off, at the top of the Settings sheet and of Sources. */
   .helpers{background:var(--surface); border:1px solid var(--line); border-radius:var(--r-3); padding:12px 14px; margin:0 0 16px}
@@ -1844,6 +1877,12 @@ main:focus{outline:none}
     .lp-opt{min-height:44px}
     .lp-opt input[type=checkbox]{width:19px; height:19px}
   }
+
+  /* Spotify requests: today's count by kind. */
+  .reqlist{list-style:none; margin:8px 0; padding:0}
+  .reqlist li{display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-top:1px solid var(--line); font-size:14px}
+  .reqlist li:first-child{border-top:0}
+  .reqlist b{font-variant-numeric:tabular-nums}
 /* Merge and split (BUILD-6 F4): the wizard drawn into the playlist sheet (lists.mjs wizardHTML). */
   .wiz .wizpart{border:1px solid var(--line); border-radius:var(--r-3); padding:12px 12px 10px; background:var(--surface-2)}
   .wiz .wizname input{flex:1; min-width:0}
@@ -1921,6 +1960,31 @@ main:focus{outline:none}
   .teach .teach-choices{display:flex; flex-wrap:wrap; gap:8px}
   .teach .teach-choices .b{min-height:44px; max-width:100%; overflow-wrap:anywhere; text-align:left}
   .teach .teach-pass{color:var(--ink-2)}
+/* Top songs (web/screens/top.mjs) */
+  .tp-win{margin:4px 0 14px}
+  .tp-genres{margin:0 0 18px; max-width:100%}
+  .tp-head{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:6px 0 10px}
+  .tp-head h2{margin:0}
+  .tp-head .hint{margin:4px 0 0}
+  .tp-list .tp-row{display:flex; align-items:center; gap:12px}
+  .tp-row .tp-n{width:2.2em; text-align:right; color:var(--ink-3); font-size:var(--fs-micro, 12px); flex:none}
+  .tp-row .thumb{width:40px; height:40px; border-radius:6px; flex:none; object-fit:cover}
+  .tp-row .main{min-width:0; flex:1}
+  .tp-row .ttl, .tp-row .sub{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .tp-row .tp-plays{color:var(--ink-2); font-size:12px; white-space:nowrap; flex:none}
+  .tp-row .acts{display:flex; gap:6px; flex:none}
+  .tp-row .acts a.b{text-decoration:none}
+  .tp-fill .tp-n{color:var(--ink-2); font-weight:600}
+  .tp-lfm{margin-top:22px}
+  .tp-lfm summary{cursor:pointer; color:var(--ink-2)}
+  .tp-lfm input{min-width:0; flex:1; max-width:260px}
+  @media (max-width: 560px){
+    .tp-list .tp-row{flex-wrap:nowrap; gap:10px}
+    .tp-row .acts{width:auto} .tp-row .acts .b{flex:none}
+    .tp-row .acts a.b{display:none}
+    .tp-row .tp-n{width:1.6em}
+    .tp-row .thumb{width:36px; height:36px}
+  }
 /* soundChip (WP-D4): one compact row per track, "174 BPM · 8A A minor". */
 .snd{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:.15em .45em;font-family:var(--mono);font-size:.78rem;line-height:1.35;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .snd>span{white-space:nowrap}
@@ -2073,7 +2137,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-16-2124</span>
+    <span class="mono">build 2026-12-16-2306</span>
   </p>
 
   <div class="feat">
@@ -2166,7 +2230,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-16-2124</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-16-2306</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2244,7 +2308,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-16-2124. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-16-2306. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -4412,6 +4476,178 @@ function listenRunEntry(kind, vm, { at, startedAt = null, build = '', extra = []
 }
 return { AUTOSCORE, autoScoreWhy, agoWords, autoScoreLine, autoScoreStatus, RUN_KEEP, runHistoryParse, runHistoryAdd, scoreHistory, scoreDiff, runWhen, listenRunEntry };
 })();
+/* ---- core/measure/diary.mjs ---- */
+__mod["core/measure/diary.mjs"] = (function () {
+// The listening diary: real play counts, kept on this device.
+//
+// Spotify's Web API has no play counts. `/me/player/recently-played` returns
+// only the last 50 plays, so a count needs the page to keep each batch it sees
+// and add them up over time. That is all this is: every batch the page reads is
+// merged in, a play is counted once (by its `played_at` and track id), and the
+// totals per track grow from there. Nothing leaves the browser and nothing is
+// pooled across accounts (docs/SMARTER-GENRES-PLAN.md §3).
+//
+// The shape, stored under the IndexedDB key 'listening_diary':
+//
+//   { v: 1,
+//     newest: ms,            // played_at of the newest play kept, 0 when empty
+//     since:  ms,            // played_at of the oldest play ever kept
+//     gaps:   n,             // reads where plays may have been missed (more than
+//                            //   50 since the last read): counts are a floor
+//     plays:  [{ at, id, ctx }],   // newest last; ctx: playlist id or null
+//     tracks: { [id]: { name, artists: [{ id, name }], album, n, first, last } } }
+//
+// `plays` is capped at MAX_PLAYS (oldest go first), but `tracks[id].n` keeps
+// the all-time count, so a capped diary still answers "played most ever".
+// Pure functions only: the page's web/app/diary.js does the reading and
+// storing, and test/diary.test.mjs checks these.
+
+const DIARY_VERSION = 1;
+/** Plays kept with their time. At ~40 bytes each, about 1 MB at the cap:
+ *  years of listening for most people. */
+const MAX_PLAYS = 25000;
+const DIARY_DAY_MS = 24 * 60 * 60 * 1000;
+
+/** An empty diary. */
+function emptyDiary() {
+  return { v: DIARY_VERSION, newest: 0, since: 0, gaps: 0, plays: [], tracks: {} };
+}
+
+/** A stored value back as a diary, or an empty one if it is not a diary. */
+function validDiary(d) {
+  if (!d || d.v !== DIARY_VERSION || !Array.isArray(d.plays) || !d.tracks || typeof d.tracks !== 'object') return emptyDiary();
+  return d;
+}
+
+const ctxId = c => (c?.type === 'playlist' && typeof c.uri === 'string') ? c.uri.split(':').pop() || null : null;
+
+/**
+ * Merge one recently-played answer's `items` into a diary. Returns a new diary
+ * and how many plays were new; the input is not changed. A play already kept
+ * (same time and track) is skipped, and so is anything without a track id or a
+ * readable time. Order of `items` does not matter.
+ */
+function mergePlays(diary, items, { max = MAX_PLAYS } = {}) {
+  const d = validDiary(diary);
+  const seen = new Set();
+  // Only plays at or after the newest kept can be duplicates of kept ones.
+  for (let i = d.plays.length - 1; i >= 0 && d.plays[i].at >= d.newest; i--) seen.add(`${d.plays[i].at}|${d.plays[i].id}`);
+  const fresh = [];
+  for (const it of Array.isArray(items) ? items : []) {
+    const t = it?.track, at = Date.parse(it?.played_at);
+    if (!t?.id || !Number.isFinite(at)) continue;
+    if (at < d.newest) continue;                  // older than what is kept: already counted
+    const k = `${at}|${t.id}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    fresh.push({ at, id: t.id, ctx: ctxId(it.context), t });
+  }
+  if (!fresh.length) return { diary: d, added: 0 };
+  fresh.sort((a, b) => a.at - b.at);
+
+  const tracks = { ...d.tracks };
+  for (const p of fresh) {
+    const was = tracks[p.id];
+    tracks[p.id] = {
+      name: p.t.name ?? was?.name ?? '',
+      artists: (p.t.artists ?? []).map(a => ({ id: a?.id ?? null, name: a?.name ?? '' })),
+      album: p.t.album?.name ?? was?.album ?? '',
+      n: (was?.n ?? 0) + 1,
+      first: was?.first ?? p.at,
+      last: Math.max(was?.last ?? 0, p.at),
+    };
+  }
+  // A full batch (50) whose oldest play is newer than the last kept one means
+  // plays in between were never seen: the counts are a floor from here.
+  const gap = d.newest > 0 && fresh.length >= 50 && fresh[0].at > d.newest ? 1 : 0;
+  let plays = d.plays.concat(fresh.map(({ at, id, ctx }) => ({ at, id, ctx })));
+  if (plays.length > max) plays = plays.slice(plays.length - max);
+  return {
+    diary: { v: DIARY_VERSION, newest: plays[plays.length - 1].at, since: d.since || fresh[0].at,
+             gaps: d.gaps + gap, plays, tracks },
+    added: fresh.length,
+  };
+}
+
+/**
+ * Plays per track id as a Map. With `sinceMs`, only plays at or after that
+ * time (from the timed list); without it, the all-time counts.
+ */
+function playCounts(diary, { sinceMs = null } = {}) {
+  const d = validDiary(diary), out = new Map();
+  if (sinceMs == null) {
+    for (const [id, t] of Object.entries(d.tracks)) if (t?.n > 0) out.set(id, t.n);
+    return out;
+  }
+  for (let i = d.plays.length - 1; i >= 0; i--) {
+    const p = d.plays[i];
+    if (p.at < sinceMs) break;
+    out.set(p.id, (out.get(p.id) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** Plays per playlist id (where Spotify said the play came from a playlist). */
+function playlistCounts(diary, { sinceMs = null } = {}) {
+  const d = validDiary(diary), out = new Map();
+  for (let i = d.plays.length - 1; i >= 0; i--) {
+    const p = d.plays[i];
+    if (sinceMs != null && p.at < sinceMs) break;
+    if (p.ctx) out.set(p.ctx, (out.get(p.ctx) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** The `n` most played tracks, as [{ id, plays, name, artists, album, last }], most first. */
+function topPlayed(diary, { sinceMs = null, n = 20 } = {}) {
+  const d = validDiary(diary);
+  return [...playCounts(d, { sinceMs })]
+    .map(([id, plays]) => ({ id, plays, ...(d.tracks[id] ?? {}) }))
+    .sort((a, b) => b.plays - a.plays || (b.last ?? 0) - (a.last ?? 0) || a.id.localeCompare(b.id))
+    .slice(0, n)
+    .map(({ id, plays, name = '', artists = [], album = '', last = 0 }) => ({ id, plays, name, artists, album, last }));
+}
+
+/** Track ids not played since `sinceMs` among `ids` (e.g. liked songs): the forgotten ones. */
+function notPlayedSince(diary, ids, sinceMs) {
+  const d = validDiary(diary);
+  return (ids ?? []).filter(id => !((d.tracks[id]?.last ?? 0) >= sinceMs));
+}
+
+/** A one-line summary for Settings: plays kept, distinct tracks, and since when. */
+function diarySummary(diary) {
+  const d = validDiary(diary);
+  return { plays: d.plays.length, total: Object.values(d.tracks).reduce((s, t) => s + (t?.n ?? 0), 0),
+           tracks: Object.keys(d.tracks).length, since: d.since || null, gaps: d.gaps };
+}
+
+/** Plays in the window before the diary is used for listening weights: below
+ *  this, Spotify's own last 50 plays say as much. */
+const DIARY_MIN_PLAYS = 50;
+/** The weight recently-played carries today (0.6 a play, 50 plays), kept as the
+ *  diary's total so it reorders who counts most without outweighing the
+ *  top-artist windows. */
+const DIARY_BUDGET = 30;
+
+/**
+ * Listening weights from the diary's plays since `sinceMs`, by artist name and
+ * by track id, in total `budget` each and shared out by real play counts.
+ * Null when the window holds fewer than `min` plays (use recently-played as before).
+ */
+function diaryRecentWeights(diary, { sinceMs, budget = DIARY_BUDGET, min = DIARY_MIN_PLAYS } = {}) {
+  const d = validDiary(diary);
+  const counts = playCounts(d, { sinceMs });
+  const total = [...counts.values()].reduce((s, n) => s + n, 0);
+  if (total < min) return null;
+  const per = budget / total, artists = new Map(), tracks = new Map();
+  for (const [id, n] of counts) {
+    tracks.set(id, n * per);
+    for (const a of d.tracks[id]?.artists ?? []) if (a?.name) artists.set(a.name, (artists.get(a.name) ?? 0) + n * per);
+  }
+  return { artists, tracks, plays: total };
+}
+return { DIARY_VERSION, MAX_PLAYS, DIARY_DAY_MS, emptyDiary, validDiary, mergePlays, playCounts, playlistCounts, topPlayed, notPlayedSince, diarySummary, DIARY_MIN_PLAYS, DIARY_BUDGET, diaryRecentWeights };
+})();
 /* ---- web/ui/sound.mjs ---- */
 __mod["web/ui/sound.mjs"] = (function () {
 // The sound layer's renderers — the contract docs/archive/UI-BUILD-PLAN.md §5 freezes.
@@ -5444,7 +5680,7 @@ const STOP_WORDS = {
   'rate-limit': 'Spotify asked for a pause',
   'signed-out': 'the Spotify sign-in stopped working',
   offline: 'the connection dropped',
-  budget: 'it reached its request budget',
+  budget: 'it reached today’s request budget',
   aborted: 'you stopped it',
 };
 
@@ -5465,6 +5701,7 @@ function statusLine(R, now = Date.now()) {
   if (!ix) return { text: 'Not started', complete: false };
   if (R.stopped || ix.stopped) {
     const st = R.stopped ?? ix.stopped;
+    if (st.why === 'budget') return { text: `${n(ix.done)} of ${n(ix.total)} checked · the rest carry on tomorrow (daily request budget)`, complete: false };
     const msg = R.err ? ` (${R.err})` : '';
     return { text: `Stopped after ${n(ix.done)} of ${n(ix.total)} checks: ${STOP_WORDS[st.why] ?? 'it stopped'}${msg}. Start again picks up where it stopped.`,
              complete: false, warn: true };
@@ -5711,7 +5948,8 @@ function statusParts(ctx) {
   // count is inside it); otherwise listening speaks for itself, and nothing at
   // all is said about it until it has run.
   // The first analysis waits for the whole read, so it has nothing to say until then.
-  const analysing = reading ? '' : ctx.analyseLine?.() ?? '';
+  // "Starting…" says nothing a listener can use: the part waits until there is a count.
+  const analysing = reading ? '' : (l => (l === 'Starting…' ? '' : l))(ctx.analyseLine?.() ?? '');
   const listen = typeof listenStatus === 'function' ? listenStatus() : '';
   if (analysing) parts.push({ key: 'analyse', text: analysing });
   else if (listen) parts.push({ key: 'listen', text: listen, act: 'openlisten' });
@@ -6500,7 +6738,10 @@ function view(ctx) {
     : best ? `File in ${esc(best.name)}` : 'Pick a playlist below';
   // Say whichever of the two is actually available to the hand on the device.
   const touch = matchMedia('(hover:none) and (pointer:coarse)').matches;
-  const how = touch
+  // Only while getting started (the first five filed): after that it is a
+  // sentence read on every card by someone who already knows it.
+  const learning = typeof ctx.onbState === 'function' ? !!ctx.onbState() : true;
+  const how = touch && learning
     ? `Tap to pick one or more, swipe <b>right</b> to file, <b>left</b> to skip.`
     : '';
 
@@ -7118,7 +7359,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-16-2124`,
+    `Betterfy engine score — build 2026-12-16-2306`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -7881,8 +8122,15 @@ function restoreHTML(BK, esc) {
   return '';
 }
 
+/** The listening diary in one line: how many plays are counted, and since when. */
+function diaryLineHTML(d) {
+  if (!d?.total) return `<p class="srcline" data-diary>Listening diary: nothing counted yet. Each visit keeps what Spotify lists as recently played, so play counts build up from here.</p>`;
+  const since = d.since ? new Date(d.since).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  return `<p class="srcline" data-diary>Listening diary: ${d.total.toLocaleString()} play${d.total === 1 ? '' : 's'} of ${d.tracks.toLocaleString()} song${d.tracks === 1 ? '' : 's'} counted${since ? ` since ${since}` : ''}.${d.gaps ? ' Some plays between visits were missed, so counts are a minimum.' : ''}</p>`;
+}
+
 /** Settings › Your data: backup and restore, every key kept and why, who hears what, and the wipe (BUILD-6 F7/F8). */
-function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVICES = [], myPlaylists = () => 0, bare = false }) {
+function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVICES = [], myPlaylists = () => 0, diary = () => null, bare = false }) {
   const groups = new Map();
   for (const k of DATA_KEYS) (groups.get(k.group) ?? groups.set(k.group, []).get(k.group)).push(k);
   const n = myPlaylists();
@@ -7890,6 +8138,8 @@ function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVIC
     ${bare ? '' : '<div class="srchead"><h2 id="src-data-h">Your data</h2><span class="tag ok">On this device</span></div>'}
     <p class="srcline">What Betterfy keeps lives in this browser. Nothing from your library is pooled with other accounts or uploaded anywhere
       except to the services listed below, and only for the reason given.</p>
+
+    ${diaryLineHTML(diary())}
 
     <h3 class="bkh">Back up and restore your playlists</h3>
     <p class="srcline">The backup is a file of your ${n ? n.toLocaleString() + ' ' : ''}playlists: names, descriptions, track ids, ISRCs and dates added.
@@ -7934,7 +8184,7 @@ const actions = {
   wipeNo(c) { c.BK.wipe = false; c.render(); },
   wipeGo: c => c.wipeThisDevice(),
 };
-return { artistCoverage, coverageHTML, listeningHTML, sourcesHTML, view, yourDataHTML, actions };
+return { artistCoverage, coverageHTML, listeningHTML, sourcesHTML, view, diaryLineHTML, yourDataHTML, actions };
 })();
 /* ---- core/review/hidden.mjs ---- */
 __mod["core/review/hidden.mjs"] = (function () {
@@ -8525,8 +8775,8 @@ function secDupes(c) {
   if (!exact.length && !clash.length) return `${lede}
     ${emptyState('No repeats', 'None of your playlists has the same track in it twice, as the same recording or as a different cut.')}`;
   return `${lede}
-    ${exact.length ? sec('The same recording, twice', exact, 'Both copies are the same recording, on two releases. Removing one loses nothing.', 'dupes-exact') : ''}
-    ${clash.length ? sec('Version clashes', clash, 'Genuinely different cuts in one playlist. Differing values are marked.', 'dupes-clash') : ''}`;
+    ${exact.length ? sec('The same recording, twice', exact, 'Same recording on two releases. Removing one loses nothing.', 'dupes-exact') : ''}
+    ${clash.length ? sec('Version clashes', clash, 'Different cuts. What differs is marked.', 'dupes-clash') : ''}`;
 }
 
 /** Why a cross-filed row is ranked where it is: the reading behind its suspicion. */
@@ -9285,6 +9535,7 @@ const SECTIONS = [
   { id: 'sources', title: 'Listening', mod: 'sources' },
   { id: 'helpers', title: 'What’s helping your picks', mod: 'sources' },
   { id: 'data', title: 'Your data', mod: 'sources' },
+  { id: 'requests', title: 'Spotify requests' },
   { id: 'history', title: 'History', mod: 'history' },
   { id: 'appearance', title: 'Appearance', fixed: true },
   { id: 'about', title: 'About & updates', fixed: true },
@@ -9327,6 +9578,26 @@ function dataSummary({ playlists = 0 } = {}) {
   return `Kept on this device${playlists ? ` · ${num(playlists)} playlists to back up` : ''}`;
 }
 
+/** "212 today · 40 saved": what this device asked Spotify for today. */
+function requestsSummary({ n = 0, saved = 0, limited = 0 } = {}) {
+  if (!n && !saved) return 'None today';
+  return `${num(n)} today${saved ? ` · ${num(saved)} saved` : ''}${limited ? ` · slowed ${num(limited)}×` : ''}`;
+}
+
+const KIND_WORDS = { 'me/tracks': 'Liked songs', 'playlists/items': 'Playlist tracks', 'me/playlists': 'Your playlists',
+  'artists/albums': 'Release radar', 'albums/tracks': 'Release radar (track lists)', search: 'Searches',
+  'me/player': 'Player', 'me/top': 'Top artists & tracks', me: 'Your account', 'me/library': 'Saving & liking',
+  playlists: 'Playlist changes' };
+
+/** The section's body: today's count by kind, and which Spotify app the page signs in with. */
+function requestsHTML({ n = 0, saved = 0, limited = 0, kinds = {} } = {}, { ownApp = false, esc = x => String(x ?? '') } = {}) {
+  const rows = Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 8)
+    .map(([k, v]) => `<li><span>${esc(KIND_WORDS[k] ?? k)}</span><b>${num(v)}</b></li>`).join('');
+  return `<p class="hint">Every account using ${ownApp ? 'your own Spotify app' : 'the shared Betterfy app'} spends from one Spotify request budget. Betterfy remembers answers so it asks less: ${num(saved)} request${saved === 1 ? '' : 's'} saved today.</p>
+    ${rows ? `<ul class="reqlist">${rows}</ul>` : '<p class="hint">Nothing sent today yet.</p>'}
+    ${limited ? `<p class="hint">Spotify asked Betterfy to slow down ${num(limited)} time${limited === 1 ? '' : 's'} today.</p>` : ''}`;
+}
+
 function historySummary({ count = null } = {}) {
   return Number.isFinite(count) && count > 0
     ? `${num(count)} thing${count === 1 ? '' : 's'} Betterfy wrote to Spotify, each with undo`
@@ -9346,7 +9617,7 @@ function aboutSummary({ build = '' } = {}) {
 function sectionSummaries(s = {}) {
   return {
     engine: scoreSummary(s.score), sources: listeningSummary(s.listening), helpers: s.helpers ?? '',
-    data: dataSummary(s.data), history: historySummary(s.history),
+    data: dataSummary(s.data), requests: requestsSummary(s.requests), history: historySummary(s.history),
     appearance: appearanceSummary(s.appearance), about: aboutSummary(s.about),
   };
 }
@@ -9358,7 +9629,7 @@ function sectionHTML({ id, title, summary, open, body = '', mod = null, esc = x 
       <span class="uht"><b>${esc(title)}</b><span class="uhs">${esc(summary)}</span></span><span class="chev" aria-hidden="true"></span>
     </button>${open ? `<div class="uhbody" id="uh-${esc(id)}-b" role="region" aria-labelledby="uh-${esc(id)}-h"${mod ? ` data-uh="${esc(mod)}"` : ''}>${body}</div>` : ''}</div>`;
 }
-return { SECTIONS, OPEN_BY_DEFAULT, plainProblem, listeningSummary, scoreSummary, dataSummary, historySummary, appearanceSummary, aboutSummary, sectionSummaries, sectionHTML };
+return { SECTIONS, OPEN_BY_DEFAULT, plainProblem, listeningSummary, scoreSummary, dataSummary, requestsSummary, requestsHTML, historySummary, appearanceSummary, aboutSummary, sectionSummaries, sectionHTML };
 })();
 /* ---- core/playlists/mergesplit.mjs ---- */
 __mod["core/playlists/mergesplit.mjs"] = (function () {
@@ -9612,6 +9883,7 @@ function suggestionsOf(GAPS, R) {
   const made = n => GAPS.made?.has(String(n).toLowerCase());
   const out = [];
   for (const g of GAPS.gaps ?? []) if (!made(g.label)) out.push({ title: g.label, n: g.size, why: 'genre with no playlist' });
+  for (const g of GAPS.scattered ?? []) if (!made(g.label)) out.push({ title: g.label, n: g.size, why: 'mixed into other playlists' });
   for (const [i, o] of (GAPS.sound?.orphans ?? []).entries())
     if (!GAPS.filed?.has('o' + i)) out.push({ title: o.confirmed ?? o.suggest?.name ?? 'New genre?', n: o.size, why: 'new genre, by sound' });
   for (const h of GAPS.sound?.hybrids ?? []) if (!made(h.name)) out.push({ title: h.name, n: h.size, why: 'sits between two of yours' });
@@ -9802,6 +10074,9 @@ function scoreCardHTML(c, now = Date.now()) {
   if (!info) return '';
   const { esc } = c, pc = x => `${Math.round(x * 100)}%`, sum = info.score;
   const has = Number.isFinite(sum?.top1);
+  // Before the first run there is nothing to show, and the run starts by itself:
+  // Settings › Your score says so. Library leads with the playlists instead.
+  if (!has && !info.running) return '';
   const days = has && Number.isFinite(sum.at) ? Math.floor((now - sum.at) / 864e5) : null;
   const when = days == null ? '' : days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
   const head = info.running ? 'Scoring…'
@@ -9864,7 +10139,7 @@ function namesListHTML(c) {
   if (!rows.length) return '';
   return `<section class="plsugg plnames" aria-labelledby="plname-h">
       <div class="plsugg-head"><h2 id="plname-h">Names that could say more</h2></div>
-      <p class="hint">Suggested from the music in each, written the way you name playlists. Tap a name to change it before saving; undo from History.</p>
+      <p class="hint">From the music in each, in your naming style. Tap to edit first.</p>
       <div class="plrows">${rows.slice(0, 3).map(r => `<div class="plline"><button class="plrow" type="button" data-act="lnameedit" data-pl="${esc(r.id)}" data-name="${esc(r.best.name)}" data-why="${esc(r.best.why)}" aria-haspopup="dialog" aria-label="${esc(`Edit the name for ${r.name}, starting from ${r.best.name}`)}">
         <span class="plmain"><span class="ttl">${esc(r.name)}</span>
           <span class="plmeta"><span class="plname-to">→ ${esc(r.best.name)}</span>${r.vague ? '' : ` · ${esc(r.why)}`}</span></span></button>
@@ -10357,7 +10632,7 @@ function view(c) {
   const ticks = genreTickSuggestions(rows.map(p => ({ ...p, mirror: c.isMirrorPlaylist?.({ id: p.id, name: p.name }) })), mixes, id => c.LISTS_SOUND.profile(id));
   const ticksHTML = ticks.length ? `<section class="plsugg" aria-labelledby="pltick-h">
       <div class="plsugg-head"><h2 id="pltick-h">These look like genre playlists</h2>
-        <button class="b sm p" data-act="ltickall">Mark all ${ticks.length} as genre</button></div>
+        <button class="b sm p" data-act="ltickall" aria-label="Mark all ${ticks.length} as genre">Mark all ${ticks.length}</button></div>
       <div class="plrows">${ticks.slice(0, 5).map(t => `<div class="plrow"><span class="plmain"><span class="ttl">${esc(t.name)}</span>
         <span class="plmeta">${esc(t.why)}</span></span><button class="b sm" data-act="ltick" data-pl="${esc(t.id)}">Genre</button></div>`).join('')}</div>
     </section>` : '';
@@ -10372,7 +10647,7 @@ function view(c) {
   for (const o of twins.slice(0, 3)) noteShown(c, o.key);
   const twinsHTML = twins.length ? `<section class="plsugg" aria-labelledby="pltwin-h">
       <div class="plsugg-head"><h2 id="pltwin-h">Playlists that sound the same</h2></div>
-      <p class="hint">The engine can’t tell these apart by the music in them. Merging makes one new playlist; both stay as they are.</p>
+      <p class="hint">Hard to tell apart by sound. Merging makes a new playlist and keeps both.</p>
       <div class="plrows">${twins.slice(0, 3).map(o => `<div class="plrow"><span class="plmain"><span class="ttl">${esc(o.a.name)}</span>
         <span class="plmeta">and ${esc(o.b.name)}</span></span>
         <button class="b sm p" data-act="wizmerge" data-a="${esc(o.a.id)}" data-b="${esc(o.b.id)}">Merge…</button>
@@ -10391,9 +10666,12 @@ function view(c) {
   const knows = rows.some(p => p.target);
   const footHTML = `<p class="axcov plfoot"><span class="plfoot-b">${knows ? '<button class="b sm" data-go="engine">How it picks</button>' : ''}
       <button class="b sm" data-act="lshufall">Shuffle everything</button></span></p>`;
+  // Top songs (your own most played, by genre): one line near the top, so it is found without scrolling.
+  const topHTML = `<div class="plrows"><button class="plrow tp-link" type="button" data-go="top"><span class="plmain"><span class="ttl">Your top songs</span>
+      <span class="plmeta">What you play most, and your top 20 in each genre</span></span></button></div>`;
   return `<h1>Library</h1>
     <p class="lede">${needN ? `${needN} playlist${needN === 1 ? '' : 's'} could use a look, listed first. ` : ''}Tap a playlist for its health, sound and shuffle.</p>
-    ${scoreCardHTML(c)}${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}
+    ${scoreCardHTML(c)}${topHTML}${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}
     <div class="plrows">${rows.map(p => plRowHTML(c, p, infos.get(p.id), undecidedIds.has(p.id))).join('')}</div>
     ${c.soundSearchHTML?.() ?? ''}${footHTML}`;
 }
@@ -11739,6 +12017,246 @@ async function build({ S, LIB, LS, MIX_MODES, paged, sp, plCall, chunk, logActio
 }
 return { mixBpmOf, mixTempoCtx, view, actions };
 })();
+/* ---- web/screens/top.mjs ---- */
+__mod["web/screens/top.mjs"] = (function () {
+/* Top songs: the songs you play most, and your top 20 in each of your genres.
+ *
+ * The ranking is your own: Spotify's /me/top/tracks, which orders the songs this
+ * account has played most over three windows (about 4 weeks, 6 months and a
+ * year). Spotify gives the order but no play counts and no genres, so:
+ *
+ *   - a song's genre is the genre playlist you filed it in; failing that, where
+ *     File would put it (its first pick on a genre playlist); failing that,
+ *     where most of that artist's songs are filed. Genre names are your own
+ *     genre playlists' names, never a label from outside.
+ *   - plays are shown only where a real count exists: the listening diary kept
+ *     on this device, else Last.fm if you scrobble there and gave a user name.
+ *     Neither is needed; without them the list is the ranking alone.
+ *
+ * A genre with fewer than 20 of your top songs is topped up with songs filed in
+ * that genre by the artists you play most, marked as such.
+ *
+ * view() and the helpers below are pure; fetching lives in web/app/topsongs.js. */
+
+const TOP_N = 20;
+/** Spotify's three windows, with what they are called here and the days the diary is asked for. */
+const WINDOWS = [
+  { range: 'short_term', label: '4 weeks', days: 28, lfm: '1month' },
+  { range: 'medium_term', label: '6 months', days: 182, lfm: '6month' },
+  { range: 'long_term', label: '1 year', days: 365, lfm: '12month' },
+];
+const windowOf = range => WINDOWS.find(w => w.range === range) ?? WINDOWS[0];
+
+/** "Song (feat. X) - 2011 Remaster" and "song" are the same song for matching play counts. */
+function normTitle(s) {
+  return String(s ?? '').toLowerCase()
+    .replace(/\s*[([][^)\]]*(feat\.?|ft\.?|with|remaster|version|edit|mix|mono|stereo)[^)\]]*[)\]]/g, '')
+    .replace(/\s+-\s+.*(remaster|version|edit|mono|stereo|live|single).*$/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+const normArtist = s => String(s ?? '').toLowerCase().replace(/^the\s+/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const songKey = (artist, title) => normArtist(artist) + '|' + normTitle(title);
+const keysOf = t => [t?.id, t?.isrc ? 'i:' + String(t.isrc).toUpperCase() : null,
+  t?.name && t?.artists?.[0]?.name ? 'k:' + songKey(t.artists[0].name, t.name) : null].filter(Boolean);
+
+/**
+ * Where every track and artist sits among your genre playlists.
+ * `genre(id)` says whether a playlist is a genre playlist (CFG[id].axis === 'genre').
+ */
+function genreIndex({ playlists = [], genre = () => false, isMirror = () => false } = {}) {
+  const byKey = new Map(), byArtist = new Map(), tracksOf = new Map();
+  for (const p of playlists) {
+    if (!p || isMirror(p) || !genre(p.id)) continue;
+    const list = tracksOf.get(p.name) ?? tracksOf.set(p.name, []).get(p.name);
+    for (const t of p.tracks ?? []) {
+      if (!t?.id) continue;
+      list.push(t);
+      for (const k of keysOf(t)) (byKey.get(k) ?? byKey.set(k, new Set()).get(k)).add(p.name);
+      for (const a of t.artists ?? []) {
+        if (!a?.id) continue;
+        const m = byArtist.get(a.id) ?? byArtist.set(a.id, new Map()).get(a.id);
+        m.set(p.name, (m.get(p.name) ?? 0) + 1);
+      }
+    }
+  }
+  return { byKey, byArtist, tracksOf, names: new Set(tracksOf.keys()) };
+}
+
+/**
+ * A track's genres, each with how it is known: 'filed' (it is in that genre
+ * playlist), 'pick' (File's first pick, from `picks`: track id -> [{ name, score }]),
+ * or 'artist' (where most of the artist's songs are filed). Empty when nothing says.
+ */
+function genresOf(t, idx, picks = null) {
+  const filed = new Set();
+  for (const k of keysOf(t)) for (const g of idx.byKey.get(k) ?? []) filed.add(g);
+  if (filed.size) return [...filed].map(name => ({ name, how: 'filed' }));
+  const pick = picks?.get?.(t.id)?.find(p => idx.names.has(p.name));
+  if (pick && !(pick.score < 0.3)) return [{ name: pick.name, how: 'pick' }];
+  const tally = new Map();
+  for (const a of t.artists ?? []) for (const [g, n] of idx.byArtist.get(a?.id) ?? []) tally.set(g, (tally.get(g) ?? 0) + n);
+  const best = [...tally].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  return best ? [{ name: best[0], how: 'artist' }] : [];
+}
+
+/** Your top songs for one window in your order, each with its rank and genres, and the genres with counts. */
+function rankByGenre(top = [], idx, picks = null) {
+  const seen = new Set(), rows = [];
+  for (const t of top) {
+    if (!t?.id || seen.has(t.id)) continue;
+    seen.add(t.id);
+    rows.push({ t, rank: rows.length + 1, genres: genresOf(t, idx, picks) });
+  }
+  const count = new Map();
+  for (const r of rows) for (const g of r.genres) count.set(g.name, (count.get(g.name) ?? 0) + 1);
+  const genres = [...count].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const unsorted = rows.filter(r => !r.genres.length).length;
+  return { rows, genres, unsorted };
+}
+
+/**
+ * The top `n` in one genre: your ranked songs in it first, then, if that is
+ * short, songs filed in it by the artists you play most (`weights`: artist
+ * name -> weight), each marked `fill: true`. `genre === null` is the whole list.
+ */
+function topInGenre(ranked, idx, genre, { n = TOP_N, weights = null } = {}) {
+  if (genre == null) return ranked.rows.slice(0, n);
+  if (genre === '') return ranked.rows.filter(r => !r.genres.length).slice(0, n);
+  const out = ranked.rows.filter(r => r.genres.some(g => g.name === genre)).slice(0, n);
+  if (out.length >= n || !weights?.size) return out;
+  const have = new Set(out.flatMap(r => keysOf(r.t)));
+  const w = t => Math.max(0, ...(t.artists ?? []).map(a => weights.get(a?.name) ?? 0));
+  const extra = (idx.tracksOf.get(genre) ?? []).filter(t => w(t) > 0)
+    .map((t, i) => ({ t, w: w(t), i })).sort((a, b) => b.w - a.w || a.i - b.i);
+  for (const { t } of extra) {
+    if (out.length >= n) break;
+    const ks = keysOf(t);
+    if (ks.some(k => have.has(k))) continue;
+    ks.forEach(k => have.add(k));
+    out.push({ t, rank: null, genres: [{ name: genre, how: 'filed' }], fill: true });
+  }
+  return out;
+}
+
+/** Last.fm's user.getTopTracks rows as a lookup: artist|title -> plays. */
+function lfmPlays(tracks = []) {
+  const m = new Map();
+  for (const x of tracks) {
+    const artist = x?.artist?.name ?? x?.artist?.['#text'], plays = +x?.playcount;
+    if (!artist || !x?.name || !Number.isFinite(plays)) continue;
+    const k = songKey(artist, x.name);
+    m.set(k, Math.max(m.get(k) ?? 0, plays));
+  }
+  return m;
+}
+
+/** Plays for one track: the device's diary (track id -> plays) first, then Last.fm, else null. */
+function playsOf(t, { diary = null, lfm = null } = {}) {
+  const d = diary?.get?.(t?.id);
+  if (d > 0) return { n: d, from: 'diary' };
+  if (lfm?.size) for (const a of t?.artists ?? []) {
+    const n = lfm.get(songKey(a?.name, t?.name));
+    if (n > 0) return { n, from: 'lastfm' };
+  }
+  return null;
+}
+
+const artistLine = t => (t?.artists ?? []).map(a => a?.name).filter(Boolean).join(', ');
+const HOW = { pick: 'genre guessed from where File would put it', artist: 'genre guessed from where this artist is filed' };
+
+function rowHTML(r, i, c, counts) {
+  const { esc, thumbHTML } = c;
+  const t = r.t, p = playsOf(t, counts);
+  const g = r.genres[0];
+  const meta = [artistLine(t),
+    r.fill ? 'more from an artist you play' : null,
+    !c.S.topGenre && g ? g.name + (g.how === 'filed' ? '' : ' (guess)') : null].filter(Boolean);
+  const thumb = thumbHTML ? thumbHTML({ id: t.id, title: t.name, art: t.art }) : '';
+  return `<div class="row tp-row${r.fill ? ' tp-fill' : ''}" data-flip data-key="${esc('tp:' + t.id)}">
+    <span class="tp-n mono">${r.fill ? '+' : i + 1}</span>${thumb}
+    <div class="main"><div class="ttl">${esc(t.name ?? '')}</div>
+      <div class="sub"${g && g.how !== 'filed' && !c.S.topGenre ? ` title="${esc(HOW[g.how])}"` : ''}>${esc(meta.join(' · '))}</div></div>
+    ${p ? `<span class="tp-plays mono" title="${p.from === 'diary' ? 'plays recorded on this device' : 'plays scrobbled to Last.fm'}">${p.n.toLocaleString()} play${p.n === 1 ? '' : 's'}</span>` : ''}
+    <div class="acts"><button class="b sm" data-act="topplay" data-id="${esc(t.id)}" aria-label="Play ${esc(t.name ?? '')}">▶</button>
+      <a class="b sm" href="https://open.spotify.com/track/${encodeURIComponent(t.id)}" target="_blank" rel="noopener">Spotify</a></div></div>`;
+}
+
+function view(c) {
+  const { S, TOP, esc, emptyState, LS } = c;
+  const ib = c.infoBtn ?? (() => '');
+  const range = S.topRange ?? 'short_term', win = windowOf(range);
+  const seg = `<div class="seg tp-win" role="group" aria-label="Time window">${WINDOWS.map(w =>
+    `<button data-act="toprange" data-range="${w.range}" aria-pressed="${w.range === range}">${w.label}</button>`).join('')}</div>`;
+  const info = ib('top', 'Top songs', `<p>Your own ranking: the songs this account has played most, from Spotify, over about 4 weeks, 6 months or a year. Spotify gives the order but not the number of plays, and it gives up to about 100 songs per window.</p>
+    <p>A song's genre is the genre playlist you filed it in. A song you haven't filed gets a guess, from where File would put it or where that artist's songs are filed, marked "(guess)".</p>
+    <p>A genre with fewer than 20 of your top songs is topped up with songs filed in it by the artists you play most, marked +.</p>
+    <p>Play counts show when this device has recorded your plays, or when you add your Last.fm user name below and scrobble there.</p>`);
+  const head = `<h1>Top songs</h1><p class="lede">The songs you play most, then your top ${TOP_N} in any genre.${info}</p>${seg}`;
+  if (TOP.err && !TOP.data) return head + emptyState('Couldn’t read your top songs', esc(TOP.err), { acts: '<button class="b sm p" data-act="topretry">Try again</button>' });
+  if (!TOP.data) return head + emptyState('Reading your top songs…', 'Asking Spotify what you play most.', { compact: true });
+  const top = TOP.data[range] ?? [];
+  if (!top.length) return head + emptyState('No top songs yet', `Spotify has no ranking for this account over ${esc(win.label)} yet. Play some music and look again in a day or two.`);
+  const idx = c.topIndex(), ranked = rankByGenre(top, idx, c.topPicks());
+  const genre = S.topGenre ?? null;
+  const known = genre == null || genre === '' || ranked.genres.some(g => g.name === genre) || idx.names.has(genre);
+  const pick = known ? genre : null;
+  const weights = c.topWeights();
+  const list = topInGenre(ranked, idx, pick, { weights });
+  const counts = { diary: c.diaryCounts(win.days), lfm: TOP.lfm?.[win.lfm] ?? null };
+  const chip = (name, n, val) => `<button data-act="topgenre"${val == null ? ' data-all="1"' : ` data-genre="${esc(val)}"`} aria-pressed="${pick === val}">${esc(name)} <span class="n">${n}</span></button>`;
+  const chips = `<div class="seg tp-genres" role="group" aria-label="Genre">${chip('All', ranked.rows.length, null)}${
+    ranked.genres.map(g => chip(g.name, g.n, g.name)).join('')}${ranked.unsorted ? chip('Not sorted', ranked.unsorted, '') : ''}</div>`;
+  const noGenres = !idx.names.size
+    ? `<p class="hint">You have no genre playlists yet, so songs can’t be grouped. Mark playlists as genre in Library.</p>` : '';
+  const filled = list.filter(r => r.fill).length;
+  const title = pick == null ? `Your top ${Math.min(TOP_N, list.length)}` : pick === '' ? 'Not sorted into a genre' : `Top ${list.length} in ${esc(pick)}`;
+  const sub = [`${ranked.rows.length} songs ranked over ${esc(win.label)}`,
+    filled ? `${filled} more from artists you play` : null].filter(Boolean).join(' · ');
+  const make = pick && list.length >= 2
+    ? `<button class="b sm p" data-act="topmake" data-genre="${esc(pick)}">Make a playlist</button>` : '';
+  const user = LS.getItem('bf_lfm_user') || '';
+  const lfmLine = `<details class="tp-lfm"><summary>Play counts from Last.fm${user ? ` · ${esc(user)}` : ''}</summary>
+      <p class="hint">If you scrobble to Last.fm, its play counts show next to each song. Only your user name is sent, to Last.fm.</p>
+      <div class="rowbtns"><input id="topLfmUser" aria-label="Last.fm user name" placeholder="Last.fm user name" value="${esc(user)}" autocomplete="off" spellcheck="false">
+        <button class="b sm" data-act="toplfm">${user ? 'Update' : 'Add'}</button>${user ? '<button class="b sm" data-act="toplfmoff">Remove</button>' : ''}</div>
+      ${TOP.lfmErr ? `<p class="hint">${esc(TOP.lfmErr)}</p>` : ''}</details>`;
+  return `${head}${chips}${noGenres}
+    <div class="tp-head"><div><h2>${title}</h2><p class="hint">${sub}</p></div>${make}</div>
+    <div class="rows tp-list">${list.map((r, i) => rowHTML(r, i, c, counts)).join('')
+      || emptyState('Nothing here yet', 'None of your top songs are in this genre.', { compact: true })}</div>
+    ${lfmLine}`;
+}
+
+function mount(c) { c.topEnsure?.(); }
+
+const actions = {
+  toprange(c, el) { c.S.topRange = el.dataset.range; c.render(); },
+  topgenre(c, el) { c.S.topGenre = el.dataset.all ? null : (el.dataset.genre ?? null); c.render(); },
+  topretry(c) { c.TOP.err = null; c.topEnsure(true); c.render(); },
+  async topplay(c, el) { await c.playFrom(el.dataset.id); },
+  async topmake(c, el) {
+    const genre = el.dataset.genre, range = c.S.topRange ?? 'short_term', win = windowOf(range);
+    const idx = c.topIndex();
+    const list = topInGenre(rankByGenre(c.TOP.data?.[range] ?? [], idx, c.topPicks()), idx, genre === '' ? '' : genre, { weights: c.topWeights() });
+    const ids = list.map(r => r.t.id);
+    if (!ids.length) return;
+    const name = genre ? `Top ${genre} · ${win.label}` : `Top songs · ${win.label}`;
+    el.disabled = true;
+    try { await c.gapsCreate(name, ids, 'top songs'); }
+    catch (e) { c.toast('Couldn’t make the playlist: ' + e.message); }
+    finally { el.disabled = false; }
+  },
+  async toplfm(c) {
+    const v = (c.$('#topLfmUser')?.value ?? '').trim();
+    if (!v) return;
+    c.LS.setItem('bf_lfm_user', v);
+    await c.topLfm(true);
+    c.render();
+  },
+  toplfmoff(c) { c.LS.removeItem('bf_lfm_user'); c.TOP.lfm = null; c.TOP.lfmErr = null; c.render(); },
+};
+return { TOP_N, WINDOWS, windowOf, normTitle, normArtist, genreIndex, genresOf, rankByGenre, topInGenre, lfmPlays, playsOf, view, mount, actions };
+})();
 /* ---- web/screens/discover.mjs ---- */
 __mod["web/screens/discover.mjs"] = (function () {
 const { radarView, radarActions, radarMount, newReleaseCount } = __mod["web/screens/radar.mjs"];
@@ -12084,6 +12602,14 @@ function gapsSections(c) {
     </div><div class="acts"><button class="b sm p" data-act="wizgap" data-wizgap="${i}">Split into playlists…</button>${
       /* One way in (§7.7 C6, provisional): the per-part "Make X" went; Split… previews every part. */
       s.parts.filter(x => made(x.label)).map(x => ` <span class="tag ok">${esc(x.label)} created</span>`).join('')}</div></div>`).join('');
+  const scatterRows = (GAPS.scattered ?? []).map((g, i) => `<div class="row"><div class="main">
+      <div class="ttl">${esc(g.label)} <span class="tag">${n(g.size)} tracks</span>${
+        g.played ? ` <span class="tag ok">${n(g.played)} you're playing</span>` : ''}</div>
+      <div class="sub">${g.from.map(x => `${n(x.size)} in ${esc(x.name)}`).join(', ')}${
+        g.unfiled ? `, ${n(g.unfiled)} not in a genre playlist` : ''}.<br>e.g. ${esc(g.artists.join(', '))}</div>
+    </div><div class="acts">${made(g.label) ? '<span class="tag ok">created</span>'
+      : `<input id="scatnm${i}" aria-label="Name for the ${esc(g.label)} playlist" value="${esc(g.label)}">
+      <button class="b sm p" data-act="scat" data-scat="${i}">Create with ${n(g.size)}</button>`}</div></div>`).join('');
   // The untagged note went (§7.7 C6, provisional): the backlog groups at the bottom are where those tracks show.
   return { card: '', sections: [
     { title: 'Genres with no playlist', rows: gapRows,
@@ -12091,6 +12617,10 @@ function gapsSections(c) {
       Genres nothing covers come first, then ones a broader playlist could take; what you're playing at the
       moment comes before both.`,
       none: `every genre you have ${BetterfyGaps.MIN_GAP} or more unfiled tracks of already has a playlist` },
+    // Only when there is one: a library without any reads exactly as it did before.
+    ...(scatterRows ? [{ title: 'Genres mixed into other playlists', rows: scatterRows,
+      why: `A genre none of your playlists is named for, filed a few tracks at a time into others. Making one
+      copies those tracks into a new playlist; the playlists they are in now stay as they are.` }] : []),
     { title: 'Playlists that are two genres', rows: splitRows,
       why: `A genre playlist whose tracks split into two genres, each a real share of it. Making one
       copies those tracks into a new playlist and leaves the original alone.`,
@@ -12201,6 +12731,16 @@ const actions = {
     try { await c.gapsCreate(name, g.ids); } catch (err) { el.disabled = false; c.toast('Failed: ' + err.message); }
   },
 
+  /** Create a playlist for a genre that is mixed into other playlists. Copies; moves nothing. */
+  async scat(c, el) {
+    const g = c.GAPS.scattered?.[+el.dataset.scat];
+    const name = c.$('#scatnm' + el.dataset.scat)?.value.trim();
+    if (!g) return;
+    if (!name) return c.toast('Give it a name first.');
+    el.disabled = true;
+    try { await c.gapsCreate(name, g.ids); } catch (err) { el.disabled = false; c.toast('Failed: ' + err.message); }
+  },
+
   /** The merge/split wizard (BUILD-6 F4) on this split: preview both halves, rename, move tracks, one undo. */
   wizgap(c, el) {
     const s = c.GAPS.splits?.[+el.dataset.wizgap];
@@ -12278,9 +12818,10 @@ Object.assign(globalThis, __mod["core/personal/relevance.mjs"]);
 Object.assign(globalThis, __mod["core/review/filequeue.mjs"]);
 Object.assign(globalThis, __mod["core/review/teach.mjs"]);
 Object.assign(globalThis, __mod["core/review/autoscore.mjs"]);
+Object.assign(globalThis, __mod["core/measure/diary.mjs"]);
 Object.assign(globalThis, __mod["web/ui/sound.mjs"]);
 Object.assign(globalThis, __mod["web/app/patch.mjs"]);
-globalThis.BetterfyScreens = { home: __mod["web/screens/home.mjs"], history: __mod["web/screens/history.mjs"], inbox: __mod["web/screens/inbox.mjs"], engine: __mod["web/screens/engine.mjs"], sources: __mod["web/screens/sources.mjs"], tidy: __mod["web/screens/tidy.mjs"], helpers: __mod["web/screens/helpers.mjs"], settings: __mod["web/screens/settings.mjs"], lists: __mod["web/screens/lists.mjs"], shuffle: __mod["web/screens/shuffle.mjs"], discover: __mod["web/screens/discover.mjs"], new: __mod["web/screens/new.mjs"] };
+globalThis.BetterfyScreens = { home: __mod["web/screens/home.mjs"], history: __mod["web/screens/history.mjs"], inbox: __mod["web/screens/inbox.mjs"], engine: __mod["web/screens/engine.mjs"], sources: __mod["web/screens/sources.mjs"], tidy: __mod["web/screens/tidy.mjs"], helpers: __mod["web/screens/helpers.mjs"], settings: __mod["web/screens/settings.mjs"], lists: __mod["web/screens/lists.mjs"], shuffle: __mod["web/screens/shuffle.mjs"], top: __mod["web/screens/top.mjs"], discover: __mod["web/screens/discover.mjs"], new: __mod["web/screens/new.mjs"] };
 /* =============================================================== */
 
 const $ = s => document.querySelector(s);
@@ -12365,7 +12906,7 @@ const store = (() => {
 /* Which slices repaint which screen. `ui.<screen>` always repaints that screen
  * (and only it); the shared slices are listed here. A screen not listed for a
  * slice ignores it. */
-const STORE_SCREENS = ['inbox', 'tidy', 'new', 'discover', 'shuffle', 'lists', 'engine', 'history', 'sources'];
+const STORE_SCREENS = ['inbox', 'tidy', 'new', 'discover', 'shuffle', 'lists', 'engine', 'history', 'sources', 'top'];
 const STORE_WATCH = {
   lib:     STORE_SCREENS,
   reports: STORE_SCREENS,
@@ -12680,7 +13221,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-16-2124';
+const BUILD = '2026-12-16-2306';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13018,7 +13559,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-16-2124', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-16-2306', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -13039,14 +13580,100 @@ function expireToken() {
 
 const NET_LOST = 'Lost the connection to Spotify. Nothing read so far is lost — this picks up where it stopped.';
 
+/* ---------- the request meter, and asking once ----------
+ * Spotify's quota belongs to the app, not the listener, so every request any
+ * account makes is spent from one budget. Two cheap rules keep that budget for
+ * the work that needs it: the same GET in flight twice is one request (a screen
+ * and a background job asking for the same page at once), and the page keeps a
+ * count of what it actually sent today, by kind, shown in Settings › Spotify
+ * requests, so a screen that suddenly costs a lot is visible rather than guessed. */
+const CALLS_KEY = 'bf_calls';
+const today = () => new Date().toISOString().slice(0, 10);
+let CALLS = (() => {
+  try { const c = JSON.parse(LS.getItem(CALLS_KEY) || 'null'); if (c?.day === today()) return c; } catch {}
+  return { day: today(), n: 0, kinds: {}, saved: 0, limited: 0 };
+})();
+let callsSaveTimer = null;
+function callsSave() {
+  if (callsSaveTimer) return;
+  callsSaveTimer = setTimeout(() => { callsSaveTimer = null; try { LS.setItem(CALLS_KEY, JSON.stringify(CALLS)); } catch {} }, 2000);
+}
+/** What a path is, for the meter: `/me/top/artists?…` -> `me/top`, `/playlists/x/items` -> `playlists/items`. */
+function callKind(url) {
+  const p = url.replace(/^https:\/\/api\.spotify\.com\/v1\//, '').split('?')[0].split('/');
+  if (p[0] === 'me') return 'me' + (p[1] ? '/' + p[1] : '');
+  return p[0] + (p[2] ? '/' + p[2] : '');
+}
+function callCount(url, field = 'n') {
+  if (CALLS.day !== today()) CALLS = { day: today(), n: 0, kinds: {}, saved: 0, limited: 0 };
+  if (field === 'n') { const k = callKind(url); CALLS.kinds[k] = (CALLS.kinds[k] ?? 0) + 1; }
+  CALLS[field] = (CALLS[field] ?? 0) + 1;
+  callsSave();
+}
+/** Today's count, for Settings: `{ day, n, kinds, saved, limited }`. */
+function spStats() { return CALLS.day === today() ? CALLS : { day: today(), n: 0, kinds: {}, saved: 0, limited: 0 }; }
+
+const inflight = new Map();   // GET url -> its pending promise
+
 async function sp(path, opts = {}) {
   const url = path.startsWith('http') ? path : 'https://api.spotify.com/v1' + path;
+  if (opts.method && opts.method !== 'GET') return spSend(url, opts);
+  const was = inflight.get(url);
+  if (was) { callCount(url, 'saved'); return was; }
+  const p = spSend(url, opts).finally(() => inflight.delete(url));
+  inflight.set(url, p);
+  return p;
+}
+
+/* A kept answer, for reads whose answer barely moves (a search for an artist's
+ * tracks, an album's track list): kept in IndexedDB under `spc:` for `ttl` ms,
+ * slimmed by `slim` first so only what the caller uses is stored. A failure is
+ * never kept, so the next call simply asks again. The family is capped: past
+ * SPC_MAX entries the oldest go. */
+const SPC_MAX = 400;
+let spcIndex = null;    // { [path]: at } — loaded once
+async function spcLoad() {
+  if (spcIndex) return spcIndex;
+  try { spcIndex = (await idb.get('spc_index')) ?? {}; } catch { spcIndex = {}; }
+  return spcIndex;
+}
+async function spCached(path, { ttl = 7 * 864e5, slim = x => x } = {}) {
+  const idx = await spcLoad();
+  const at = idx[path];
+  if (at && Date.now() - at < ttl) {
+    try { const v = await idb.get('spc:' + path); if (v !== undefined && v !== null) { callCount(path, 'saved'); return v; } } catch {}
+  }
+  const v = slim(await sp(path));
+  try {
+    await idb.set('spc:' + path, v);
+    idx[path] = Date.now();
+    const keys = Object.keys(idx);
+    if (keys.length > SPC_MAX) {
+      keys.sort((a, b) => idx[a] - idx[b]);
+      for (const k of keys.slice(0, keys.length - SPC_MAX)) { delete idx[k]; await idb.del('spc:' + k); }
+    }
+    await idb.set('spc_index', idx);
+  } catch { /* not kept: asked again next time */ }
+  return v;
+}
+
+/** A search's tracks, cut down to what Discover and the swap checks read. */
+const slimTracks = r => ({ tracks: { items: (r?.tracks?.items ?? []).map(t => ({
+  id: t.id, name: t.name, duration_ms: t.duration_ms, uri: t.uri, popularity: t.popularity,
+  external_ids: t.external_ids?.isrc ? { isrc: t.external_ids.isrc } : undefined,
+  artists: (t.artists ?? []).map(a => ({ id: a.id, name: a.name })),
+  album: t.album && { id: t.album.id, name: t.album.name, release_date: t.album.release_date,
+    album_type: t.album.album_type, images: (t.album.images ?? []).slice(-2) },
+})) } });
+
+async function spSend(url, opts = {}) {
   let held = 0;      // ms of 429 already sat through quietly, this call
   let soft = 0;      // dropped / hung / 5xx attempts, this call
   let back = 1000;   // and how long to wait before the next of those
   let reauthed = false;
   for (let i = 0; ; i++) {
     await pace();
+    callCount(url);
     let res;
     try {
       res = await fetchDeadline(url, { ...opts, headers:{ authorization:'Bearer ' + await token(),
@@ -13062,6 +13689,7 @@ async function sp(path, opts = {}) {
       setGap(gap * 2); await sleep(back); back *= 2; continue;
     }
     if (res.status === 429) {
+      callCount(url, 'limited');
       const after = (+res.headers.get('retry-after') || 0) * 1000;
       // A quota-exceeded 429 carries a reason Spotify only added recently: the
       // app's whole request budget for the period is gone, not a busy moment,
@@ -13841,7 +14469,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-16-2124');
+    const w = new Worker('reports-worker.js?v=2026-12-16-2306');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -13930,14 +14558,14 @@ function moreButton(key, total) {
 // screen from Wave F until 2026-11-18, when it went back to Settings (owner's ask)
 // and Library kept one line of its score.
 const TABS = ['inbox','tidy','discover','lists'];
-const VORDER = [...TABS, 'new', 'shuffle'];
+const VORDER = [...TABS, 'new', 'shuffle', 'top'];
 // The five colours of the mark, one per screen — see the [data-v=…] rules in
 // the stylesheet, which have to agree with this.
-const VHUE = { inbox:'m0', tidy:'m1', discover:'m3', lists:'m4', new:'m2', shuffle:'m4', engine:'m2' };
+const VHUE = { inbox:'m0', tidy:'m1', discover:'m3', lists:'m4', new:'m2', shuffle:'m4', top:'m3', engine:'m2' };
 const VTITLE = { inbox:'File', tidy:'Tidy', discover:'Discover', lists:'Library',
-                 new:'New playlists', shuffle:'Shuffle', engine:'How it picks' };
+                 new:'New playlists', shuffle:'Shuffle', top:'Top songs', engine:'How it picks' };
 // Screens that sit under another tab on the bar.
-const TAB_OF = { new:'lists', shuffle:'lists' };
+const TAB_OF = { new:'lists', shuffle:'lists', top:'lists' };
 const tabOf = v => TAB_OF[v] ?? v;
 // Old screen names and where they went: Home became File; Sources and History
 // became sections of the Settings sheet, and so did Engine. go() and the router use it.
@@ -14452,7 +15080,10 @@ function playerRun() {
     }
     // Four seconds while something is moving; a slow heartbeat when it is not,
     // so a card left open on screen does not quietly spend the rate budget.
-    if (Date.now() - PLAYER.lastPoll > (PLAYER.playing ? 4000 : 15000)) playerPoll();
+    // Never while the page is in the background: nobody is watching the bar,
+    // and a phone with the app left open used to poll all afternoon.
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (Date.now() - PLAYER.lastPoll > (PLAYER.playing ? 5000 : 20000)) playerPoll();
   }, 250);
   if (Date.now() - PLAYER.lastPoll > 4000) playerPoll(); else playerPaint();
 }
@@ -14499,11 +15130,29 @@ async function playFrom(id, dur = 0) {
   } catch (e) { toast(e.message); }
 }
 
-async function playTrack(id) {
+/* The device a track was last sent to, for two minutes: playing card after card
+ * used to ask for the device list before every one. A device that has gone
+ * since answers the play with a 404, and only then is the list asked again. */
+let lastDevice = null;
+const DEVICE_KEEP = 120000;
+async function pickDevice(fresh = false) {
+  if (!fresh && lastDevice && Date.now() - lastDevice.at < DEVICE_KEEP) return lastDevice.dev;
   const d = await sp('/me/player/devices');
-  const dev = (d.devices??[]).find(x=>x.is_active) ?? (d.devices??[])[0];
-  if (!dev) throw new Error('No open Spotify device — open Spotify and try again.');
-  await sp(`/me/player/play?device_id=${dev.id}`, { method:'PUT', body:JSON.stringify({ uris:['spotify:track:'+id] }) });
+  const dev = (d?.devices??[]).find(x=>x.is_active) ?? (d?.devices??[])[0];
+  if (!dev) { lastDevice = null; throw new Error('No open Spotify device — open Spotify and try again.'); }
+  lastDevice = { dev, at: Date.now() };
+  return dev;
+}
+async function playTrack(id) {
+  const body = JSON.stringify({ uris:['spotify:track:'+id] });
+  let dev = await pickDevice();
+  try { await sp(`/me/player/play?device_id=${dev.id}`, { method:'PUT', body }); }
+  catch (e) {
+    if (e?.status !== 404 || !lastDevice) throw e;
+    dev = await pickDevice(true);
+    await sp(`/me/player/play?device_id=${dev.id}`, { method:'PUT', body });
+  }
+  lastDevice = { dev, at: Date.now() };
   return dev.name;
 }
 
@@ -14707,7 +15356,8 @@ function soundNote(t, picks) {
   if (SOUND.status === 'working') return `<p class="why sndnote" style="margin-top:12px">Learning how your playlists sound…</p>`;
   if (SOUND.status === 'error') return `<p class="why sndnote" style="margin-top:12px">Couldn’t learn how your playlists sound: ${esc(SOUND.err)}. Picks are from tags.</p>`;
   const rec = AUDIO.records?.get(t.id);
-  if (!rec) return `<p class="why sndnote" style="margin-top:12px">Not heard yet. Picks are from tags until it is.</p>`;
+  // Not heard yet: the top pick's own line already says so ("· not heard yet").
+  if (!rec) return '';
   if (rec.miss) return `<p class="why sndnote" style="margin-top:12px">Couldn’t be heard (no preview), so picks are from tags.</p>`;
   if (SOUND.status === 'ready' && !SOUND.space) return `<p class="why sndnote" style="margin-top:12px">Not enough of your genre playlists heard yet to compare against. Picks are from tags.</p>`;
   return '';
@@ -14918,7 +15568,7 @@ function tagCoverage() {
  * Nothing moves. Creating makes a new private playlist holding a copy of the
  * tracks; a playlist being split is left exactly as it is.
  * ======================================================================== */
-const GAPS = { status:'idle', err:null, gaps:null, splits:null, untagged:0, homeless:0, made:new Set(), for:null,
+const GAPS = { status:'idle', err:null, gaps:null, splits:null, scattered:null, untagged:0, homeless:0, made:new Set(), for:null,
   sound:null, filed:new Set() };
 
 /** Audio records, only if listening is on or was: proposals by sound need nothing else, and are skipped without. */
@@ -14939,13 +15589,18 @@ async function gapsCompute() {
     const common = { lib: LIB, targets: engineTargets(), tagsOf: id => TAGS?.[id]?.tags ?? [], isMirror: isMirrorPlaylist };
     const u = BetterfyGaps.uncoveredGenres({ ...common, active });
     const split = BetterfyGaps.splitCandidates(common);
+    // Genres filed a few tracks at a time across other genre playlists (IDM in
+    // Ambient and Techno). One of these carries that genre's unfiled tracks
+    // too, so it replaces the plain gap for the same genre.
+    const sc = BetterfyGaps.scatteredGenres ? BetterfyGaps.scatteredGenres({ ...common, active, splits: split.splits }).scattered : [];
+    const spread = new Set(sc.map(x => x.concept));
     // By sound (WP-H2): suggestions to create, so shown whatever the gate says.
     const records = await gapsRecords();
     const sound = records && globalThis.BetterfyAudioGaps
       ? BetterfyAudioGaps.soundProposals({ ...common, records, active }) : null;
     // WP-C3: a suggested name for each "new genre?", from CLAP, when it has heard them.
     if (sound?.orphans?.length && typeof clapNameOrphans === 'function') await clapNameOrphans(sound.orphans, records);
-    Object.assign(GAPS, { status:'ready', gaps:u.gaps, splits:split.splits, untagged:u.untagged, homeless:u.homeless,
+    Object.assign(GAPS, { status:'ready', gaps:u.gaps.filter(g => !spread.has(g.concept)), splits:split.splits, scattered:sc, untagged:u.untagged, homeless:u.homeless,
       sound: sound && (sound.pick.length || sound.hybrids.length || sound.orphans.length) ? sound : null });
   } catch (e) {
     GAPS.status = 'error'; GAPS.err = e?.message ?? String(e);
@@ -15403,6 +16058,76 @@ function shuffleMix(sel, tracks, mode) {
   S.shufMix = { key, base: S.shufCache, v };
   return v;
 }
+/* ---------- the listening diary: play counts kept on this device ----------
+ * Spotify gives only the last 50 plays and no counts, so the page keeps every
+ * recently-played batch it reads and adds them up (core/measure/diary.mjs has
+ * the shape and the counting). One read on load, then at most every
+ * DIARY_EVERY while the tab is in front; Discover's own recently-played read
+ * feeds it too, for free. Nothing here is sent anywhere.
+ *
+ * For other screens: diaryCounts({ days }) is synchronous and returns a Map of
+ * track id -> plays (all time with no days), empty until anything is recorded.
+ * diaryTop({ days, n }) is the same as a ranked list with names.
+ *
+ * Once the last 28 days hold more plays than Spotify's own last 50, the diary
+ * takes recently-played's place in the listening weights (Discover's seeds,
+ * File's order, the tag-gap and similar-artist order): the same total weight,
+ * shared out by real play counts (diaryRecentWeights). */
+const DIARY_KEY = 'listening_diary';
+const DIARY_EVERY = 30 * 60 * 1000;
+let DIARY = null, DIARY_READ_AT = 0, DIARY_PENDING = null;
+
+/** Load the stored diary once (later calls return the copy in memory). */
+async function diaryLoad() {
+  if (DIARY) return DIARY;
+  try { DIARY = validDiary(await idb.get(DIARY_KEY)); } catch { DIARY = emptyDiary(); }
+  return DIARY;
+}
+
+/** Merge one recently-played answer's items in and store it if anything was new. */
+async function diaryRecord(items) {
+  const { diary, added } = mergePlays(await diaryLoad(), items);
+  if (!added) return 0;
+  DIARY = diary;
+  try { await idb.set(DIARY_KEY, diary); } catch { /* storage refused: counts live for this visit */ }
+  store.touch?.('diary');
+  return added;
+}
+
+/** Read the last 50 plays now, unless a read happened in the last DIARY_EVERY. */
+async function diaryRefresh({ force = false } = {}) {
+  if (!force && Date.now() - DIARY_READ_AT < DIARY_EVERY) return 0;
+  if (DIARY_PENDING) return DIARY_PENDING;
+  DIARY_PENDING = (async () => {
+    try {
+      const r = await sp('/me/player/recently-played?limit=50');
+      DIARY_READ_AT = Date.now();
+      return await diaryRecord(r?.items ?? []);
+    } catch { return 0; } finally { DIARY_PENDING = null; }
+  })();
+  return DIARY_PENDING;
+}
+
+const diarySince = days => (days ? Date.now() - days * DIARY_DAY_MS : null);
+function diaryCounts({ days = null } = {}) { return DIARY ? playCounts(DIARY, { sinceMs: diarySince(days) }) : new Map(); }
+function diaryTop({ days = null, n = 20 } = {}) { return DIARY ? topPlayed(DIARY, { sinceMs: diarySince(days), n }) : []; }
+function diaryPlaylistCounts({ days = null } = {}) { return DIARY ? playlistCounts(DIARY, { sinceMs: diarySince(days) }) : new Map(); }
+/** Listening weights from the last `days` of the diary (diaryRecentWeights), or null while it holds too few plays. */
+async function diaryListening({ days = 28 } = {}) {
+  try { return diaryRecentWeights(await diaryLoad(), { sinceMs: diarySince(days) }); } catch { return null; }
+}
+/** Add a Map of weights into another, in place. */
+function addWeights(into, from) { for (const [k, x] of from ?? []) into.set(k, (into.get(k) ?? 0) + x); return into; }
+function diaryInfo() { return diarySummary(DIARY); }
+
+/** Start: load, read once after the first paint, then again whenever the tab comes back and a read is due. */
+function diaryStart() {
+  diaryLoad().then(() => setTimeout(() => diaryRefresh().catch(() => 0), 5000));
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') diaryRefresh().catch(() => 0);
+  });
+  setInterval(() => { if (typeof document === 'undefined' || document.visibilityState === 'visible') diaryRefresh().catch(() => 0); }, DIARY_EVERY);
+}
 /* ---------- discovery: new by construction ----------
  *
  * What you listen to is not the same as what you own. A playlist filed two
@@ -15423,7 +16148,11 @@ async function listeningSeeds() {
   // has always included them, and leaving them out here meant the two builds
   // weighted the same library differently.
   for (const t of LIB.liked ?? []) for (const a of t.artists ?? []) libraryArtists.push(a.name);
-  const weights = listeningWeights({ topWindows, recentArtists, libraryArtists });
+  // Four weeks of the listening diary, once it has more than the last 50 plays, in
+  // recently-played's place: the same weight in total, shared by real play counts.
+  const dw = typeof diaryListening === 'function' ? await diaryListening() : null;
+  const weights = listeningWeights({ topWindows, recentArtists: dw ? [] : recentArtists, libraryArtists });
+  if (dw) addWeights(weights, dw.artists);
 
   // Stashed for getListening() — Discovery, the tag-gap fetch and the Tidy
   // screen's "you play this a lot" note all read the same one fetch.
@@ -15431,7 +16160,7 @@ async function listeningSeeds() {
   // Track-level listening too (File's queue order): plays of the song itself,
   // not only of its artist. Counts from /me/top/tracks and recently-played.
   LISTENING_CACHE = { weights, recentlyActive: new Set([...shortTerm, ...recentArtists]),
-                      tracks: trackWeights({ topTracks, recentTracks }) };
+                      tracks: dw ? addWeights(trackWeights({ topTracks }), dw.tracks) : trackWeights({ topTracks, recentTracks }) };
   return weights;
 }
 
@@ -15447,6 +16176,10 @@ async function listeningSeeds() {
 // IndexedDB with a TTL for exactly that reason. /me/top/tracks (three windows)
 // rides on the same cache; an entry cached before it existed simply has none.
 const LISTENING_TTL = 4 * 60 * 60 * 1000;
+/* Searches Discover makes to find a pick on Spotify: a track's search answer
+ * hardly moves in a fortnight, and a second Discover run on the same seeds used
+ * to spend the same thirty to sixty searches again (auth.js spCached). */
+const SEARCH_TTL = 14 * 864e5;
 async function fetchListeningRaw() {
   const cached = await idb.get('listening_raw');
   if (cached && Date.now() - cached.at < LISTENING_TTL) return cached.data;
@@ -15456,7 +16189,8 @@ async function fetchListeningRaw() {
   for (const [range, weight] of [['short_term', 3], ['medium_term', 2], ['long_term', 1.5]]) {
     try {
       const r = await sp(`/me/top/artists?limit=50&time_range=${range}`);
-      topWindows.push({ range, weight, items: (r?.items ?? []).map(a => a.name) });
+      topWindows.push({ range, weight, items: (r?.items ?? []).map(a => a.name),
+                        ids: (r?.items ?? []).map(a => ({ id: a.id, name: a.name })) });
     } catch { anyFailure = true; }
   }
   // Same windows and weights as the artists. Its own failure is not fatal and
@@ -15468,14 +16202,17 @@ async function fetchListeningRaw() {
       topTracks.push({ range, weight, items: (r?.items ?? []).map(t => t.id).filter(Boolean) });
     } catch { anyFailure = true; }
   }
-  let recentArtists = [], recentTracks = [];
+  let recentArtists = [], recentTracks = [], recentWho = [];
   try {
     const r = await sp('/me/player/recently-played?limit=50');
     recentArtists = (r?.items ?? []).flatMap(p => (p.track?.artists ?? []).map(a => a.name));
+    recentWho = (r?.items ?? []).map(p => ({ artists: (p.track?.artists ?? []).map(a => ({ id: a.id, name: a.name })) }));
     recentTracks = (r?.items ?? []).map(p => p.track?.id).filter(Boolean);
+    // The same answer goes into the listening diary (diary.js), at no extra request.
+    if (typeof diaryRecord === 'function') diaryRecord(r?.items ?? []).catch(() => 0);
   } catch { anyFailure = true; }
 
-  const data = { topWindows, recentArtists, topTracks, recentTracks };
+  const data = { topWindows, recentArtists, topTracks, recentTracks, recentWho };
   // A genuine failure keeps no cache, so the next call asks Spotify again
   // rather than freezing a partial or empty answer for the whole TTL — the
   // same principle syncLibrary already applies to a playlist Spotify refused.
@@ -15708,7 +16445,7 @@ async function discRun(seedPlaylistId, quiet, append = false) {
   for (const o of out) {
     try {
       // The keyless path found its track on Spotify already.
-      const hit = o.hit ?? (await sp(`/search?q=${encodeURIComponent(`artist:${o.artist} track:${o.track}`)}&type=track&limit=1`)).tracks?.items?.[0];
+      const hit = o.hit ?? (await spCached(`/search?q=${encodeURIComponent(`artist:${o.artist} track:${o.track}`)}&type=track&limit=1`, { ttl: SEARCH_TTL, slim: slimTracks })).tracks?.items?.[0];
       delete o.hit;
       if (hit) {
         o.id = hit.id; o.album = hit.album?.name; o.released = hit.album?.release_date;
@@ -15833,7 +16570,7 @@ async function discoverKeyless(src, weights, ownedArtist, ownedTrack) {
     if (out.length >= 30) break;
     discStage(`Finding ${c.name} on Spotify…`, 0.7 + out.length / 120);
     let r;
-    try { r = await sp(`/search?q=${encodeURIComponent(`artist:${c.name}`)}&type=track&limit=10`); } catch { continue; }
+    try { r = await spCached(`/search?q=${encodeURIComponent(`artist:${c.name}`)}&type=track&limit=10`, { ttl: SEARCH_TTL, slim: slimTracks }); } catch { continue; }
     const hit = D.pickTrack(r?.tracks?.items ?? [], c.name,
       { isOwnedTrack: h => ownedTrack.has(norm(h.artists?.[0]?.name ?? '') + '|' + norm(h.name)) });
     if (hit) out.push({ artist: c.name, track: hit.name, via: c.via, hit });
@@ -16111,21 +16848,31 @@ function radarPaint(now = false) {
 
 /** Top artists (three windows) and recently played, with ids: the listening half of the artist set. */
 async function radarListening() {
+  // The same four reads Discover's listening seeds make, so they come from the
+  // same kept answer (discover-engine.js fetchListeningRaw, a 4-hour TTL)
+  // rather than being asked again. Only an answer kept before ids were kept
+  // falls back to asking.
+  let raw = null;
+  try { raw = await fetchListeningRaw(); } catch { raw = null; }
   const top = {};
   for (const range of ['short_term', 'medium_term', 'long_term']) {
+    const w = raw?.topWindows?.find(x => x.range === range);
+    if (w?.ids) { top[range] = w.ids; continue; }
     try { top[range] = ((await sp(`/me/top/artists?limit=50&time_range=${range}`))?.items ?? []).map(a => ({ id: a.id, name: a.name })); }
     catch { top[range] = []; }
   }
-  let recent = [];
-  try { recent = ((await sp('/me/player/recently-played?limit=50'))?.items ?? []).map(p => ({ artists: p.track?.artists ?? [] })); }
-  catch { /* the library alone still makes a radar */ }
+  let recent = raw?.recentWho ?? null;
+  if (!recent) {
+    try { recent = ((await sp('/me/player/recently-played?limit=50'))?.items ?? []).map(p => ({ artists: p.track?.artists ?? [] })); }
+    catch { recent = []; /* the library alone still makes a radar */ }
+  }
   let weights;
   try { weights = (await getListening())?.weights; } catch { weights = undefined; }
   return { top, recent, weights };
 }
 
 /** Run a sync now. `deep`: `{ ids, years }` reads those artists further back ("older on demand"). */
-async function radarStart({ deep = null } = {}) {
+async function radarStart({ deep = null, byHand = !!deep } = {}) {
   if (RADAR.running || !LIB) return;
   RADAR.running = true; RADAR.stopped = null; RADAR.err = null; RADAR.progress = null;
   RADAR.ctl = new AbortController();
@@ -16155,7 +16902,10 @@ async function radarStart({ deep = null } = {}) {
     // The library may have changed since the last read: re-judge owned and
     // reissue on what is stored (no request) before reading anything new.
     try { await BR.rescore(kv, LIB); } catch { /* the sync re-judges what it touches anyway */ }
-    const r = await BR.syncRadar({ lib: LIB, artists, store: kv, get: path => sp(path), signal: RADAR.ctl.signal, deep,
+    // Batched track lists and ISRC probes where this account's own check found them served.
+    const batch = BR.probeBatch ? BR.probeBatch(RADAR.check, radarAccount()) : null;
+    const r = await BR.syncRadar({ lib: LIB, artists, store: kv, get: path => sp(path), signal: RADAR.ctl.signal, deep, batch,
+      maxRequests: byHand ? RADAR_HAND : Math.max(20, RADAR_DAY - radarSpentToday()),
       onProgress: p => { RADAR.progress = p; radarPaint(); } });
     RADAR.stopped = r.stopped;
     if (r.stopped && r.stopped.why !== 'aborted' && r.stopped.why !== 'budget') RADAR.err = r.stopped.message || null;
@@ -16186,6 +16936,16 @@ function radarStop({ byHand = true } = {}) {
  * first read a start only asks about artists due a check, so it is cheap. */
 const RADAR_OFF_KEY = 'bf_radar';
 const RADAR_AUTO_DELAY_MS = 90_000;
+const RADAR_PROBE_EVERY = 30 * 864e5;
+/* A request budget. The radar is by far the page's biggest spender (three
+ * requests per artist per group, a thousand artists on a big library), and it
+ * used to start by itself on every visit with no ceiling, all of it from the
+ * app's one shared quota. Now a start by itself spends at most what is left of
+ * RADAR_DAY today (counted by auth.js's meter, so reloads cannot reset it), and
+ * one by hand at most RADAR_HAND; a stop for budget is a pause, and the next
+ * start carries on with the artists still due, most listened first. */
+const RADAR_DAY = 300, RADAR_HAND = 900;
+const radarSpentToday = () => { const k = spStats().kinds; return (k['artists/albums'] ?? 0) + (k['albums/tracks'] ?? 0); };
 const radarAutoOff = () => { try { return LS.getItem(RADAR_OFF_KEY) === 'off'; } catch { return false; } };
 
 /** Start it. By hand, it also turns the automatic start back on. Resolves true once a read ran. */
@@ -16198,7 +16958,7 @@ async function radarGo({ byHand = false } = {}) {
     await radarProbe();
     if (radarHeld()) return false;
   }
-  await radarStart();
+  await radarStart({ byHand });
   return true;
 }
 
@@ -16208,6 +16968,7 @@ async function radarAuto({ delay = RADAR_AUTO_DELAY_MS } = {}) {
   if (typeof navigator !== 'undefined' && navigator.connection?.saveData) return false;
   if (delay) await new Promise(r => setTimeout(r, delay));
   if (radarAutoOff() || RADAR.running) return false;
+  if (radarSpentToday() >= RADAR_DAY) return false;
   // The account check first, once per account per build; a refused route stops here.
   await radarProbeAuto();
   return radarGo();
@@ -16230,7 +16991,13 @@ function radarProbeAuto() {
       await radarLoad();
       await engineLoad();
       const BR = globalThis.BetterfyRadar;
-      if (!BR?.probeDue?.(RADAR.check, { account: radarAccount(), build: BUILD })) return;
+      // Once per account, then once a month: it used to run again on every new
+      // build, and builds ship most days, so it was seven reads a day for an
+      // answer that only changes when Spotify changes the API.
+      if (!BR?.probeDue) return;
+      const kept = RADAR.check;
+      const monthOld = !Number.isFinite(kept?.at) || Date.now() - kept.at > RADAR_PROBE_EVERY;
+      if (!BR.probeDue(kept, { account: radarAccount(), build: kept?.build ?? '' }) && !monthOld) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
         await new Promise(r => document.addEventListener('visibilitychange', function f() {
           if (document.visibilityState !== 'hidden') { document.removeEventListener('visibilitychange', f); r(); }
@@ -16341,6 +17108,90 @@ function radarCtx() {
     suggest: radarSuggest,
   };
 }
+/* ---------- Top songs: the fetch half (screen: web/screens/top.mjs) ----------
+ * Your own top tracks from Spotify, three windows, about 100 songs each (two
+ * pages of 50: Spotify is known to answer offset 50 unreliably, so the second
+ * page starts at 49 and the overlap is dropped). Six calls, cached in IndexedDB
+ * for four hours like listening_raw, and only when Top songs is opened.
+ *
+ * Optional: play counts from Last.fm's user.getTopTracks, for someone who
+ * scrobbles and gave a user name on the screen. Nobody else pays anything for it. */
+const TOP = { data: null, busy: false, err: null, lfm: null, lfmErr: null };
+const TOP_TTL = 4 * 60 * 60 * 1000;
+const TOP_RANGES = ['short_term', 'medium_term', 'long_term'];
+
+async function topFetch() {
+  const cached = await idb.get('top_tracks');
+  if (cached && Date.now() - cached.at < TOP_TTL && cached.v === 1) return cached.data;
+  const data = {};
+  for (const range of TOP_RANGES) {
+    const seen = new Set(), out = [];
+    for (const offset of [0, 49]) {
+      let r = null;
+      try { r = await sp(`/me/top/tracks?limit=50&offset=${offset}&time_range=${range}`); }
+      catch (e) { if (offset === 0) throw e; }   // the second page is a bonus
+      for (const t of r?.items ?? []) if (t?.id && !seen.has(t.id)) { seen.add(t.id); out.push(shapeTrack(t)); }
+      if (!r?.next) break;
+    }
+    data[range] = out;
+  }
+  await idb.set('top_tracks', { v: 1, at: Date.now(), data });
+  return data;
+}
+
+/** Start the fetch once (the screen's mount calls this on every paint). */
+let TOP_DIARY_ON = false;
+function topEnsure(force = false) {
+  // The diary stores new plays as they come in: repaint Top songs if it is showing.
+  if (!TOP_DIARY_ON) { TOP_DIARY_ON = true; store.on('diary', () => storeRepaint(['top'])); }
+  if (TOP.busy || (TOP.data && !force) || (TOP.err && !force)) return;
+  TOP.busy = true;
+  (async () => {
+    try {
+      if (force) await idb.del('top_tracks');
+      TOP.data = await topFetch(); TOP.err = null;
+    } catch (e) { TOP.err = e?.message || String(e); }
+    finally { TOP.busy = false; store.touch('ui.top'); }
+    // Artist weights for topping a short genre up; and Last.fm if asked for.
+    if (typeof getListening === 'function') getListening().then(() => store.touch('ui.top')).catch(() => {});
+    if (LS.getItem('bf_lfm_user')) topLfm().then(() => store.touch('ui.top'));
+  })();
+}
+
+/** Last.fm play counts for all three windows, kept for the page session. */
+async function topLfm(force = false) {
+  const user = LS.getItem('bf_lfm_user'), key = lfmKey();
+  if (!user) { TOP.lfm = null; return; }
+  if (TOP.lfm?.user === user && !force) return;
+  if (!key) { TOP.lfmErr = 'Play counts need a Last.fm key (Settings › Sources).'; return; }
+  const out = { user };
+  try {
+    for (const p of ['1month', '6month', '12month']) {
+      const r = await fetch('https://ws.audioscrobbler.com/2.0/?' + new URLSearchParams({
+        method: 'user.gettoptracks', user, period: p, limit: '500', api_key: key, format: 'json' })).then(r => r.json());
+      if (r?.error) throw new Error(r.message || 'Last.fm said no');
+      out[p] = BetterfyScreens.top.lfmPlays(r?.toptracks?.track ?? []);
+    }
+    TOP.lfm = out; TOP.lfmErr = null;
+  } catch (e) { TOP.lfm = null; TOP.lfmErr = `Last.fm: ${e?.message || e}`; }
+}
+
+/** Where your genre playlists put every track and artist; rebuilt only when the library changes. */
+let TOP_IDX = null, TOP_IDX_FOR = null;
+function topIndex() {
+  if (TOP_IDX && TOP_IDX_FOR === LIB && TOP_IDX.cfg === CFG) return TOP_IDX.idx;
+  const idx = BetterfyScreens.top.genreIndex({ playlists: LIB?.playlists ?? [], genre: id => CFG?.[id]?.axis === 'genre',
+    isMirror: p => typeof isMirrorPlaylist === 'function' && isMirrorPlaylist(p) });
+  TOP_IDX = { idx, cfg: CFG }; TOP_IDX_FOR = LIB;
+  return idx;
+}
+/** File's picks for the songs you haven't filed: track id -> [{ name, score }]. */
+function topPicks() {
+  return new Map((R?.backlog ?? []).map(b => [b.id, (b.suggest ?? []).map(s => ({ name: s.name, score: s.score }))]));
+}
+const topWeights = () => (typeof LISTENING_CACHE !== 'undefined' ? LISTENING_CACHE?.weights : null) ?? null;
+/** Plays the device's listening diary has recorded (another part of the app), or none. */
+const topDiary = days => { try { return typeof diaryCounts === 'function' ? diaryCounts({ days }) : null; } catch { return null; } };
 /** Release styles for an artist Last.fm has nothing on at all — never called
  *  otherwise, since a real Last.fm tag always wins outright. */
 /* ---------- giving a tag back ----------
@@ -16813,7 +17664,14 @@ const worthReasking = e => !e || (e.tags?.length ?? 0) < REASK_TAG_FLOOR && (Dat
  * (listening_raw), never fetched again for this. None kept, or none at all:
  * null, and every run keeps the order it always had. */
 async function enrichWeights() {
-  try { return listenedWeights((await idb.get('listening_raw'))?.data); } catch { return null; }
+  try {
+    const raw = (await idb.get('listening_raw'))?.data;
+    // The listening diary in recently-played's place once it holds more (diary.js).
+    const dw = typeof diaryListening === 'function' ? await diaryListening() : null;
+    if (!dw) return listenedWeights(raw);
+    const w = addWeights(listenedWeights({ ...raw, recentArtists: [] }) ?? new Map(), dw.artists);
+    return w.size ? w : null;
+  } catch { return null; }
 }
 /** `entries` in enrichOrder()'s order, or unchanged without listening. */
 async function inEnrichOrder(entries, nameOf) {
@@ -17308,7 +18166,8 @@ let paintedView = null;
 const VIEWS = { inbox:screenView('home'), tidy:screenView('tidy'), discover:screenView('discover'),
                 lists:screenView('lists'),
                 new:() => libBack('new') + screenView('new')(),
-                shuffle:() => libBack('shuffle') + screenView('shuffle')() };
+                shuffle:() => libBack('shuffle') + screenView('shuffle')(),
+                top:() => libBack('top') + screenView('top')() };
 /**
  * Re-draw the current screen. `dir` is only passed when the screen changed:
  * +1 came from a swipe or tap moving forwards, -1 backwards, and the new
@@ -17784,7 +18643,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-16-2124';
+    s.src = 'engine.js?v=2026-12-16-2306';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -17806,7 +18665,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-16-2124');
+    const w = new Worker('engine-worker.js?v=2026-12-16-2306');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -18608,7 +19467,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-16-2124';
+    s.src = 'audio.js?v=2026-12-16-2306';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -18662,7 +19521,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-16-2124', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-16-2306', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -20061,7 +20920,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-16-2124', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-16-2306', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;
@@ -20680,7 +21539,7 @@ const SCREEN_MODS = globalThis.BetterfyScreens ?? {};
 
 const SCREEN_CTX = {
   history: () => ({ S, esc, isUndone, emptyState, undoAction, getLog, toast, render }),
-  sources: () => ({ LS, esc, lfmKey, $, tagCoverage, playlistMixes, audioPanelHTML, labelCheckHTML,
+  sources: () => ({ diary: () => (typeof diaryInfo === 'function' ? diaryInfo() : null), LS, esc, lfmKey, $, tagCoverage, playlistMixes, audioPanelHTML, labelCheckHTML,
                     toast, render, enrichMissing, fillFromWikidata, sourceCoverage,
                     helpersPanelHTML: o => (typeof helpersPanelHTML === 'function' ? helpersPanelHTML(o) : '') }),
   engine: () => ({ ENG, LIB, LS, esc, idb, SPACE_KEY, CAL_KEY, VALIDATE_N, toast, render, go,
@@ -20811,7 +21670,7 @@ Object.assign(SCREEN_CTX, {
   inbox: () => ({ S, R, LIB, CFG, FB, TAGS, esc, filePicks, soundWarm, artHTML, ICON_PLAY, mmss, trackChip,
                   tagChips, trackStrip, soundIdHTML, soundNote, pickEvidence, pickBand, pickBacked,
                   addTracks, landedIn, logAction, getLog, undoAction, newGroup, recordAccept, forgetAccept, recordSkip, recordReject,
-                  fileBand, fileSure, fileOrderKick, teachHTML, teachAct,
+                  fileBand, fileSure, fileOrderKick, teachHTML, teachAct, onbState,
                   // The sound-label question under the card (U3, web/app/audio.js).
                   labelAskHTML: ids => (typeof labelAskHTML === 'function' ? labelAskHTML(ids) : ''),
                   labelAskAct: el => (typeof labelAskAct === 'function' ? labelAskAct(el) : undefined),
@@ -20827,6 +21686,9 @@ Object.assign(SCREEN_CTX, {
 });
 // --- /home/inbox ---
 // --- shuffle/discover ---
+// Top songs (web/screens/top.mjs): your own top tracks by genre; the fetch is app/topsongs.js.
+SCREEN_CTX.top = () => ({ S, LS, TOP, esc, $, emptyState, thumbHTML, toast, render, playFrom, gapsCreate,
+  topEnsure, topLfm, topIndex, topPicks, topWeights, diaryCounts: topDiary });
 SCREEN_CTX.shuffle = () => ({ S, LIB, LS, esc, emptyState, isMirrorPlaylist, dedupe, spacedShuffle, shuffleStats, rnd, artistOf,
   mixHeardIn, shuffleMix, shuffleOrder, flowReady, flowNear, rediscoverKick, MIX_MODES, MIX_PAGE, paged, sp, plCall, chunk, logAction, toast, render, syncAllSongsPlaylist,
   get skeleton() { return typeof skeleton === 'function' ? skeleton : undefined; },
@@ -20870,6 +21732,7 @@ const DATA_KEYS = [
   { where:'local', key:'bf_autoconnect', name:'Reconnect without a tap', group:'Signing in', why:'Remembers that you signed in here, so the next visit reconnects without a tap.' },
   { where:'local', key:'bf_client_id', name:'Your own Spotify app', group:'Signing in', why:'Your own Spotify app\'s client ID, only if you set one up under "use your own Spotify app".' },
   { where:'local', key:'bf_setup', name:'"Own Spotify app" panel open', group:'Signing in', why:'Keeps the "use your own Spotify app" panel open once you have opened it.' },
+  { where:'local', key:'bf_calls', name:'Spotify requests today', group:'Signing in', why:'A count of the requests this device sent to Spotify today, by kind, shown in Settings so the shared request budget is visible. Starts again each day.' },
   { where:'local', key:'bf_gap', name:'Request pace', group:'Signing in', why:'How far apart to space requests to Spotify, learned from its rate limits, so the next visit starts at a safe pace.' },
   { where:'local', key:'bf_ratelimit_streak', name:'Rate-limit count', group:'Signing in', why:'How many visits in a row hit Spotify\'s rate limit, to know when to suggest your own Spotify app.' },
   { where:'local', key:'__bf_probe', name:'Storage check', group:'Signing in', why:'A test write made and removed at once on load, to find out whether this browser allows storage at all.' },
@@ -20880,7 +21743,12 @@ const DATA_KEYS = [
   { where:'idb', key:'actions', name:'History', group:'Your library', why:'History: every change Betterfy made to your Spotify playlists, with what is needed to undo it.' },
   { where:'idb', key:'offline_queue', name:'Waiting to send (offline)', group:'Your library', why:'Decisions you made with no connection (filings, removals, unlikes), kept until the page is next open and online and then sent to Spotify once each. Empty the rest of the time. The page itself is kept for offline use in the browser\'s cache under "betterfy-shell-<build>".' },
   { where:'idb', key:'feedback', name:'Skips and turn-downs', group:'Your library', why:'Tracks you skipped or turned down for a playlist, and filings you accepted, so the same suggestion is not made again.' },
+  { where:'idb', key:'spc:', prefix:true, name:'Kept Spotify searches', group:'Your library', why:'Answers to Spotify searches Discover made to find its picks (track names, artists, covers), kept for two weeks so the same search is not asked again.' },
+  { where:'idb', key:'spc_index', name:'Kept searches: when', group:'Your library', why:'When each kept Spotify search was made, so old ones are asked again and the oldest are dropped past 400.' },
+  { where:'idb', key:'top_tracks', name:'Your top songs', group:'Your library', why:'Your top tracks from Spotify for the last 4 weeks, 6 months and year, for Top songs, kept for four hours.' },
+  { where:'local', key:'bf_lfm_user', name:'Your Last.fm user name', group:'Your library', why:'Your Last.fm user name, if you added one on Top songs, to show play counts. Sent only to Last.fm.' },
   { where:'idb', key:'listening_raw', name:'What you play (top artists, recent)', group:'Your library', why:'Your top artists and recently played tracks from Spotify, used to put what you actually play first.' },
+  { where:'idb', key:'listening_diary', name:'Listening diary', group:'Your library', why:'Every play Spotify listed as recently played while the app was open, with its time, so play counts build up over weeks (Spotify itself only keeps your last 50). Kept here and never sent.' },
   { where:'local', key:'bf_axes', name:'Playlist types', group:'Your library', why:'What kind of playlist each one is (genre, mood, occasion...), as you set it.' },
   { where:'local', key:'bf_allsongs', name:'All Songs playlist', group:'Your library', why:'The id of the "all songs" playlist Betterfy keeps for you, so it updates that one instead of making another.' },
   { where:'local', key:'bf_shuf_', prefix:true, name:'Where each shuffle was written', group:'Your library', why:'Per source playlist: which playlist its spaced shuffle was written to, so re-shuffling replaces it rather than adding a second.' },
@@ -20965,7 +21833,7 @@ const DATA_KEYS = [
 /** Who outside this device hears from the page, and what they are sent. */
 const DATA_SERVICES = [
   { name:'Spotify', what:'Your sign-in. The page reads your profile, playlists, liked songs, top artists, recently played and playback; it writes to your playlists and liked songs only when you tap (every write is in History).' },
-  { name:'Last.fm', what:'Artist names, to fetch their genre tags and similar artists, with the shared key or your own.' },
+  { name:'Last.fm', what:'Artist names, to fetch their genre tags and similar artists, with the shared key or your own. Your Last.fm user name too, only if you added it on Top songs for play counts.' },
   { name:'Wikidata', what:'Spotify artist ids, in batches, to find genres and MusicBrainz ids. No key.' },
   { name:'ListenBrainz', what:'MusicBrainz artist ids, for similar artists. No key.' },
   { name:'Deezer', what:'Track ISRCs, to find related artists and, when Listening is on, the 30-second previews it listens to on this device. No key.' },
@@ -21314,6 +22182,7 @@ function uhSnapshot() {
   } catch { snap.listening = {}; }
   try { snap.helpers = SCREEN_MODS.helpers.helperSummary(helperRowsNow(), HELPERS.checks); } catch { snap.helpers = ''; }
   snap.data = { playlists: LIB?.playlists?.length ?? 0 };
+  snap.requests = typeof spStats === 'function' ? spStats() : {};
   snap.history = { count: Array.isArray(S.history) ? S.history.length : null };
   snap.appearance = { mode: T?.mode, accent: $('#accentName')?.textContent || null };
   snap.about = { build: typeof BUILD === 'string' ? BUILD : '' };
@@ -21414,6 +22283,7 @@ function uhBody(id) {
     case 'helpers': return SCREEN_MODS.sources.sourcesHTML(ctx('sources'));
     case 'data': { const c = ctx('sources'); return c.DATA_KEYS ? SCREEN_MODS.sources.yourDataHTML({ ...c, bare: true }) : ''; }
     case 'history': return strip(SCREEN_MODS.history.view(ctx('history')));
+    case 'requests': return SCREEN_MODS.settings.requestsHTML(spStats(), { ownApp: !!LS.getItem('bf_client_id'), esc });
     default: return '';
   }
 }
@@ -22205,6 +23075,8 @@ function afterFirstPaint() {
     // Bonus, last: MusicBrainz genres for artists that now have an MBID and still no tags.
     await fillFromMusicBrainz().catch(() => 0);
   })();
+  // The listening diary: keeps each recently-played batch, so play counts build up (diary.js).
+  try { diaryStart(); } catch { /* optional */ }
   // Listening resumes by itself where it left off, if it was switched on — after the first
   // paint. (On a first run the analysis above starts it.)
   if (audioSettings().on && !FIRST_RUN) setTimeout(() => audioStart({ quiet: true }), 3000);
