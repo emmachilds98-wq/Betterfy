@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-11-19-0036">
+<meta name="bf-build" content="2026-12-16-2059">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -2073,7 +2073,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-11-19-0036</span>
+    <span class="mono">build 2026-12-16-2059</span>
   </p>
 
   <div class="feat">
@@ -2166,7 +2166,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-11-19-0036</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-16-2059</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2244,7 +2244,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-11-19-0036. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-16-2059. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -4411,6 +4411,152 @@ function listenRunEntry(kind, vm, { at, startedAt = null, build = '', extra = []
            state: vm.state ?? null, text: lines.join('\n') };
 }
 return { AUTOSCORE, autoScoreWhy, agoWords, autoScoreLine, autoScoreStatus, RUN_KEEP, runHistoryParse, runHistoryAdd, scoreHistory, scoreDiff, runWhen, listenRunEntry };
+})();
+/* ---- core/measure/diary.mjs ---- */
+__mod["core/measure/diary.mjs"] = (function () {
+// The listening diary: real play counts, kept on this device.
+//
+// Spotify's Web API has no play counts. `/me/player/recently-played` returns
+// only the last 50 plays, so a count needs the page to keep each batch it sees
+// and add them up over time. That is all this is: every batch the page reads is
+// merged in, a play is counted once (by its `played_at` and track id), and the
+// totals per track grow from there. Nothing leaves the browser and nothing is
+// pooled across accounts (docs/SMARTER-GENRES-PLAN.md §3).
+//
+// The shape, stored under the IndexedDB key 'listening_diary':
+//
+//   { v: 1,
+//     newest: ms,            // played_at of the newest play kept, 0 when empty
+//     since:  ms,            // played_at of the oldest play ever kept
+//     gaps:   n,             // reads where plays may have been missed (more than
+//                            //   50 since the last read): counts are a floor
+//     plays:  [{ at, id, ctx }],   // newest last; ctx: playlist id or null
+//     tracks: { [id]: { name, artists: [{ id, name }], album, n, first, last } } }
+//
+// `plays` is capped at MAX_PLAYS (oldest go first), but `tracks[id].n` keeps
+// the all-time count, so a capped diary still answers "played most ever".
+// Pure functions only: the page's web/app/diary.js does the reading and
+// storing, and test/diary.test.mjs checks these.
+
+const DIARY_VERSION = 1;
+/** Plays kept with their time. At ~40 bytes each, about 1 MB at the cap:
+ *  years of listening for most people. */
+const MAX_PLAYS = 25000;
+const DIARY_DAY_MS = 24 * 60 * 60 * 1000;
+
+/** An empty diary. */
+function emptyDiary() {
+  return { v: DIARY_VERSION, newest: 0, since: 0, gaps: 0, plays: [], tracks: {} };
+}
+
+/** A stored value back as a diary, or an empty one if it is not a diary. */
+function validDiary(d) {
+  if (!d || d.v !== DIARY_VERSION || !Array.isArray(d.plays) || !d.tracks || typeof d.tracks !== 'object') return emptyDiary();
+  return d;
+}
+
+const ctxId = c => (c?.type === 'playlist' && typeof c.uri === 'string') ? c.uri.split(':').pop() || null : null;
+
+/**
+ * Merge one recently-played answer's `items` into a diary. Returns a new diary
+ * and how many plays were new; the input is not changed. A play already kept
+ * (same time and track) is skipped, and so is anything without a track id or a
+ * readable time. Order of `items` does not matter.
+ */
+function mergePlays(diary, items, { max = MAX_PLAYS } = {}) {
+  const d = validDiary(diary);
+  const seen = new Set();
+  // Only plays at or after the newest kept can be duplicates of kept ones.
+  for (let i = d.plays.length - 1; i >= 0 && d.plays[i].at >= d.newest; i--) seen.add(`${d.plays[i].at}|${d.plays[i].id}`);
+  const fresh = [];
+  for (const it of Array.isArray(items) ? items : []) {
+    const t = it?.track, at = Date.parse(it?.played_at);
+    if (!t?.id || !Number.isFinite(at)) continue;
+    if (at < d.newest) continue;                  // older than what is kept: already counted
+    const k = `${at}|${t.id}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    fresh.push({ at, id: t.id, ctx: ctxId(it.context), t });
+  }
+  if (!fresh.length) return { diary: d, added: 0 };
+  fresh.sort((a, b) => a.at - b.at);
+
+  const tracks = { ...d.tracks };
+  for (const p of fresh) {
+    const was = tracks[p.id];
+    tracks[p.id] = {
+      name: p.t.name ?? was?.name ?? '',
+      artists: (p.t.artists ?? []).map(a => ({ id: a?.id ?? null, name: a?.name ?? '' })),
+      album: p.t.album?.name ?? was?.album ?? '',
+      n: (was?.n ?? 0) + 1,
+      first: was?.first ?? p.at,
+      last: Math.max(was?.last ?? 0, p.at),
+    };
+  }
+  // A full batch (50) whose oldest play is newer than the last kept one means
+  // plays in between were never seen: the counts are a floor from here.
+  const gap = d.newest > 0 && fresh.length >= 50 && fresh[0].at > d.newest ? 1 : 0;
+  let plays = d.plays.concat(fresh.map(({ at, id, ctx }) => ({ at, id, ctx })));
+  if (plays.length > max) plays = plays.slice(plays.length - max);
+  return {
+    diary: { v: DIARY_VERSION, newest: plays[plays.length - 1].at, since: d.since || fresh[0].at,
+             gaps: d.gaps + gap, plays, tracks },
+    added: fresh.length,
+  };
+}
+
+/**
+ * Plays per track id as a Map. With `sinceMs`, only plays at or after that
+ * time (from the timed list); without it, the all-time counts.
+ */
+function playCounts(diary, { sinceMs = null } = {}) {
+  const d = validDiary(diary), out = new Map();
+  if (sinceMs == null) {
+    for (const [id, t] of Object.entries(d.tracks)) if (t?.n > 0) out.set(id, t.n);
+    return out;
+  }
+  for (let i = d.plays.length - 1; i >= 0; i--) {
+    const p = d.plays[i];
+    if (p.at < sinceMs) break;
+    out.set(p.id, (out.get(p.id) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** Plays per playlist id (where Spotify said the play came from a playlist). */
+function playlistCounts(diary, { sinceMs = null } = {}) {
+  const d = validDiary(diary), out = new Map();
+  for (let i = d.plays.length - 1; i >= 0; i--) {
+    const p = d.plays[i];
+    if (sinceMs != null && p.at < sinceMs) break;
+    if (p.ctx) out.set(p.ctx, (out.get(p.ctx) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** The `n` most played tracks, as [{ id, plays, name, artists, album, last }], most first. */
+function topPlayed(diary, { sinceMs = null, n = 20 } = {}) {
+  const d = validDiary(diary);
+  return [...playCounts(d, { sinceMs })]
+    .map(([id, plays]) => ({ id, plays, ...(d.tracks[id] ?? {}) }))
+    .sort((a, b) => b.plays - a.plays || (b.last ?? 0) - (a.last ?? 0) || a.id.localeCompare(b.id))
+    .slice(0, n)
+    .map(({ id, plays, name = '', artists = [], album = '', last = 0 }) => ({ id, plays, name, artists, album, last }));
+}
+
+/** Track ids not played since `sinceMs` among `ids` (e.g. liked songs): the forgotten ones. */
+function notPlayedSince(diary, ids, sinceMs) {
+  const d = validDiary(diary);
+  return (ids ?? []).filter(id => !((d.tracks[id]?.last ?? 0) >= sinceMs));
+}
+
+/** A one-line summary for Settings: plays kept, distinct tracks, and since when. */
+function diarySummary(diary) {
+  const d = validDiary(diary);
+  return { plays: d.plays.length, total: Object.values(d.tracks).reduce((s, t) => s + (t?.n ?? 0), 0),
+           tracks: Object.keys(d.tracks).length, since: d.since || null, gaps: d.gaps };
+}
+return { DIARY_VERSION, MAX_PLAYS, DIARY_DAY_MS, emptyDiary, validDiary, mergePlays, playCounts, playlistCounts, topPlayed, notPlayedSince, diarySummary };
 })();
 /* ---- web/ui/sound.mjs ---- */
 __mod["web/ui/sound.mjs"] = (function () {
@@ -7118,7 +7264,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-11-19-0036`,
+    `Betterfy engine score — build 2026-12-16-2059`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -7881,8 +8027,15 @@ function restoreHTML(BK, esc) {
   return '';
 }
 
+/** The listening diary in one line: how many plays are counted, and since when. */
+function diaryLineHTML(d) {
+  if (!d?.total) return `<p class="srcline" data-diary>Listening diary: nothing counted yet. Each visit keeps what Spotify lists as recently played, so play counts build up from here.</p>`;
+  const since = d.since ? new Date(d.since).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  return `<p class="srcline" data-diary>Listening diary: ${d.total.toLocaleString()} play${d.total === 1 ? '' : 's'} of ${d.tracks.toLocaleString()} song${d.tracks === 1 ? '' : 's'} counted${since ? ` since ${since}` : ''}.${d.gaps ? ' Some plays between visits were missed, so counts are a minimum.' : ''}</p>`;
+}
+
 /** Settings › Your data: backup and restore, every key kept and why, who hears what, and the wipe (BUILD-6 F7/F8). */
-function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVICES = [], myPlaylists = () => 0, bare = false }) {
+function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVICES = [], myPlaylists = () => 0, diary = () => null, bare = false }) {
   const groups = new Map();
   for (const k of DATA_KEYS) (groups.get(k.group) ?? groups.set(k.group, []).get(k.group)).push(k);
   const n = myPlaylists();
@@ -7890,6 +8043,8 @@ function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVIC
     ${bare ? '' : '<div class="srchead"><h2 id="src-data-h">Your data</h2><span class="tag ok">On this device</span></div>'}
     <p class="srcline">What Betterfy keeps lives in this browser. Nothing from your library is pooled with other accounts or uploaded anywhere
       except to the services listed below, and only for the reason given.</p>
+
+    ${diaryLineHTML(diary())}
 
     <h3 class="bkh">Back up and restore your playlists</h3>
     <p class="srcline">The backup is a file of your ${n ? n.toLocaleString() + ' ' : ''}playlists: names, descriptions, track ids, ISRCs and dates added.
@@ -7934,7 +8089,7 @@ const actions = {
   wipeNo(c) { c.BK.wipe = false; c.render(); },
   wipeGo: c => c.wipeThisDevice(),
 };
-return { artistCoverage, coverageHTML, listeningHTML, sourcesHTML, view, yourDataHTML, actions };
+return { artistCoverage, coverageHTML, listeningHTML, sourcesHTML, view, diaryLineHTML, yourDataHTML, actions };
 })();
 /* ---- core/review/hidden.mjs ---- */
 __mod["core/review/hidden.mjs"] = (function () {
@@ -12278,6 +12433,7 @@ Object.assign(globalThis, __mod["core/personal/relevance.mjs"]);
 Object.assign(globalThis, __mod["core/review/filequeue.mjs"]);
 Object.assign(globalThis, __mod["core/review/teach.mjs"]);
 Object.assign(globalThis, __mod["core/review/autoscore.mjs"]);
+Object.assign(globalThis, __mod["core/measure/diary.mjs"]);
 Object.assign(globalThis, __mod["web/ui/sound.mjs"]);
 Object.assign(globalThis, __mod["web/app/patch.mjs"]);
 globalThis.BetterfyScreens = { home: __mod["web/screens/home.mjs"], history: __mod["web/screens/history.mjs"], inbox: __mod["web/screens/inbox.mjs"], engine: __mod["web/screens/engine.mjs"], sources: __mod["web/screens/sources.mjs"], tidy: __mod["web/screens/tidy.mjs"], helpers: __mod["web/screens/helpers.mjs"], settings: __mod["web/screens/settings.mjs"], lists: __mod["web/screens/lists.mjs"], shuffle: __mod["web/screens/shuffle.mjs"], discover: __mod["web/screens/discover.mjs"], new: __mod["web/screens/new.mjs"] };
@@ -12680,7 +12836,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-11-19-0036';
+const BUILD = '2026-12-16-2059';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13018,7 +13174,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-11-19-0036', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-16-2059', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -13841,7 +13997,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-11-19-0036');
+    const w = new Worker('reports-worker.js?v=2026-12-16-2059');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -15403,6 +15559,65 @@ function shuffleMix(sel, tracks, mode) {
   S.shufMix = { key, base: S.shufCache, v };
   return v;
 }
+/* ---------- the listening diary: play counts kept on this device ----------
+ * Spotify gives only the last 50 plays and no counts, so the page keeps every
+ * recently-played batch it reads and adds them up (core/measure/diary.mjs has
+ * the shape and the counting). One read on load, then at most every
+ * DIARY_EVERY while the tab is in front; Discover's own recently-played read
+ * feeds it too, for free. Nothing here is sent anywhere.
+ *
+ * For other screens: diaryCounts({ days }) is synchronous and returns a Map of
+ * track id -> plays (all time with no days), empty until anything is recorded.
+ * diaryTop({ days, n }) is the same as a ranked list with names. */
+const DIARY_KEY = 'listening_diary';
+const DIARY_EVERY = 30 * 60 * 1000;
+let DIARY = null, DIARY_READ_AT = 0, DIARY_PENDING = null;
+
+/** Load the stored diary once (later calls return the copy in memory). */
+async function diaryLoad() {
+  if (DIARY) return DIARY;
+  try { DIARY = validDiary(await idb.get(DIARY_KEY)); } catch { DIARY = emptyDiary(); }
+  return DIARY;
+}
+
+/** Merge one recently-played answer's items in and store it if anything was new. */
+async function diaryRecord(items) {
+  const { diary, added } = mergePlays(await diaryLoad(), items);
+  if (!added) return 0;
+  DIARY = diary;
+  try { await idb.set(DIARY_KEY, diary); } catch { /* storage refused: counts live for this visit */ }
+  store.touch?.('diary');
+  return added;
+}
+
+/** Read the last 50 plays now, unless a read happened in the last DIARY_EVERY. */
+async function diaryRefresh({ force = false } = {}) {
+  if (!force && Date.now() - DIARY_READ_AT < DIARY_EVERY) return 0;
+  if (DIARY_PENDING) return DIARY_PENDING;
+  DIARY_PENDING = (async () => {
+    try {
+      const r = await sp('/me/player/recently-played?limit=50');
+      DIARY_READ_AT = Date.now();
+      return await diaryRecord(r?.items ?? []);
+    } catch { return 0; } finally { DIARY_PENDING = null; }
+  })();
+  return DIARY_PENDING;
+}
+
+const diarySince = days => (days ? Date.now() - days * DIARY_DAY_MS : null);
+function diaryCounts({ days = null } = {}) { return DIARY ? playCounts(DIARY, { sinceMs: diarySince(days) }) : new Map(); }
+function diaryTop({ days = null, n = 20 } = {}) { return DIARY ? topPlayed(DIARY, { sinceMs: diarySince(days), n }) : []; }
+function diaryPlaylistCounts({ days = null } = {}) { return DIARY ? playlistCounts(DIARY, { sinceMs: diarySince(days) }) : new Map(); }
+function diaryInfo() { return diarySummary(DIARY); }
+
+/** Start: load, read once after the first paint, then again whenever the tab comes back and a read is due. */
+function diaryStart() {
+  diaryLoad().then(() => setTimeout(() => diaryRefresh().catch(() => 0), 5000));
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') diaryRefresh().catch(() => 0);
+  });
+  setInterval(() => { if (typeof document === 'undefined' || document.visibilityState === 'visible') diaryRefresh().catch(() => 0); }, DIARY_EVERY);
+}
 /* ---------- discovery: new by construction ----------
  *
  * What you listen to is not the same as what you own. A playlist filed two
@@ -15473,6 +15688,8 @@ async function fetchListeningRaw() {
     const r = await sp('/me/player/recently-played?limit=50');
     recentArtists = (r?.items ?? []).flatMap(p => (p.track?.artists ?? []).map(a => a.name));
     recentTracks = (r?.items ?? []).map(p => p.track?.id).filter(Boolean);
+    // The same answer goes into the listening diary (diary.js), at no extra request.
+    if (typeof diaryRecord === 'function') diaryRecord(r?.items ?? []).catch(() => 0);
   } catch { anyFailure = true; }
 
   const data = { topWindows, recentArtists, topTracks, recentTracks };
@@ -17784,7 +18001,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-11-19-0036';
+    s.src = 'engine.js?v=2026-12-16-2059';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -17806,7 +18023,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-11-19-0036');
+    const w = new Worker('engine-worker.js?v=2026-12-16-2059');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -18608,7 +18825,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-11-19-0036';
+    s.src = 'audio.js?v=2026-12-16-2059';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -18662,7 +18879,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-11-19-0036', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-16-2059', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -20061,7 +20278,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-11-19-0036', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-16-2059', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;
@@ -20680,7 +20897,7 @@ const SCREEN_MODS = globalThis.BetterfyScreens ?? {};
 
 const SCREEN_CTX = {
   history: () => ({ S, esc, isUndone, emptyState, undoAction, getLog, toast, render }),
-  sources: () => ({ LS, esc, lfmKey, $, tagCoverage, playlistMixes, audioPanelHTML, labelCheckHTML,
+  sources: () => ({ diary: () => (typeof diaryInfo === 'function' ? diaryInfo() : null), LS, esc, lfmKey, $, tagCoverage, playlistMixes, audioPanelHTML, labelCheckHTML,
                     toast, render, enrichMissing, fillFromWikidata, sourceCoverage,
                     helpersPanelHTML: o => (typeof helpersPanelHTML === 'function' ? helpersPanelHTML(o) : '') }),
   engine: () => ({ ENG, LIB, LS, esc, idb, SPACE_KEY, CAL_KEY, VALIDATE_N, toast, render, go,
@@ -20881,6 +21098,7 @@ const DATA_KEYS = [
   { where:'idb', key:'offline_queue', name:'Waiting to send (offline)', group:'Your library', why:'Decisions you made with no connection (filings, removals, unlikes), kept until the page is next open and online and then sent to Spotify once each. Empty the rest of the time. The page itself is kept for offline use in the browser\'s cache under "betterfy-shell-<build>".' },
   { where:'idb', key:'feedback', name:'Skips and turn-downs', group:'Your library', why:'Tracks you skipped or turned down for a playlist, and filings you accepted, so the same suggestion is not made again.' },
   { where:'idb', key:'listening_raw', name:'What you play (top artists, recent)', group:'Your library', why:'Your top artists and recently played tracks from Spotify, used to put what you actually play first.' },
+  { where:'idb', key:'listening_diary', name:'Listening diary', group:'Your library', why:'Every play Spotify listed as recently played while the app was open, with its time, so play counts build up over weeks (Spotify itself only keeps your last 50). Kept here and never sent.' },
   { where:'local', key:'bf_axes', name:'Playlist types', group:'Your library', why:'What kind of playlist each one is (genre, mood, occasion...), as you set it.' },
   { where:'local', key:'bf_allsongs', name:'All Songs playlist', group:'Your library', why:'The id of the "all songs" playlist Betterfy keeps for you, so it updates that one instead of making another.' },
   { where:'local', key:'bf_shuf_', prefix:true, name:'Where each shuffle was written', group:'Your library', why:'Per source playlist: which playlist its spaced shuffle was written to, so re-shuffling replaces it rather than adding a second.' },
@@ -22204,6 +22422,8 @@ function afterFirstPaint() {
     // Bonus, last: MusicBrainz genres for artists that now have an MBID and still no tags.
     await fillFromMusicBrainz().catch(() => 0);
   })();
+  // The listening diary: keeps each recently-played batch, so play counts build up (diary.js).
+  try { diaryStart(); } catch { /* optional */ }
   // Listening resumes by itself where it left off, if it was switched on — after the first
   // paint. (On a first run the analysis above starts it.)
   if (audioSettings().on && !FIRST_RUN) setTimeout(() => audioStart({ quiet: true }), 3000);
