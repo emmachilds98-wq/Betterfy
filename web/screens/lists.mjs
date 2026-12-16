@@ -20,6 +20,7 @@ export function suggestionsOf(GAPS, R) {
   const made = n => GAPS.made?.has(String(n).toLowerCase());
   const out = [];
   for (const g of GAPS.gaps ?? []) if (!made(g.label)) out.push({ title: g.label, n: g.size, why: 'genre with no playlist' });
+  for (const g of GAPS.scattered ?? []) if (!made(g.label)) out.push({ title: g.label, n: g.size, why: 'mixed into other playlists' });
   for (const [i, o] of (GAPS.sound?.orphans ?? []).entries())
     if (!GAPS.filed?.has('o' + i)) out.push({ title: o.confirmed ?? o.suggest?.name ?? 'New genre?', n: o.size, why: 'new genre, by sound' });
   for (const h of GAPS.sound?.hybrids ?? []) if (!made(h.name)) out.push({ title: h.name, n: h.size, why: 'sits between two of yours' });

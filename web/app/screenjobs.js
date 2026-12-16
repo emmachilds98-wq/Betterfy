@@ -203,7 +203,7 @@ function tagCoverage() {
  * Nothing moves. Creating makes a new private playlist holding a copy of the
  * tracks; a playlist being split is left exactly as it is.
  * ======================================================================== */
-const GAPS = { status:'idle', err:null, gaps:null, splits:null, untagged:0, homeless:0, made:new Set(), for:null,
+const GAPS = { status:'idle', err:null, gaps:null, splits:null, scattered:null, untagged:0, homeless:0, made:new Set(), for:null,
   sound:null, filed:new Set() };
 
 /** Audio records, only if listening is on or was: proposals by sound need nothing else, and are skipped without. */
@@ -224,13 +224,18 @@ async function gapsCompute() {
     const common = { lib: LIB, targets: engineTargets(), tagsOf: id => TAGS?.[id]?.tags ?? [], isMirror: isMirrorPlaylist };
     const u = BetterfyGaps.uncoveredGenres({ ...common, active });
     const split = BetterfyGaps.splitCandidates(common);
+    // Genres filed a few tracks at a time across other genre playlists (IDM in
+    // Ambient and Techno). One of these carries that genre's unfiled tracks
+    // too, so it replaces the plain gap for the same genre.
+    const sc = BetterfyGaps.scatteredGenres ? BetterfyGaps.scatteredGenres({ ...common, active, splits: split.splits }).scattered : [];
+    const spread = new Set(sc.map(x => x.concept));
     // By sound (WP-H2): suggestions to create, so shown whatever the gate says.
     const records = await gapsRecords();
     const sound = records && globalThis.BetterfyAudioGaps
       ? BetterfyAudioGaps.soundProposals({ ...common, records, active }) : null;
     // WP-C3: a suggested name for each "new genre?", from CLAP, when it has heard them.
     if (sound?.orphans?.length && typeof clapNameOrphans === 'function') await clapNameOrphans(sound.orphans, records);
-    Object.assign(GAPS, { status:'ready', gaps:u.gaps, splits:split.splits, untagged:u.untagged, homeless:u.homeless,
+    Object.assign(GAPS, { status:'ready', gaps:u.gaps.filter(g => !spread.has(g.concept)), splits:split.splits, scattered:sc, untagged:u.untagged, homeless:u.homeless,
       sound: sound && (sound.pick.length || sound.hybrids.length || sound.orphans.length) ? sound : null });
   } catch (e) {
     GAPS.status = 'error'; GAPS.err = e?.message ?? String(e);

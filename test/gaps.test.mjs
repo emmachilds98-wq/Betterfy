@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { uncoveredGenres, splitCandidates, artistGenre, trackGenre, playlistGenres, conceptLabel,
+import { uncoveredGenres, splitCandidates, scatteredGenres, artistGenre, trackGenre, playlistGenres, conceptLabel,
          MIN_GAP, GAPS_VERSION } from '../core/recommend/gaps.mjs';
 
 /* Artists by genre, with Last.fm-shaped tag clouds: [[tag, count], …], strongest first. */
@@ -14,6 +14,10 @@ const TAGS = {
   moody: [['british', 100], ['90s', 80], ['chill', 60]],      // no genre at all
   jazz: [['jazz', 100], ['bebop', 50]],
   folk: [['folk', 100], ['singer-songwriter', 80]],
+  idm: [['electronic', 100], ['idm', 100], ['ambient', 60]],   // the shape most IDM artists have on Last.fm
+  amb: [['ambient', 100], ['drone', 40]],
+  tech: [['techno', 100]],
+  min: [['minimal', 100], ['techno', 70]],
 };
 const tagsOf = id => TAGS[id.split('-')[0]] ?? [];
 
@@ -151,4 +155,57 @@ test('the playlist\'s own name is noted, so the wording can say what is drifting
   const lib = { playlists: [{ id: 'p', name: 'Jungle', tracks: [...tracks('jun', 15), ...tracks('donk', 11)] }] };
   const s = splitCandidates({ lib, targets: ['p'], tagsOf }).splits[0];
   assert.equal(s.named, 'jungle');
+});
+
+/* ---------- IDM and other umbrella-led artists ---------- */
+
+test('a genre under a top-level one, tagged nearly as strongly, wins over it', () => {
+  assert.equal(artistGenre(TAGS.idm), 'idm', 'electronic 100, idm 100 is IDM, not Electronic');
+  assert.equal(artistGenre([['electronic', 100], ['glitch', 70]]), 'idm');
+  assert.equal(artistGenre([['electronic', 100], ['idm', 30]]), 'electronic', 'a weak tag does not');
+  assert.equal(artistGenre([['electronic', 100]]), 'electronic');
+  // Only an umbrella yields: two specific genres keep the stronger.
+  assert.equal(artistGenre([['ambient', 100], ['idm', 90]]), 'ambient');
+  // And only to a genre under it.
+  assert.equal(artistGenre([['electronic', 100], ['folk', 90]]), 'electronic');
+});
+
+/* ---------- scattered across other playlists ---------- */
+
+test('a genre spread across other genre playlists is proposed with all of its tracks', () => {
+  const idm = tracks('idm', 25);
+  const lib = { liked: idm.slice(20), playlists: [
+    { id: 'p-amb', name: 'Ambient', tracks: [...tracks('amb', 20), ...idm.slice(0, 8)] },
+    { id: 'p-tec', name: 'Techno', tracks: [...tracks('tech', 20), ...idm.slice(8, 14)] },
+    { id: 'p-el', name: 'Electronic', tracks: [...tracks('amb', 5), ...idm.slice(14, 20)] },
+  ] };
+  const targets = ['p-amb', 'p-tec', 'p-el'];
+  // Neither existing proposal sees it: the filed ones are homed, and no playlist is a quarter IDM.
+  assert.deepEqual(uncoveredGenres({ lib, targets, tagsOf }).gaps, [], 'only 5 unfiled');
+  const splits = splitCandidates({ lib, targets, tagsOf }).splits;
+  assert.ok(!splits.some(s => s.parts.some(x => x.concept === 'idm')));
+  const { scattered } = scatteredGenres({ lib, targets, tagsOf, splits });
+  assert.equal(scattered.length, 1);
+  const [g] = scattered;
+  assert.deepEqual([g.label, g.size, g.filed, g.unfiled], ['IDM', 25, 20, 5]);
+  assert.deepEqual(g.from.map(x => [x.name, x.size]), [['Ambient', 8], ['Electronic', 6], ['Techno', 6]]);
+  assert.equal(g.withinLabel, 'Electronic');
+  assert.equal(new Set(g.ids).size, 25);
+});
+
+test('a subgenre filed in its parent genre playlist is at home, not scattered', () => {
+  const lib = { liked: [], playlists: [{ id: 'p', name: 'Techno', tracks: [...tracks('tech', 10), ...tracks('min', 20)] }] };
+  assert.deepEqual(scatteredGenres({ lib, targets: ['p'], tagsOf }).scattered, []);
+});
+
+test('a genre with its own playlist, or one a split already carves out, is not scattered', () => {
+  const idm = tracks('idm', 20);
+  const own = { liked: [], playlists: [
+    { id: 'p-idm', name: 'IDM', tracks: tracks('idm', 5) },
+    { id: 'p-amb', name: 'Ambient', tracks: [...tracks('amb', 20), ...idm] } ] };
+  assert.deepEqual(scatteredGenres({ lib: own, targets: ['p-idm', 'p-amb'], tagsOf }).scattered, []);
+  const lib = { liked: [], playlists: [{ id: 'p-amb', name: 'Ambient', tracks: [...tracks('amb', 20), ...idm] }] };
+  const splits = splitCandidates({ lib, targets: ['p-amb'], tagsOf }).splits;
+  assert.ok(splits[0]?.parts.some(x => x.concept === 'idm'), 'twenty of forty is a split');
+  assert.deepEqual(scatteredGenres({ lib, targets: ['p-amb'], tagsOf, splits }).scattered, []);
 });
