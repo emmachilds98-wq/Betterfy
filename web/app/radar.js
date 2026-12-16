@@ -109,7 +109,9 @@ async function radarStart({ deep = null, byHand = !!deep } = {}) {
     // The library may have changed since the last read: re-judge owned and
     // reissue on what is stored (no request) before reading anything new.
     try { await BR.rescore(kv, LIB); } catch { /* the sync re-judges what it touches anyway */ }
-    const r = await BR.syncRadar({ lib: LIB, artists, store: kv, get: path => sp(path), signal: RADAR.ctl.signal, deep,
+    // Batched track lists and ISRC probes where this account's own check found them served.
+    const batch = BR.probeBatch ? BR.probeBatch(RADAR.check, radarAccount()) : null;
+    const r = await BR.syncRadar({ lib: LIB, artists, store: kv, get: path => sp(path), signal: RADAR.ctl.signal, deep, batch,
       maxRequests: byHand ? RADAR_HAND : Math.max(20, RADAR_DAY - radarSpentToday()),
       onProgress: p => { RADAR.progress = p; radarPaint(); } });
     RADAR.stopped = r.stopped;

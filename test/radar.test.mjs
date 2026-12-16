@@ -369,3 +369,38 @@ test('request budget: 1,000 artists cold, an hour later, and day by day', async 
   assert.ok(s.daily.max <= 400, `daily max ${s.daily.max}`);
   assert.equal(s.cold.complete, true);
 });
+
+/* ---- batched reads, where the account check found them served (December 2026) ---- */
+
+test('batched track lists and probes give the same radar in fewer requests', async () => {
+  const cat = catalogue(), lib = library(), artists = artistSet(lib);
+  const plain = memoryStore(), batchedStore = memoryStore();
+  const one = await syncRadar({ lib, artists, store: plain, get: fakeGet(cat).get, now: NOW });
+  const f = fakeGet(cat, { batched: true });
+  const two = await syncRadar({ lib, artists, store: batchedStore, get: f.get, now: NOW, batch: { albums: true, tracks: true } });
+  const names = async st => (await loadReleases(st)).map(r => `${r.key}:${r.owned}:${r.reissue}:${JSON.stringify(r.probes ?? {})}`).sort();
+  assert.deepEqual(await names(batchedStore), await names(plain));
+  assert.ok(two.requests < one.requests, `${two.requests} batched vs ${one.requests}`);
+  assert.ok(f.calls.some(c => /\/albums\?ids=/.test(c)), 'a batched track-list read was made');
+  for (const c of f.calls.filter(c => /\?ids=/.test(c))) assert.match(c, /market=from_token/);
+});
+
+test('a batch Spotify refuses falls back to one at a time, with the same radar', async () => {
+  const cat = catalogue(), lib = library(), artists = artistSet(lib);
+  const plain = memoryStore(), store = memoryStore();
+  await syncRadar({ lib, artists, store: plain, get: fakeGet(cat).get, now: NOW });
+  const f = fakeGet(cat);   // batches answer 404 here
+  const r = await syncRadar({ lib, artists, store, get: f.get, now: NOW, batch: { albums: true, tracks: true } });
+  assert.equal(r.complete, true);
+  assert.equal(r.errors, 0, 'a refused batch is not an error: the single reads answered');
+  const names = async st => (await loadReleases(st)).map(x => `${x.key}:${x.owned}:${x.reissue}`).sort();
+  assert.deepEqual(await names(store), await names(plain));
+});
+
+test('probeBatch: only this account\'s own check, and only the rows that answered', async () => {
+  const { probeBatch } = await import('../core/release/probe.mjs');
+  const saved = { account: 'me', rows: [{ id: 'albums', ok: true }, { id: 'tracks', ok: false }] };
+  assert.deepEqual(probeBatch(saved, 'me'), { albums: true, tracks: false });
+  assert.deepEqual(probeBatch(saved, 'someone else'), { albums: false, tracks: false });
+  assert.deepEqual(probeBatch(null, 'me'), { albums: false, tracks: false });
+});

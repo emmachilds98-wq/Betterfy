@@ -159,7 +159,7 @@ const simplifiedTrack = t => ({ id: t.id, name: t.name, duration_ms: t.duration_
  * `/albums/{id}`, `/tracks/{id}`; `/albums?ids=` and `/tracks?ids=` answer 404,
  * as the removed endpoints are documented to. `calls` records every path.
  */
-export function fakeGet(cat, { fail = {} } = {}) {
+export function fakeGet(cat, { fail = {}, batched = false } = {}) {
   const calls = [];
   const err = (status, message) => Object.assign(new Error(`${status} ${message}`), { status });
   const get = async path => {
@@ -184,6 +184,18 @@ export function fakeGet(cat, { fail = {} } = {}) {
       return { href: u.href, items, limit, offset, total: ids.length, previous: null,
                next: more ? `https://api.spotify.com/v1${p}?${q}` : null };
     }
+    // Restored for Personal-tier apps in December 2026; the fixture serves them only when asked.
+    if (batched && p === '/albums') return { albums: u.searchParams.get('ids').split(',').map(decodeURIComponent).map(id => {
+      const a = cat.albums[id];
+      return a ? { ...simplifiedAlbum(id, a), tracks: { items: a.tracks.map(simplifiedTrack), total: a.tracks.length, next: null } } : null;
+    }) };
+    if (batched && p === '/tracks') return { tracks: u.searchParams.get('ids').split(',').map(decodeURIComponent).map(id => {
+      for (const [aid, a] of Object.entries(cat.albums)) {
+        const t = a.tracks.find(x => x.id === id);
+        if (t) return { ...simplifiedTrack(t), album: simplifiedAlbum(aid, a), external_ids: { isrc: t.isrc } };
+      }
+      return null;
+    }) };
     if (p === '/albums' || p === '/tracks') throw err(404, 'Service not found');
     if ((m = /^\/albums\/([^/]+)$/.exec(p))) {
       const id = decodeURIComponent(m[1]), a = cat.albums[id];
