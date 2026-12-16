@@ -2108,7 +2108,13 @@ function crossSuspicion(placements) {
   return [...by.values()].some(n => n >= 2) ? 2 : 1;
 }
 
-function buildReports(lib, cfg, tags) {
+/**
+ * `fileFirst`: only what File needs to draw its first card. Tidy's "wrong place" check
+ * (findMisfiled, about 40% of the work on a 5k library) and the keeper ranking of tracks in
+ * two playlists are left out, and the result carries `partial: true`. Boot draws from that,
+ * then refreshReports() makes the whole answer in the worker.
+ */
+function buildReports(lib, cfg, tags, { fileFirst = false } = {}) {
   // Same gate classify() applies, recomputed fresh here since tags can change
   // mid-session (a fetch, a correction) without cfg being rebuilt.
   tags = gateTags(tags, tagGate(tags));
@@ -2164,6 +2170,7 @@ function buildReports(lib, cfg, tags) {
   // Cross-filed, most suspicious first, each with the playlist it fits best as the keeper.
   for (const x of across) {
     x.suspicion = crossSuspicion(x.placements);
+    if (fileFirst) { x.keeper = x.placements[0]?.playlistId; continue; }
     const fit = new Map(rank(meta.get(x.id), tags, profiles, idf, { top: 999 }).map(r => [r.id, r.score]));
     const genre = x.placements.filter(p => p.axis === 'genre');
     const pool = x.suspicion === 3 ? genre : x.placements;
@@ -2173,7 +2180,7 @@ function buildReports(lib, cfg, tags) {
 
   // Shared with the Node pipeline (misfile.mjs) via profile.mjs, bundled in
   // verbatim — the two builds cannot silently drift into different answers.
-  const misfiled = findMisfiled(lib, tags, targets, profiles, idf, axisOf).map(m => ({
+  const misfiled = (fileFirst ? [] : findMisfiled(lib, tags, targets, profiles, idf, axisOf)).map(m => ({
     id: m.track.id, artist: m.track.artists?.[0]?.name, title: m.track.name, art: m.track.art, dur: m.track.duration_ms,
     current: m.playlistName, currentPlaylistId: m.playlistId, currentScore: +m.ownScore.toFixed(3), confidence: m.confidence,
     suggest: m.suggest.map(b => ({ id: b.id, name: b.name, score: +b.score.toFixed(3) })), tags: topTags(m.track, tags, idf),
@@ -2275,7 +2282,7 @@ function buildReports(lib, cfg, tags) {
   // profiles/idf come out too: Discover ranks tracks that are not in the
   // library at all, and must score them against the same centroids the inbox
   // uses rather than a second, subtly different model.
-  return { within, across, misfiled, backlog, clusters, drift, profiles, idf, likedIn };
+  return { within, across, misfiled, backlog, clusters, drift, profiles, idf, likedIn, partial: fileFirst };
 }
 
 /**
