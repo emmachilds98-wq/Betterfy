@@ -32,6 +32,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 concurrency:
   group: shared-tags
@@ -93,3 +94,30 @@ jobs:
               --title "Shared tags: ${count} artists covered" \
               --body "Unauthenticated contributions folded in since the last run — review the diff in \`docs/tags.json\` before merging. See the workflow comment in \`.github/workflows/tags.yml\` for why this is a PR rather than a direct push."
           fi
+
+      # A scheduled job that fails says so nowhere anyone looks: this one failed
+      # every day from 2026-11-16 to 2026-12-16 unnoticed. So a failure opens one
+      # issue (or comments on the open one), and the next good run closes it.
+      - name: Say so when the job fails
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="Shared tags job is failing"
+          n=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "Failed again: $RUN_URL"
+          else
+            gh issue create --title "$TITLE" --body "The daily Shared tags run failed, so no contributed tags were merged: $RUN_URL. This issue closes itself after the next run that passes."
+          fi
+
+      - name: Close the failure issue after a good run
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="Shared tags job is failing"
+          n=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then gh issue close "$n" --comment "Passing again: $RUN_URL"; fi
