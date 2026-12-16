@@ -86,10 +86,11 @@ const HELPER_PROBES = {
     algorithm: 'session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30' }))),
   sound: async () => {
     // The two downloads listening needs before it can hear anything: the runtime and the model.
-    for (const u of [ORT_BASE + 'ort.wasm.bundle.min.mjs', audioModelUrl(AUDIO_MODEL_FILE)]) {
-      const r = await fetch(u, { method: 'HEAD' });
-      if (!r.ok) throw new Error(`${new URL(u).host} answered ${r.status}`);
-    }
+    // The runtime from either copy the workers would try (build-web.mjs loadOrt), then the model.
+    const head = async u => { const r = await fetch(u, { method: 'HEAD' }); if (!r.ok) throw new Error(`${new URL(u).host} answered ${r.status}`); };
+    try { await head(ORT_BASE + 'ort.wasm.bundle.min.mjs'); }
+    catch (err) { if (!ORT_FALLBACK || ORT_FALLBACK === ORT_BASE) throw err; await head(ORT_FALLBACK + 'ort.wasm.bundle.min.mjs'); }
+    await head(audioModelUrl(AUDIO_MODEL_FILE));
     return true;
   },
   discogs: async () => {

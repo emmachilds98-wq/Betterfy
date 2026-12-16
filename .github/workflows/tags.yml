@@ -48,7 +48,13 @@ jobs:
 
       # If the merge is wrong, everything downstream is wrong inside a 400KB
       # file nobody reads by hand. Same gate as CI, before anything is written.
-      - run: node --test
+      # `npm test`, not a bare `node --test`: the bare form also picks up the
+      # browser specs in test/e2e, and from 2026-11-16 that failed every run.
+      # Playwright is installed as CI does, for test/pageload.test.mjs, which
+      # fails rather than skips without a browser when CI is set.
+      - run: npm install --no-save playwright@1
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
 
       - name: Merge contributions
         env:

@@ -14,7 +14,7 @@ const SCREEN_MODS = globalThis.BetterfyScreens ?? {};
 
 const SCREEN_CTX = {
   history: () => ({ S, esc, isUndone, emptyState, undoAction, getLog, toast, render }),
-  sources: () => ({ LS, esc, lfmKey, $, tagCoverage, playlistMixes, audioPanelHTML, labelCheckHTML,
+  sources: () => ({ diary: () => (typeof diaryInfo === 'function' ? diaryInfo() : null), LS, esc, lfmKey, $, tagCoverage, playlistMixes, audioPanelHTML, labelCheckHTML,
                     toast, render, enrichMissing, fillFromWikidata, sourceCoverage,
                     helpersPanelHTML: o => (typeof helpersPanelHTML === 'function' ? helpersPanelHTML(o) : '') }),
   engine: () => ({ ENG, LIB, LS, esc, idb, SPACE_KEY, CAL_KEY, VALIDATE_N, toast, render, go,
@@ -145,7 +145,7 @@ Object.assign(SCREEN_CTX, {
   inbox: () => ({ S, R, LIB, CFG, FB, TAGS, esc, filePicks, soundWarm, artHTML, ICON_PLAY, mmss, trackChip,
                   tagChips, trackStrip, soundIdHTML, soundNote, pickEvidence, pickBand, pickBacked,
                   addTracks, landedIn, logAction, getLog, undoAction, newGroup, recordAccept, forgetAccept, recordSkip, recordReject,
-                  fileBand, fileSure, fileOrderKick, teachHTML, teachAct,
+                  fileBand, fileSure, fileOrderKick, teachHTML, teachAct, onbState,
                   // The sound-label question under the card (U3, web/app/audio.js).
                   labelAskHTML: ids => (typeof labelAskHTML === 'function' ? labelAskHTML(ids) : ''),
                   labelAskAct: el => (typeof labelAskAct === 'function' ? labelAskAct(el) : undefined),
@@ -161,6 +161,9 @@ Object.assign(SCREEN_CTX, {
 });
 // --- /home/inbox ---
 // --- shuffle/discover ---
+// Top songs (web/screens/top.mjs): your own top tracks by genre; the fetch is app/topsongs.js.
+SCREEN_CTX.top = () => ({ S, LS, TOP, esc, $, emptyState, thumbHTML, toast, render, playFrom, gapsCreate,
+  topEnsure, topLfm, topIndex, topPicks, topWeights, diaryCounts: topDiary });
 SCREEN_CTX.shuffle = () => ({ S, LIB, LS, esc, emptyState, isMirrorPlaylist, dedupe, spacedShuffle, shuffleStats, rnd, artistOf,
   mixHeardIn, shuffleMix, shuffleOrder, flowReady, flowNear, rediscoverKick, MIX_MODES, MIX_PAGE, paged, sp, plCall, chunk, logAction, toast, render, syncAllSongsPlaylist,
   get skeleton() { return typeof skeleton === 'function' ? skeleton : undefined; },

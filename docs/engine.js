@@ -9340,7 +9340,7 @@ const { conceptsIn } = __mod["core/playlists/name.mjs"];
 
 
 
-const GAPS_VERSION = '1.0.0';
+const GAPS_VERSION = '1.1.0';
 
 /** Fewer tracks than this is not a playlist anybody needs proposing. */
 const MIN_GAP = 12;
@@ -9350,6 +9350,9 @@ const SPLIT = { minShare: 0.25, minTracks: 10 };
 
 /** How many of an artist's tags are read for a genre, strongest first. */
 const TAGS_READ = 8;
+
+/** A genre under a top-level one wins over it when tagged at least this share as strongly. */
+const UMBRELLA_YIELD = 0.5;
 
 const SMALL = new Set(['and', 'of', 'the']);
 const UPPER = new Map([['uk', 'UK'], ['us', 'US'], ['edm', 'EDM'], ['ebm', 'EBM'], ['idm', 'IDM'],
@@ -9377,11 +9380,24 @@ function artistGenre(tags) {
   // Sorted here rather than trusted: a listener's own tag corrections are
   // appended at the end of a cloud, at whatever count they were given.
   const strongest = (tags ?? []).filter(Array.isArray).slice().sort((a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0));
-  for (const [t] of strongest.slice(0, TAGS_READ)) {
+  let umbrella = null;
+  for (const [t, count] of strongest.slice(0, TAGS_READ)) {
     const r = resolveConcept(String(t));
-    if (r.facet === 'genre' && r.concept) return r.concept;
+    if (r.facet !== 'genre' || !r.concept) continue;
+    if (!umbrella) {
+      // A top-level genre ("electronic") leads the tag cloud of most artists
+      // filed under it, often tied with the tag that says what they are. Read
+      // on for a genre under it tagged nearly as strongly: an artist tagged
+      // electronic 10, idm 10 is IDM. On the owner's table this alone moved 17
+      // of the 71 artists tagged IDM out of "Electronic".
+      if (lineageOf(r.concept).length > 1) return r.concept;
+      umbrella = { concept: r.concept, count: Number(count) || 0 };
+      continue;
+    }
+    if ((Number(count) || 0) < umbrella.count * UMBRELLA_YIELD) break;
+    if (r.concept !== umbrella.concept && lineageOf(r.concept).includes(umbrella.concept)) return r.concept;
   }
-  return null;
+  return umbrella?.concept ?? null;
 }
 
 /** artistGenre over an account's tag lookup, worked out once per artist. */
@@ -9513,6 +9529,107 @@ function uncoveredGenres({ lib, targets, tagsOf, active = null, isMirror = null,
 }
 
 /**
+ * Genres with no playlist of their own whose tracks are already filed, spread
+ * across other genre playlists — the IDM that sits a few tracks at a time in
+ * "Ambient", "Techno" and "Electronic". uncoveredGenres() never sees these,
+ * since it counts only tracks with no genre playlist; splitCandidates() sees
+ * one only when it is a quarter of a single playlist.
+ *
+ * A filed track counts towards a genre when no playlist names that genre and
+ * the playlist it sits in is not already its home: one naming a genre above it
+ * is, unless that is a top-level genre ("Electronic" holds IDM; "Techno" is
+ * where minimal techno belongs). Its unfiled tracks of the same genre are
+ * counted alongside, so one proposal carries all of it, and a genre proposed
+ * here should not also be shown as an uncovered gap. Tracks a split proposal
+ * already offers for a playlist, either half (pass `splits`), are left to it.
+ *
+ * Nothing moves: making one copies the tracks into a new playlist.
+ *
+ * @param {object} p  as uncoveredGenres, plus
+ * @param {object[]} [p.splits]  splitCandidates().splits
+ * @param {number} [p.minFiled]  filed tracks needed, so a plain gap is not re-proposed here
+ * @returns {{ scattered: object[], version: string }}  each as an uncoveredGenres gap, plus
+ *          from: [{ id, name, size }], filed, unfiled
+ */
+function scatteredGenres({ lib, targets, tagsOf, active = null, isMirror = null, splits = [],
+                                  minTracks = MIN_GAP, minFiled = 3 } = {}) {
+  const genrePlaylists = new Set(targets ?? []);
+  const lookup = genreLookup(tagsOf);
+  const covered = new Set();
+  const lists = (lib?.playlists ?? []).filter(p => p?.id && genrePlaylists.has(p.id) && !isMirror?.(p));
+  for (const p of lists) for (const c of playlistGenres(p.name)) covered.add(c);
+  const carved = new Map();   // playlist id -> concepts a split already takes out of it
+  for (const s of splits ?? []) carved.set(s.playlistId, new Set(s.parts.map(x => x.concept)));
+
+  const tracks = libraryTracks(lib, isMirror);
+  const liked = new Set((lib?.liked ?? []).map(t => t?.id));
+  const homed = new Map();     // track id -> playlists it is filed in
+  for (const p of lists) for (const t of p.tracks ?? []) if (t?.id) {
+    if (!homed.has(t.id)) homed.set(t.id, []);
+    homed.get(t.id).push(p);
+  }
+  // The most specific uncovered genre a track has, above the top level.
+  const targetOf = id => {
+    const g = trackGenre(tracks.get(id), tagsOf, lookup);
+    if (!g) return null;
+    const line = lineageOf(g);
+    if (line.length < 2 || line.some(c => covered.has(c) && c !== line[line.length - 1])) {
+      // Covered at or under the top level: this genre, or one above it below
+      // the top, has a playlist, so the track has a home.
+      return null;
+    }
+    return g;
+  };
+  // concept -> { filed: Map(playlistId -> ids), unfiled: ids }
+  const by = new Map();
+  const slot = c => { if (!by.has(c)) by.set(c, { filed: new Map(), unfiled: [] }); return by.get(c); };
+  for (const id of tracks.keys()) {
+    const g = targetOf(id);
+    if (!g) continue;
+    const ps = homed.get(id);
+    if (!ps) { slot(g).unfiled.push(id); continue; }
+    for (const p of ps) {
+      if (carved.get(p.id)?.has(g)) continue;
+      const names = playlistGenres(p.name);
+      // Not counted where it already belongs: in a playlist for a genre above
+      // it that is not just the top level.
+      const home = names.some(c => lineageOf(g).includes(c) && lineageOf(c).length > 1);
+      if (home) continue;
+      const f = slot(g).filed;
+      if (!f.has(p.id)) f.set(p.id, []);
+      f.get(p.id).push(id);
+    }
+  }
+
+  const byId = new Map(lists.map(p => [p.id, p]));
+  const out = [];
+  for (const [concept, { filed, unfiled }] of by) {
+    const filedIds = new Set([...filed.values()].flat());
+    if (filedIds.size < minFiled) continue;
+    const all = [...new Set([...filedIds, ...unfiled])];
+    if (all.length < minTracks) continue;
+    const rows = all.map(id => tracks.get(id));
+    const order = t => (playedBy(t, active) ? 0 : 2) + (liked.has(t.id) ? 0 : 1);
+    const ranked = rows.slice().sort((a, b) => order(a) - order(b)
+      || String(a.name ?? '').localeCompare(String(b.name ?? '')));
+    const within = lineageOf(concept).slice(1).find(c => covered.has(c)) ?? null;
+    out.push({
+      concept, label: conceptLabel(concept), size: all.length,
+      played: rows.filter(t => playedBy(t, active)).length,
+      liked: rows.filter(t => liked.has(t.id)).length,
+      within, withinLabel: within ? conceptLabel(within) : null,
+      filed: filedIds.size, unfiled: unfiled.length,
+      from: [...filed].map(([id, ids]) => ({ id, name: byId.get(id)?.name ?? id, size: ids.length }))
+        .sort((a, b) => b.size - a.size || String(a.name).localeCompare(String(b.name))),
+      ids: ranked.map(t => t.id),
+      artists: [...new Set(ranked.flatMap(t => (t.artists ?? []).slice(0, 1).map(a => a?.name).filter(Boolean)))].slice(0, 5),
+    });
+  }
+  out.sort((a, b) => b.played - a.played || b.size - a.size || (a.concept < b.concept ? -1 : 1));
+  return { scattered: out, version: GAPS_VERSION };
+}
+
+/**
  * Genre playlists that are really two genres.
  *
  * Two kinds of pair count:
@@ -9584,7 +9701,7 @@ function splitCandidates({ lib, targets, tagsOf, isMirror = null, ...opts } = {}
   out.sort((a, b) => Math.min(...b.parts.map(x => x.size)) - Math.min(...a.parts.map(x => x.size)));
   return { splits: out, version: GAPS_VERSION };
 }
-return { GAPS_VERSION, MIN_GAP, SPLIT, conceptLabel, artistGenre, genreLookup, trackGenre, playlistGenres, uncoveredGenres, splitCandidates };
+return { GAPS_VERSION, MIN_GAP, SPLIT, UMBRELLA_YIELD, conceptLabel, artistGenre, genreLookup, trackGenre, playlistGenres, uncoveredGenres, scatteredGenres, splitCandidates };
 })();
 /* ---- core/audio/identify.mjs ---- */
 __mod["core/audio/identify.mjs"] = (function () {
@@ -14364,6 +14481,8 @@ const { KEY, MAIN_GROUPS, PAGE_LIMIT, MAX_PAGES, planTasks, newArtistState } = _
  *  page's sp() throws status 0 once a dropped connection has failed its retries. */
 const FATAL_STATUS = Object.freeze([0, 401, 429]);
 
+/** Most track lists and probes one batched request asks for (Spotify's own caps). */
+const BATCH_ALBUMS = 20, BATCH_TRACKS = 50;
 const isFatal = e => e?.name === 'AbortError' || e?.radarStop || FATAL_STATUS.includes(e?.status);
 
 const stopErr = why => Object.assign(new Error(why), { radarStop: why });
@@ -14390,7 +14509,7 @@ const albumsPath = (artistId, group, limit = PAGE_LIMIT) =>
  */
 async function syncRadar({ lib, artists, store, get, now = Date.now(), years = 2, groups,
                                   deep = null, details = true, maxRequests = Infinity, signal = null,
-                                  onProgress = null } = {}) {
+                                  batch = null, onProgress = null } = {}) {
   const idx = libraryIndex(lib);
   const counts = { list: 0, detail: 0, probe: 0 };
   let requests = 0;
@@ -14510,28 +14629,74 @@ async function syncRadar({ lib, artists, store, get, now = Date.now(), years = 2
     return keys;
   };
 
-  /** §4.4: track lists (and ISRC probes) for releases that need them. */
+  /** §4.4: track lists (and ISRC probes) for releases that need them.
+   *
+   * With `batch.albums` / `batch.tracks` (the account check found `/albums?ids=`
+   * and `/tracks?ids=` served: Spotify restored them for Personal-tier apps in
+   * December 2026), up to BATCH_ALBUMS track lists and BATCH_TRACKS probes go
+   * in one request each. Anything a batch did not answer is asked one at a
+   * time, exactly as without batching. */
   const readDetails = async (keys, cut) => {
     for (const key of keys) pending.add(key);
+    const work = [];
     for (const key of new Set(keys)) {
-      let rec = await load(key);
+      const rec = await load(key);
       const wantList = rec && needsDetail(rec, idx, cut);
       if (!rec || (!wantList && !(rec.tracks && probeIds(rec, idx).length))) { pending.delete(key); continue; }
+      work.push({ key, rec, wantList, failed: false });
+    }
+
+    if (batch?.albums) {
+      const need = work.filter(w => w.wantList);
+      for (let i = 0; i < need.length; i += BATCH_ALBUMS) {
+        const part = need.slice(i, i + BATCH_ALBUMS);
+        let albums = null;
+        try { albums = (await call('detail', `/albums?ids=${part.map(w => encodeURIComponent(w.rec.ids[0])).join(',')}&market=from_token`))?.albums; }
+        catch (e) { if (isFatal(e)) throw e; }
+        if (!Array.isArray(albums)) continue;   // one at a time below
+        for (const [k, w] of part.entries()) {
+          const album = albums[k];
+          if (album?.id !== w.rec.ids[0] || !Array.isArray(album?.tracks?.items)) continue;
+          w.rec = await save({ ...w.rec, tracks: compactTracks(album), detailAt: now });
+          w.wantList = false;
+        }
+      }
+    }
+    for (const w of work) {
+      if (!w.wantList) continue;
       try {
-        if (wantList) {
-          const album = await call('detail', `/albums/${encodeURIComponent(rec.ids[0])}?market=from_token`);
-          rec = await save({ ...rec, tracks: compactTracks(album), detailAt: now });
-        }
-        for (const id of probeIds(rec, idx)) {
-          const tr = await call('probe', `/tracks/${encodeURIComponent(id)}?market=from_token`);
-          rec = await save({ ...rec, probes: { ...(rec.probes ?? {}), [id]: tr?.external_ids?.isrc ?? null } });
-        }
-        pending.delete(key);
+        const album = await call('detail', `/albums/${encodeURIComponent(w.rec.ids[0])}?market=from_token`);
+        w.rec = await save({ ...w.rec, tracks: compactTracks(album), detailAt: now });
       } catch (e) {
         if (isFatal(e)) throw e;
-        errors++;   // no detailAt: asked again next sync
-        pending.delete(key);
+        errors++; w.failed = true;   // no detailAt: asked again next sync
       }
+    }
+
+    const isrcs = new Map();
+    if (batch?.tracks) {
+      const ids = [...new Set(work.filter(w => !w.failed).flatMap(w => probeIds(w.rec, idx)))];
+      for (let i = 0; i < ids.length; i += BATCH_TRACKS) {
+        const part = ids.slice(i, i + BATCH_TRACKS);
+        let tracks = null;
+        try { tracks = (await call('probe', `/tracks?ids=${part.map(encodeURIComponent).join(',')}&market=from_token`))?.tracks; }
+        catch (e) { if (isFatal(e)) throw e; }
+        if (!Array.isArray(tracks)) continue;
+        for (const [k, id] of part.entries()) if (tracks[k]?.id === id) isrcs.set(id, tracks[k]?.external_ids?.isrc ?? null);
+      }
+    }
+    for (const w of work) {
+      if (!w.failed) try {
+        for (const id of probeIds(w.rec, idx)) {
+          const isrc = isrcs.has(id) ? isrcs.get(id)
+            : (await call('probe', `/tracks/${encodeURIComponent(id)}?market=from_token`))?.external_ids?.isrc ?? null;
+          w.rec = await save({ ...w.rec, probes: { ...(w.rec.probes ?? {}), [id]: isrc } });
+        }
+      } catch (e) {
+        if (isFatal(e)) throw e;
+        errors++;
+      }
+      pending.delete(w.key);
     }
   };
 
@@ -14614,7 +14779,7 @@ function memoryStore(init = null) {
     toJSON: () => Object.fromEntries(m),
   };
 }
-return { FATAL_STATUS, isFatal, albumsPath, syncRadar, allReleaseKeys, loadReleases, rescore, memoryStore };
+return { FATAL_STATUS, BATCH_ALBUMS, isFatal, albumsPath, syncRadar, allReleaseKeys, loadReleases, rescore, memoryStore };
 })();
 /* ---- credits.mjs ---- */
 __mod["credits.mjs"] = (function () {
@@ -14843,6 +15008,14 @@ function probeRecord(rows, { account, build = '', at = Date.now(), artist = null
   return { account: account ?? null, build, at, artist, ok: v.ok, missing: v.missing, rows: rows ?? [] };
 }
 
+/** Which batched reads this account's own kept check found served, for syncRadar's `batch`
+ *  ({ albums, tracks }); both false without a check for this account. */
+function probeBatch(saved, account) {
+  const mine = !!saved && typeof saved === 'object' && !!account && saved.account === account;
+  const ok = id => mine && (saved.rows ?? []).some(r => r?.id === id && r.ok === true);
+  return { albums: ok('albums'), tracks: ok('tracks') };
+}
+
 /** Whether the automatic check is due: never for an unknown account, else once per account per build. */
 function probeDue(saved, { account, build = '' } = {}) {
   if (!account) return false;
@@ -14854,19 +15027,19 @@ function probeDue(saved, { account, build = '' } = {}) {
 function probeBlocks(saved, account) {
   return !!saved && typeof saved === 'object' && !!account && saved.account === account && saved.ok === false;
 }
-return { NEEDED, probeEndpoints, probeVerdict, probeTable, PROBE_KEY, probeRecord, probeDue, probeBlocks };
+return { NEEDED, probeEndpoints, probeVerdict, probeTable, PROBE_KEY, probeRecord, probeBatch, probeDue, probeBlocks };
 })();
 /* ---- core/release/index.mjs ---- */
 __mod["core/release/index.mjs"] = (function () {
 const { syncRadar, loadReleases, rescore, allReleaseKeys } = __mod["core/release/sync.mjs"];
 const { artistSet } = __mod["core/release/artists.mjs"];
 const { planTasks, estimate, isDue, KEY, SHAPE } = __mod["core/release/plan.mjs"];
-const { probeEndpoints, probeVerdict, probeTable, probeRecord, probeDue, probeBlocks, PROBE_KEY } = __mod["core/release/probe.mjs"];
+const { probeEndpoints, probeVerdict, probeTable, probeRecord, probeDue, probeBlocks, probeBatch, PROBE_KEY } = __mod["core/release/probe.mjs"];
 // Release Radar for the page: the sync and what it needs, in the lazy engine
 // bundle (docs/engine.js) as `BetterfyRadar`, so a listener who never presses
 // Start never downloads it. web/app/radar.js loads it on Start; the feed itself
 // is read straight from IndexedDB and drawn by web/screens/radar.mjs.
-return { syncRadar, loadReleases, rescore, allReleaseKeys, artistSet, planTasks, estimate, isDue, KEY, SHAPE, probeEndpoints, probeVerdict, probeTable, probeRecord, probeDue, probeBlocks, PROBE_KEY };
+return { syncRadar, loadReleases, rescore, allReleaseKeys, artistSet, planTasks, estimate, isDue, KEY, SHAPE, probeEndpoints, probeVerdict, probeTable, probeRecord, probeDue, probeBlocks, probeBatch, PROBE_KEY };
 })();
 /* ---- core/analysis/confidence.mjs ---- */
 __mod["core/analysis/confidence.mjs"] = (function () {

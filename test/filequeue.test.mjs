@@ -146,8 +146,9 @@ const BUNDLE = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf
 
 test('the page asks for /me/top/tracks in three windows, cached with the rest', () => {
   assert.match(BUNDLE, /\/me\/top\/tracks\?limit=50&time_range=\$\{range\}/);
-  assert.match(BUNDLE, /const data = \{ topWindows, recentArtists, topTracks, recentTracks \}/);
-  assert.match(BUNDLE, /tracks: trackWeights\(\{ topTracks, recentTracks \}\)/);
+  assert.match(BUNDLE, /const data = \{ topWindows, recentArtists, topTracks, recentTracks, recentWho \}/);
+  // With a listening diary, its plays take recently-played's place (diary.js diaryListening).
+  assert.match(BUNDLE, /tracks: dw \? addWeights\(trackWeights\(\{ topTracks \}\), dw\.tracks\) : trackWeights\(\{ topTracks, recentTracks \}\)/);
 });
 
 test('the page bundles relevance and the file queue as globals', () => {

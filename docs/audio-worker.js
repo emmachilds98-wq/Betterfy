@@ -2325,6 +2325,20 @@ globalThis["BetterfyHeads"] = __mod["core/audio/heads.mjs"];
 globalThis["BetterfyClap"] = __mod["core/audio/clap.mjs"];
 globalThis["BetterfyBeats"] = __mod["core/audio/dsp/beats.mjs"];
 globalThis["BetterfyKeyNet"] = __mod["core/audio/dsp/keynet.mjs"];
+
+async function loadOrt(first) {
+  let lastErr = null;
+  for (const base of [...new Set([first, "https://unpkg.com/onnxruntime-web@1.31.1/dist/"].filter(Boolean))]) {
+    try {
+      const o = await import(base + 'ort.wasm.bundle.min.mjs');
+      o.env.wasm.numThreads = 1;
+      o.env.wasm.proxy = false;
+      o.env.wasm.wasmPaths = base;
+      return o;
+    } catch (err) { lastErr = err; }
+  }
+  throw lastErr;
+}
 let ort = null, ear = null, heads = null, clapEar = null, beatTracker = null, keyNet = null;
 const opts = () => ({ executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
 self.onmessage = async function (e) {
@@ -2332,11 +2346,7 @@ self.onmessage = async function (e) {
   try {
     let result = null, transfer = [];
     if (m.op === 'init') {
-      const base = m.ortBase || "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
-      ort = await import(base + 'ort.wasm.bundle.min.mjs');
-      ort.env.wasm.numThreads = 1;
-      ort.env.wasm.proxy = false;
-      ort.env.wasm.wasmPaths = base;
+      ort = await loadOrt(m.ortBase || "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/");
       ear = await BetterfyInfer.createEar({ ort, modelUrl: m.modelUrl, sessionOptions: opts() });
       let names = [];
       try {

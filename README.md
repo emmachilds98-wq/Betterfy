@@ -98,9 +98,12 @@ Their own app is worth it rather than a fallback, for three reasons:
 
 The box refuses the default client ID (printed in the page's source, so the
 easiest wrong thing to paste) and anything that isn't a 32-character client
-ID, and the panel says in words which app is in use. Extended Quota Mode is
-not an option: since 15 May 2025 Spotify only accepts it from registered
-businesses with 250,000+ monthly users. If `CONTACT_EMAIL` is set at build
+ID, and the panel says in words which app is in use. A wider quota is not
+an option: since December 2026 development mode is called the **Personal**
+tier, and its replacement for Extended Quota, the **Business** tier, needs a
+registered business, Know Your Business checks and integration approval (the
+250,000-user bar from May 2025 is gone, but the rest still rules out a hobby
+app). If `CONTACT_EMAIL` is set at build
 time (see `.env.example`), the panel also offers **ask to be added**, a plain
 `mailto:`; left blank, the option doesn't exist.
 
@@ -115,6 +118,17 @@ Spotify accepted, and banks every piece (including `/me` and the playlist
 index), so a retry costs only the piece in flight. A playlist is recorded as
 empty only when Spotify refused *that playlist*, and then without a snapshot
 id, so the next read asks again.
+
+**Spending the shared quota less (2026-11-19).** The page counts what it sends
+to Spotify each day, by kind, in Settings › Spotify requests. The same GET in
+flight twice is sent once. Discover's track searches are kept for two weeks
+(`spc:` in IndexedDB, slimmed, capped at 400). Release Radar reuses
+Discover's top-artists and recently-played answers instead of asking again.
+Its automatic start spends at most 300 requests a day (900 when started by
+hand) and carries on from where it stopped the next day. Its account check
+runs once per account and then monthly, not on every build. The player bar
+does not poll while the page is hidden, and remembers the playback device for
+two minutes.
 
 **When the browser refuses storage.** Blocked cookies, a locked-down private
 window or an in-app web view can throw on `localStorage` or refuse IndexedDB.

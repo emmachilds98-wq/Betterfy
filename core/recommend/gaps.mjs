@@ -28,7 +28,7 @@
 import { resolveConcept, lineageOf } from '../ontology/index.mjs';
 import { conceptsIn } from '../playlists/name.mjs';
 
-export const GAPS_VERSION = '1.0.0';
+export const GAPS_VERSION = '1.1.0';
 
 /** Fewer tracks than this is not a playlist anybody needs proposing. */
 export const MIN_GAP = 12;
@@ -38,6 +38,9 @@ export const SPLIT = { minShare: 0.25, minTracks: 10 };
 
 /** How many of an artist's tags are read for a genre, strongest first. */
 const TAGS_READ = 8;
+
+/** A genre under a top-level one wins over it when tagged at least this share as strongly. */
+export const UMBRELLA_YIELD = 0.5;
 
 const SMALL = new Set(['and', 'of', 'the']);
 const UPPER = new Map([['uk', 'UK'], ['us', 'US'], ['edm', 'EDM'], ['ebm', 'EBM'], ['idm', 'IDM'],
@@ -65,11 +68,24 @@ export function artistGenre(tags) {
   // Sorted here rather than trusted: a listener's own tag corrections are
   // appended at the end of a cloud, at whatever count they were given.
   const strongest = (tags ?? []).filter(Array.isArray).slice().sort((a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0));
-  for (const [t] of strongest.slice(0, TAGS_READ)) {
+  let umbrella = null;
+  for (const [t, count] of strongest.slice(0, TAGS_READ)) {
     const r = resolveConcept(String(t));
-    if (r.facet === 'genre' && r.concept) return r.concept;
+    if (r.facet !== 'genre' || !r.concept) continue;
+    if (!umbrella) {
+      // A top-level genre ("electronic") leads the tag cloud of most artists
+      // filed under it, often tied with the tag that says what they are. Read
+      // on for a genre under it tagged nearly as strongly: an artist tagged
+      // electronic 10, idm 10 is IDM. On the owner's table this alone moved 17
+      // of the 71 artists tagged IDM out of "Electronic".
+      if (lineageOf(r.concept).length > 1) return r.concept;
+      umbrella = { concept: r.concept, count: Number(count) || 0 };
+      continue;
+    }
+    if ((Number(count) || 0) < umbrella.count * UMBRELLA_YIELD) break;
+    if (r.concept !== umbrella.concept && lineageOf(r.concept).includes(umbrella.concept)) return r.concept;
   }
-  return null;
+  return umbrella?.concept ?? null;
 }
 
 /** artistGenre over an account's tag lookup, worked out once per artist. */
@@ -198,6 +214,107 @@ export function uncoveredGenres({ lib, targets, tagsOf, active = null, isMirror 
   gaps.sort((a, b) => b.played - a.played || (a.within ? 1 : 0) - (b.within ? 1 : 0)
     || b.size - a.size || (a.concept < b.concept ? -1 : 1));
   return { gaps, covered: [...covered].sort(), tracks: tracks.size, homeless, untagged, version: GAPS_VERSION };
+}
+
+/**
+ * Genres with no playlist of their own whose tracks are already filed, spread
+ * across other genre playlists — the IDM that sits a few tracks at a time in
+ * "Ambient", "Techno" and "Electronic". uncoveredGenres() never sees these,
+ * since it counts only tracks with no genre playlist; splitCandidates() sees
+ * one only when it is a quarter of a single playlist.
+ *
+ * A filed track counts towards a genre when no playlist names that genre and
+ * the playlist it sits in is not already its home: one naming a genre above it
+ * is, unless that is a top-level genre ("Electronic" holds IDM; "Techno" is
+ * where minimal techno belongs). Its unfiled tracks of the same genre are
+ * counted alongside, so one proposal carries all of it, and a genre proposed
+ * here should not also be shown as an uncovered gap. Tracks a split proposal
+ * already offers for a playlist, either half (pass `splits`), are left to it.
+ *
+ * Nothing moves: making one copies the tracks into a new playlist.
+ *
+ * @param {object} p  as uncoveredGenres, plus
+ * @param {object[]} [p.splits]  splitCandidates().splits
+ * @param {number} [p.minFiled]  filed tracks needed, so a plain gap is not re-proposed here
+ * @returns {{ scattered: object[], version: string }}  each as an uncoveredGenres gap, plus
+ *          from: [{ id, name, size }], filed, unfiled
+ */
+export function scatteredGenres({ lib, targets, tagsOf, active = null, isMirror = null, splits = [],
+                                  minTracks = MIN_GAP, minFiled = 3 } = {}) {
+  const genrePlaylists = new Set(targets ?? []);
+  const lookup = genreLookup(tagsOf);
+  const covered = new Set();
+  const lists = (lib?.playlists ?? []).filter(p => p?.id && genrePlaylists.has(p.id) && !isMirror?.(p));
+  for (const p of lists) for (const c of playlistGenres(p.name)) covered.add(c);
+  const carved = new Map();   // playlist id -> concepts a split already takes out of it
+  for (const s of splits ?? []) carved.set(s.playlistId, new Set(s.parts.map(x => x.concept)));
+
+  const tracks = libraryTracks(lib, isMirror);
+  const liked = new Set((lib?.liked ?? []).map(t => t?.id));
+  const homed = new Map();     // track id -> playlists it is filed in
+  for (const p of lists) for (const t of p.tracks ?? []) if (t?.id) {
+    if (!homed.has(t.id)) homed.set(t.id, []);
+    homed.get(t.id).push(p);
+  }
+  // The most specific uncovered genre a track has, above the top level.
+  const targetOf = id => {
+    const g = trackGenre(tracks.get(id), tagsOf, lookup);
+    if (!g) return null;
+    const line = lineageOf(g);
+    if (line.length < 2 || line.some(c => covered.has(c) && c !== line[line.length - 1])) {
+      // Covered at or under the top level: this genre, or one above it below
+      // the top, has a playlist, so the track has a home.
+      return null;
+    }
+    return g;
+  };
+  // concept -> { filed: Map(playlistId -> ids), unfiled: ids }
+  const by = new Map();
+  const slot = c => { if (!by.has(c)) by.set(c, { filed: new Map(), unfiled: [] }); return by.get(c); };
+  for (const id of tracks.keys()) {
+    const g = targetOf(id);
+    if (!g) continue;
+    const ps = homed.get(id);
+    if (!ps) { slot(g).unfiled.push(id); continue; }
+    for (const p of ps) {
+      if (carved.get(p.id)?.has(g)) continue;
+      const names = playlistGenres(p.name);
+      // Not counted where it already belongs: in a playlist for a genre above
+      // it that is not just the top level.
+      const home = names.some(c => lineageOf(g).includes(c) && lineageOf(c).length > 1);
+      if (home) continue;
+      const f = slot(g).filed;
+      if (!f.has(p.id)) f.set(p.id, []);
+      f.get(p.id).push(id);
+    }
+  }
+
+  const byId = new Map(lists.map(p => [p.id, p]));
+  const out = [];
+  for (const [concept, { filed, unfiled }] of by) {
+    const filedIds = new Set([...filed.values()].flat());
+    if (filedIds.size < minFiled) continue;
+    const all = [...new Set([...filedIds, ...unfiled])];
+    if (all.length < minTracks) continue;
+    const rows = all.map(id => tracks.get(id));
+    const order = t => (playedBy(t, active) ? 0 : 2) + (liked.has(t.id) ? 0 : 1);
+    const ranked = rows.slice().sort((a, b) => order(a) - order(b)
+      || String(a.name ?? '').localeCompare(String(b.name ?? '')));
+    const within = lineageOf(concept).slice(1).find(c => covered.has(c)) ?? null;
+    out.push({
+      concept, label: conceptLabel(concept), size: all.length,
+      played: rows.filter(t => playedBy(t, active)).length,
+      liked: rows.filter(t => liked.has(t.id)).length,
+      within, withinLabel: within ? conceptLabel(within) : null,
+      filed: filedIds.size, unfiled: unfiled.length,
+      from: [...filed].map(([id, ids]) => ({ id, name: byId.get(id)?.name ?? id, size: ids.length }))
+        .sort((a, b) => b.size - a.size || String(a.name).localeCompare(String(b.name))),
+      ids: ranked.map(t => t.id),
+      artists: [...new Set(ranked.flatMap(t => (t.artists ?? []).slice(0, 1).map(a => a?.name).filter(Boolean)))].slice(0, 5),
+    });
+  }
+  out.sort((a, b) => b.played - a.played || b.size - a.size || (a.concept < b.concept ? -1 : 1));
+  return { scattered: out, version: GAPS_VERSION };
 }
 
 /**
