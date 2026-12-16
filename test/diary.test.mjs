@@ -72,3 +72,15 @@ test('Settings › Your data says what the diary has counted', async () => {
   assert.match(diaryLineHTML(null), /nothing counted yet/);
   assert.match(diaryLineHTML({ total: 1200, tracks: 340, since: T0, gaps: 1 }), /1,200 plays of 340 songs counted since .*minimum/);
 });
+
+test('diary listening weights: none below the minimum, then the same budget shared by real plays', async () => {
+  const { diaryRecentWeights } = await import('../core/measure/diary.mjs');
+  let { diary } = mergePlays(emptyDiary(), Array.from({ length: 10 }, (_, i) => play('a', i * 4)));
+  assert.equal(diaryRecentWeights(diary, { sinceMs: 0 }), null);
+  const more = Array.from({ length: 90 }, (_, i) => play(i < 60 ? 'a' : 'b', 100 + i * 4));
+  ({ diary } = mergePlays(diary, more));
+  const w = diaryRecentWeights(diary, { sinceMs: 0, budget: 30 });
+  assert.equal(w.plays, 100);
+  assert.ok(Math.abs(w.tracks.get('a') - 21) < 1e-9);        // 70 of 100 plays
+  assert.ok(Math.abs(w.artists.get('Artist b') - 9) < 1e-9);
+});

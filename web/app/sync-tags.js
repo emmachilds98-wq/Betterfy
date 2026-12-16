@@ -85,7 +85,14 @@ const worthReasking = e => !e || (e.tags?.length ?? 0) < REASK_TAG_FLOOR && (Dat
  * (listening_raw), never fetched again for this. None kept, or none at all:
  * null, and every run keeps the order it always had. */
 async function enrichWeights() {
-  try { return listenedWeights((await idb.get('listening_raw'))?.data); } catch { return null; }
+  try {
+    const raw = (await idb.get('listening_raw'))?.data;
+    // The listening diary in recently-played's place once it holds more (diary.js).
+    const dw = typeof diaryListening === 'function' ? await diaryListening() : null;
+    if (!dw) return listenedWeights(raw);
+    const w = addWeights(listenedWeights({ ...raw, recentArtists: [] }) ?? new Map(), dw.artists);
+    return w.size ? w : null;
+  } catch { return null; }
 }
 /** `entries` in enrichOrder()'s order, or unchanged without listening. */
 async function inEnrichOrder(entries, nameOf) {
