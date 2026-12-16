@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-16-2059">
+<meta name="bf-build" content="2026-12-16-2113">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -2073,7 +2073,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-16-2059</span>
+    <span class="mono">build 2026-12-16-2113</span>
   </p>
 
   <div class="feat">
@@ -2166,7 +2166,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-16-2059</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-16-2113</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2244,7 +2244,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-16-2059. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-16-2113. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -4556,7 +4556,33 @@ function diarySummary(diary) {
   return { plays: d.plays.length, total: Object.values(d.tracks).reduce((s, t) => s + (t?.n ?? 0), 0),
            tracks: Object.keys(d.tracks).length, since: d.since || null, gaps: d.gaps };
 }
-return { DIARY_VERSION, MAX_PLAYS, DIARY_DAY_MS, emptyDiary, validDiary, mergePlays, playCounts, playlistCounts, topPlayed, notPlayedSince, diarySummary };
+
+/** Plays in the window before the diary is used for listening weights: below
+ *  this, Spotify's own last 50 plays say as much. */
+const DIARY_MIN_PLAYS = 50;
+/** The weight recently-played carries today (0.6 a play, 50 plays), kept as the
+ *  diary's total so it reorders who counts most without outweighing the
+ *  top-artist windows. */
+const DIARY_BUDGET = 30;
+
+/**
+ * Listening weights from the diary's plays since `sinceMs`, by artist name and
+ * by track id, in total `budget` each and shared out by real play counts.
+ * Null when the window holds fewer than `min` plays (use recently-played as before).
+ */
+function diaryRecentWeights(diary, { sinceMs, budget = DIARY_BUDGET, min = DIARY_MIN_PLAYS } = {}) {
+  const d = validDiary(diary);
+  const counts = playCounts(d, { sinceMs });
+  const total = [...counts.values()].reduce((s, n) => s + n, 0);
+  if (total < min) return null;
+  const per = budget / total, artists = new Map(), tracks = new Map();
+  for (const [id, n] of counts) {
+    tracks.set(id, n * per);
+    for (const a of d.tracks[id]?.artists ?? []) if (a?.name) artists.set(a.name, (artists.get(a.name) ?? 0) + n * per);
+  }
+  return { artists, tracks, plays: total };
+}
+return { DIARY_VERSION, MAX_PLAYS, DIARY_DAY_MS, emptyDiary, validDiary, mergePlays, playCounts, playlistCounts, topPlayed, notPlayedSince, diarySummary, DIARY_MIN_PLAYS, DIARY_BUDGET, diaryRecentWeights };
 })();
 /* ---- web/ui/sound.mjs ---- */
 __mod["web/ui/sound.mjs"] = (function () {
@@ -7264,7 +7290,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-16-2059`,
+    `Betterfy engine score — build 2026-12-16-2113`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -12836,7 +12862,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-16-2059';
+const BUILD = '2026-12-16-2113';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13174,7 +13200,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-16-2059', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-16-2113', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -13997,7 +14023,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-16-2059');
+    const w = new Worker('reports-worker.js?v=2026-12-16-2113');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -15568,7 +15594,12 @@ function shuffleMix(sel, tracks, mode) {
  *
  * For other screens: diaryCounts({ days }) is synchronous and returns a Map of
  * track id -> plays (all time with no days), empty until anything is recorded.
- * diaryTop({ days, n }) is the same as a ranked list with names. */
+ * diaryTop({ days, n }) is the same as a ranked list with names.
+ *
+ * Once the last 28 days hold more plays than Spotify's own last 50, the diary
+ * takes recently-played's place in the listening weights (Discover's seeds,
+ * File's order, the tag-gap and similar-artist order): the same total weight,
+ * shared out by real play counts (diaryRecentWeights). */
 const DIARY_KEY = 'listening_diary';
 const DIARY_EVERY = 30 * 60 * 1000;
 let DIARY = null, DIARY_READ_AT = 0, DIARY_PENDING = null;
@@ -15608,6 +15639,12 @@ const diarySince = days => (days ? Date.now() - days * DIARY_DAY_MS : null);
 function diaryCounts({ days = null } = {}) { return DIARY ? playCounts(DIARY, { sinceMs: diarySince(days) }) : new Map(); }
 function diaryTop({ days = null, n = 20 } = {}) { return DIARY ? topPlayed(DIARY, { sinceMs: diarySince(days), n }) : []; }
 function diaryPlaylistCounts({ days = null } = {}) { return DIARY ? playlistCounts(DIARY, { sinceMs: diarySince(days) }) : new Map(); }
+/** Listening weights from the last `days` of the diary (diaryRecentWeights), or null while it holds too few plays. */
+async function diaryListening({ days = 28 } = {}) {
+  try { return diaryRecentWeights(await diaryLoad(), { sinceMs: diarySince(days) }); } catch { return null; }
+}
+/** Add a Map of weights into another, in place. */
+function addWeights(into, from) { for (const [k, x] of from ?? []) into.set(k, (into.get(k) ?? 0) + x); return into; }
 function diaryInfo() { return diarySummary(DIARY); }
 
 /** Start: load, read once after the first paint, then again whenever the tab comes back and a read is due. */
@@ -15638,7 +15675,11 @@ async function listeningSeeds() {
   // has always included them, and leaving them out here meant the two builds
   // weighted the same library differently.
   for (const t of LIB.liked ?? []) for (const a of t.artists ?? []) libraryArtists.push(a.name);
-  const weights = listeningWeights({ topWindows, recentArtists, libraryArtists });
+  // Four weeks of the listening diary, once it has more than the last 50 plays, in
+  // recently-played's place: the same weight in total, shared by real play counts.
+  const dw = typeof diaryListening === 'function' ? await diaryListening() : null;
+  const weights = listeningWeights({ topWindows, recentArtists: dw ? [] : recentArtists, libraryArtists });
+  if (dw) addWeights(weights, dw.artists);
 
   // Stashed for getListening() — Discovery, the tag-gap fetch and the Tidy
   // screen's "you play this a lot" note all read the same one fetch.
@@ -15646,7 +15687,7 @@ async function listeningSeeds() {
   // Track-level listening too (File's queue order): plays of the song itself,
   // not only of its artist. Counts from /me/top/tracks and recently-played.
   LISTENING_CACHE = { weights, recentlyActive: new Set([...shortTerm, ...recentArtists]),
-                      tracks: trackWeights({ topTracks, recentTracks }) };
+                      tracks: dw ? addWeights(trackWeights({ topTracks }), dw.tracks) : trackWeights({ topTracks, recentTracks }) };
   return weights;
 }
 
@@ -17030,7 +17071,14 @@ const worthReasking = e => !e || (e.tags?.length ?? 0) < REASK_TAG_FLOOR && (Dat
  * (listening_raw), never fetched again for this. None kept, or none at all:
  * null, and every run keeps the order it always had. */
 async function enrichWeights() {
-  try { return listenedWeights((await idb.get('listening_raw'))?.data); } catch { return null; }
+  try {
+    const raw = (await idb.get('listening_raw'))?.data;
+    // The listening diary in recently-played's place once it holds more (diary.js).
+    const dw = typeof diaryListening === 'function' ? await diaryListening() : null;
+    if (!dw) return listenedWeights(raw);
+    const w = addWeights(listenedWeights({ ...raw, recentArtists: [] }) ?? new Map(), dw.artists);
+    return w.size ? w : null;
+  } catch { return null; }
 }
 /** `entries` in enrichOrder()'s order, or unchanged without listening. */
 async function inEnrichOrder(entries, nameOf) {
@@ -18001,7 +18049,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-16-2059';
+    s.src = 'engine.js?v=2026-12-16-2113';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -18023,7 +18071,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-16-2059');
+    const w = new Worker('engine-worker.js?v=2026-12-16-2113');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -18825,7 +18873,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-16-2059';
+    s.src = 'audio.js?v=2026-12-16-2113';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -18879,7 +18927,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-16-2059', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-16-2113', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -20278,7 +20326,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-16-2059', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-16-2113', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;

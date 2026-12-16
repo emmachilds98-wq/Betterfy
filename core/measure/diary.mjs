@@ -140,3 +140,29 @@ export function diarySummary(diary) {
   return { plays: d.plays.length, total: Object.values(d.tracks).reduce((s, t) => s + (t?.n ?? 0), 0),
            tracks: Object.keys(d.tracks).length, since: d.since || null, gaps: d.gaps };
 }
+
+/** Plays in the window before the diary is used for listening weights: below
+ *  this, Spotify's own last 50 plays say as much. */
+export const DIARY_MIN_PLAYS = 50;
+/** The weight recently-played carries today (0.6 a play, 50 plays), kept as the
+ *  diary's total so it reorders who counts most without outweighing the
+ *  top-artist windows. */
+export const DIARY_BUDGET = 30;
+
+/**
+ * Listening weights from the diary's plays since `sinceMs`, by artist name and
+ * by track id, in total `budget` each and shared out by real play counts.
+ * Null when the window holds fewer than `min` plays (use recently-played as before).
+ */
+export function diaryRecentWeights(diary, { sinceMs, budget = DIARY_BUDGET, min = DIARY_MIN_PLAYS } = {}) {
+  const d = validDiary(diary);
+  const counts = playCounts(d, { sinceMs });
+  const total = [...counts.values()].reduce((s, n) => s + n, 0);
+  if (total < min) return null;
+  const per = budget / total, artists = new Map(), tracks = new Map();
+  for (const [id, n] of counts) {
+    tracks.set(id, n * per);
+    for (const a of d.tracks[id]?.artists ?? []) if (a?.name) artists.set(a.name, (artists.get(a.name) ?? 0) + n * per);
+  }
+  return { artists, tracks, plays: total };
+}

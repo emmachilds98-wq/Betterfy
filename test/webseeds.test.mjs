@@ -187,3 +187,15 @@ test('the All Songs mirror does not weight every artist in the library twice', a
   assert.equal(await w(mirrored), await w(plain),
     'a mirror of the library is not a second opinion about it');
 });
+
+test('with a listening diary, real play counts take the recent plays\' place in the seeds', async () => {
+  // Spotify's last 50 say B; four weeks of the diary say C, and by far.
+  const app = load({ top: { short_term: ['A'] }, recent: Array(20).fill('B') });
+  vm.runInContext(`addWeights = (into, from) => { for (const [k, x] of from ?? []) into.set(k, (into.get(k) ?? 0) + x); return into; };
+    diaryListening = async () => ({ artists: new Map([['C', 30]]), tracks: new Map([['t1', 30]]), plays: 120 });`, app.sandbox);
+  const w = await app.run('listeningSeeds()');
+  assert.equal(w.get('B') ?? 0, 0, 'recently-played is replaced, not added on top');
+  assert.equal(w.get('C'), 30);
+  assert.ok(w.get('A') > 0, 'the top-artist windows still count');
+  assert.equal(app.run('LISTENING_CACHE').tracks.get('t1'), 30);
+});

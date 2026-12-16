@@ -18,7 +18,11 @@ async function listeningSeeds() {
   // has always included them, and leaving them out here meant the two builds
   // weighted the same library differently.
   for (const t of LIB.liked ?? []) for (const a of t.artists ?? []) libraryArtists.push(a.name);
-  const weights = listeningWeights({ topWindows, recentArtists, libraryArtists });
+  // Four weeks of the listening diary, once it has more than the last 50 plays, in
+  // recently-played's place: the same weight in total, shared by real play counts.
+  const dw = typeof diaryListening === 'function' ? await diaryListening() : null;
+  const weights = listeningWeights({ topWindows, recentArtists: dw ? [] : recentArtists, libraryArtists });
+  if (dw) addWeights(weights, dw.artists);
 
   // Stashed for getListening() — Discovery, the tag-gap fetch and the Tidy
   // screen's "you play this a lot" note all read the same one fetch.
@@ -26,7 +30,7 @@ async function listeningSeeds() {
   // Track-level listening too (File's queue order): plays of the song itself,
   // not only of its artist. Counts from /me/top/tracks and recently-played.
   LISTENING_CACHE = { weights, recentlyActive: new Set([...shortTerm, ...recentArtists]),
-                      tracks: trackWeights({ topTracks, recentTracks }) };
+                      tracks: dw ? addWeights(trackWeights({ topTracks }), dw.tracks) : trackWeights({ topTracks, recentTracks }) };
   return weights;
 }
 
