@@ -74,6 +74,8 @@ async function fetchListeningRaw() {
     recentArtists = (r?.items ?? []).flatMap(p => (p.track?.artists ?? []).map(a => a.name));
     recentWho = (r?.items ?? []).map(p => ({ artists: (p.track?.artists ?? []).map(a => ({ id: a.id, name: a.name })) }));
     recentTracks = (r?.items ?? []).map(p => p.track?.id).filter(Boolean);
+    // The same answer goes into the listening diary (diary.js), at no extra request.
+    if (typeof diaryRecord === 'function') diaryRecord(r?.items ?? []).catch(() => 0);
   } catch { anyFailure = true; }
 
   const data = { topWindows, recentArtists, topTracks, recentTracks, recentWho };

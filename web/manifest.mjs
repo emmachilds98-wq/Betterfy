@@ -33,6 +33,7 @@ export const APP_FILES = [
   'app/soundslots.js',
   'app/screenjobs.js',
   'app/shuffle-engine.js',
+  'app/diary.js',
   'app/discover-engine.js',
   'app/preview.js',
   'app/radar.js',
