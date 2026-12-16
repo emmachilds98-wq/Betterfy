@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-11-19-0036">
+<meta name="bf-build" content="2026-12-16-2045">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -2073,7 +2073,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-11-19-0036</span>
+    <span class="mono">build 2026-12-16-2045</span>
   </p>
 
   <div class="feat">
@@ -2166,7 +2166,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-11-19-0036</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-16-2045</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2244,7 +2244,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-11-19-0036. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-16-2045. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -7118,7 +7118,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-11-19-0036`,
+    `Betterfy engine score — build 2026-12-16-2045`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -9612,6 +9612,7 @@ function suggestionsOf(GAPS, R) {
   const made = n => GAPS.made?.has(String(n).toLowerCase());
   const out = [];
   for (const g of GAPS.gaps ?? []) if (!made(g.label)) out.push({ title: g.label, n: g.size, why: 'genre with no playlist' });
+  for (const g of GAPS.scattered ?? []) if (!made(g.label)) out.push({ title: g.label, n: g.size, why: 'mixed into other playlists' });
   for (const [i, o] of (GAPS.sound?.orphans ?? []).entries())
     if (!GAPS.filed?.has('o' + i)) out.push({ title: o.confirmed ?? o.suggest?.name ?? 'New genre?', n: o.size, why: 'new genre, by sound' });
   for (const h of GAPS.sound?.hybrids ?? []) if (!made(h.name)) out.push({ title: h.name, n: h.size, why: 'sits between two of yours' });
@@ -12084,6 +12085,14 @@ function gapsSections(c) {
     </div><div class="acts"><button class="b sm p" data-act="wizgap" data-wizgap="${i}">Split into playlists…</button>${
       /* One way in (§7.7 C6, provisional): the per-part "Make X" went; Split… previews every part. */
       s.parts.filter(x => made(x.label)).map(x => ` <span class="tag ok">${esc(x.label)} created</span>`).join('')}</div></div>`).join('');
+  const scatterRows = (GAPS.scattered ?? []).map((g, i) => `<div class="row"><div class="main">
+      <div class="ttl">${esc(g.label)} <span class="tag">${n(g.size)} tracks</span>${
+        g.played ? ` <span class="tag ok">${n(g.played)} you're playing</span>` : ''}</div>
+      <div class="sub">${g.from.map(x => `${n(x.size)} in ${esc(x.name)}`).join(', ')}${
+        g.unfiled ? `, ${n(g.unfiled)} not in a genre playlist` : ''}.<br>e.g. ${esc(g.artists.join(', '))}</div>
+    </div><div class="acts">${made(g.label) ? '<span class="tag ok">created</span>'
+      : `<input id="scatnm${i}" aria-label="Name for the ${esc(g.label)} playlist" value="${esc(g.label)}">
+      <button class="b sm p" data-act="scat" data-scat="${i}">Create with ${n(g.size)}</button>`}</div></div>`).join('');
   // The untagged note went (§7.7 C6, provisional): the backlog groups at the bottom are where those tracks show.
   return { card: '', sections: [
     { title: 'Genres with no playlist', rows: gapRows,
@@ -12091,6 +12100,10 @@ function gapsSections(c) {
       Genres nothing covers come first, then ones a broader playlist could take; what you're playing at the
       moment comes before both.`,
       none: `every genre you have ${BetterfyGaps.MIN_GAP} or more unfiled tracks of already has a playlist` },
+    // Only when there is one: a library without any reads exactly as it did before.
+    ...(scatterRows ? [{ title: 'Genres mixed into other playlists', rows: scatterRows,
+      why: `A genre none of your playlists is named for, filed a few tracks at a time into others. Making one
+      copies those tracks into a new playlist; the playlists they are in now stay as they are.` }] : []),
     { title: 'Playlists that are two genres', rows: splitRows,
       why: `A genre playlist whose tracks split into two genres, each a real share of it. Making one
       copies those tracks into a new playlist and leaves the original alone.`,
@@ -12195,6 +12208,16 @@ const actions = {
   async gap(c, el) {
     const g = c.GAPS.gaps?.[+el.dataset.gap];
     const name = c.$('#gapnm' + el.dataset.gap)?.value.trim();
+    if (!g) return;
+    if (!name) return c.toast('Give it a name first.');
+    el.disabled = true;
+    try { await c.gapsCreate(name, g.ids); } catch (err) { el.disabled = false; c.toast('Failed: ' + err.message); }
+  },
+
+  /** Create a playlist for a genre that is mixed into other playlists. Copies; moves nothing. */
+  async scat(c, el) {
+    const g = c.GAPS.scattered?.[+el.dataset.scat];
+    const name = c.$('#scatnm' + el.dataset.scat)?.value.trim();
     if (!g) return;
     if (!name) return c.toast('Give it a name first.');
     el.disabled = true;
@@ -12680,7 +12703,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-11-19-0036';
+const BUILD = '2026-12-16-2045';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13018,7 +13041,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-11-19-0036', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-16-2045', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -13841,7 +13864,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-11-19-0036');
+    const w = new Worker('reports-worker.js?v=2026-12-16-2045');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -14918,7 +14941,7 @@ function tagCoverage() {
  * Nothing moves. Creating makes a new private playlist holding a copy of the
  * tracks; a playlist being split is left exactly as it is.
  * ======================================================================== */
-const GAPS = { status:'idle', err:null, gaps:null, splits:null, untagged:0, homeless:0, made:new Set(), for:null,
+const GAPS = { status:'idle', err:null, gaps:null, splits:null, scattered:null, untagged:0, homeless:0, made:new Set(), for:null,
   sound:null, filed:new Set() };
 
 /** Audio records, only if listening is on or was: proposals by sound need nothing else, and are skipped without. */
@@ -14939,13 +14962,18 @@ async function gapsCompute() {
     const common = { lib: LIB, targets: engineTargets(), tagsOf: id => TAGS?.[id]?.tags ?? [], isMirror: isMirrorPlaylist };
     const u = BetterfyGaps.uncoveredGenres({ ...common, active });
     const split = BetterfyGaps.splitCandidates(common);
+    // Genres filed a few tracks at a time across other genre playlists (IDM in
+    // Ambient and Techno). One of these carries that genre's unfiled tracks
+    // too, so it replaces the plain gap for the same genre.
+    const sc = BetterfyGaps.scatteredGenres ? BetterfyGaps.scatteredGenres({ ...common, active, splits: split.splits }).scattered : [];
+    const spread = new Set(sc.map(x => x.concept));
     // By sound (WP-H2): suggestions to create, so shown whatever the gate says.
     const records = await gapsRecords();
     const sound = records && globalThis.BetterfyAudioGaps
       ? BetterfyAudioGaps.soundProposals({ ...common, records, active }) : null;
     // WP-C3: a suggested name for each "new genre?", from CLAP, when it has heard them.
     if (sound?.orphans?.length && typeof clapNameOrphans === 'function') await clapNameOrphans(sound.orphans, records);
-    Object.assign(GAPS, { status:'ready', gaps:u.gaps, splits:split.splits, untagged:u.untagged, homeless:u.homeless,
+    Object.assign(GAPS, { status:'ready', gaps:u.gaps.filter(g => !spread.has(g.concept)), splits:split.splits, scattered:sc, untagged:u.untagged, homeless:u.homeless,
       sound: sound && (sound.pick.length || sound.hybrids.length || sound.orphans.length) ? sound : null });
   } catch (e) {
     GAPS.status = 'error'; GAPS.err = e?.message ?? String(e);
@@ -17784,7 +17812,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-11-19-0036';
+    s.src = 'engine.js?v=2026-12-16-2045';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -17806,7 +17834,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-11-19-0036');
+    const w = new Worker('engine-worker.js?v=2026-12-16-2045');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -18608,7 +18636,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-11-19-0036';
+    s.src = 'audio.js?v=2026-12-16-2045';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -18662,7 +18690,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-11-19-0036', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-16-2045', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -20061,7 +20089,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-11-19-0036', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-16-2045', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;

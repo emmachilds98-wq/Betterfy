@@ -73,6 +73,14 @@ function gapsSections(c) {
     </div><div class="acts"><button class="b sm p" data-act="wizgap" data-wizgap="${i}">Split into playlists…</button>${
       /* One way in (§7.7 C6, provisional): the per-part "Make X" went; Split… previews every part. */
       s.parts.filter(x => made(x.label)).map(x => ` <span class="tag ok">${esc(x.label)} created</span>`).join('')}</div></div>`).join('');
+  const scatterRows = (GAPS.scattered ?? []).map((g, i) => `<div class="row"><div class="main">
+      <div class="ttl">${esc(g.label)} <span class="tag">${n(g.size)} tracks</span>${
+        g.played ? ` <span class="tag ok">${n(g.played)} you're playing</span>` : ''}</div>
+      <div class="sub">${g.from.map(x => `${n(x.size)} in ${esc(x.name)}`).join(', ')}${
+        g.unfiled ? `, ${n(g.unfiled)} not in a genre playlist` : ''}.<br>e.g. ${esc(g.artists.join(', '))}</div>
+    </div><div class="acts">${made(g.label) ? '<span class="tag ok">created</span>'
+      : `<input id="scatnm${i}" aria-label="Name for the ${esc(g.label)} playlist" value="${esc(g.label)}">
+      <button class="b sm p" data-act="scat" data-scat="${i}">Create with ${n(g.size)}</button>`}</div></div>`).join('');
   // The untagged note went (§7.7 C6, provisional): the backlog groups at the bottom are where those tracks show.
   return { card: '', sections: [
     { title: 'Genres with no playlist', rows: gapRows,
@@ -80,6 +88,10 @@ function gapsSections(c) {
       Genres nothing covers come first, then ones a broader playlist could take; what you're playing at the
       moment comes before both.`,
       none: `every genre you have ${BetterfyGaps.MIN_GAP} or more unfiled tracks of already has a playlist` },
+    // Only when there is one: a library without any reads exactly as it did before.
+    ...(scatterRows ? [{ title: 'Genres mixed into other playlists', rows: scatterRows,
+      why: `A genre none of your playlists is named for, filed a few tracks at a time into others. Making one
+      copies those tracks into a new playlist; the playlists they are in now stay as they are.` }] : []),
     { title: 'Playlists that are two genres', rows: splitRows,
       why: `A genre playlist whose tracks split into two genres, each a real share of it. Making one
       copies those tracks into a new playlist and leaves the original alone.`,
@@ -184,6 +196,16 @@ export const actions = {
   async gap(c, el) {
     const g = c.GAPS.gaps?.[+el.dataset.gap];
     const name = c.$('#gapnm' + el.dataset.gap)?.value.trim();
+    if (!g) return;
+    if (!name) return c.toast('Give it a name first.');
+    el.disabled = true;
+    try { await c.gapsCreate(name, g.ids); } catch (err) { el.disabled = false; c.toast('Failed: ' + err.message); }
+  },
+
+  /** Create a playlist for a genre that is mixed into other playlists. Copies; moves nothing. */
+  async scat(c, el) {
+    const g = c.GAPS.scattered?.[+el.dataset.scat];
+    const name = c.$('#scatnm' + el.dataset.scat)?.value.trim();
     if (!g) return;
     if (!name) return c.toast('Give it a name first.');
     el.disabled = true;
