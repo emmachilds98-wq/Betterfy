@@ -87,6 +87,14 @@ export function probeRecord(rows, { account, build = '', at = Date.now(), artist
   return { account: account ?? null, build, at, artist, ok: v.ok, missing: v.missing, rows: rows ?? [] };
 }
 
+/** Which batched reads this account's own kept check found served, for syncRadar's `batch`
+ *  ({ albums, tracks }); both false without a check for this account. */
+export function probeBatch(saved, account) {
+  const mine = !!saved && typeof saved === 'object' && !!account && saved.account === account;
+  const ok = id => mine && (saved.rows ?? []).some(r => r?.id === id && r.ok === true);
+  return { albums: ok('albums'), tracks: ok('tracks') };
+}
+
 /** Whether the automatic check is due: never for an unknown account, else once per account per build. */
 export function probeDue(saved, { account, build = '' } = {}) {
   if (!account) return false;

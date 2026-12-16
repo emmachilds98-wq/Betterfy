@@ -14364,6 +14364,8 @@ const { KEY, MAIN_GROUPS, PAGE_LIMIT, MAX_PAGES, planTasks, newArtistState } = _
  *  page's sp() throws status 0 once a dropped connection has failed its retries. */
 const FATAL_STATUS = Object.freeze([0, 401, 429]);
 
+/** Most track lists and probes one batched request asks for (Spotify's own caps). */
+const BATCH_ALBUMS = 20, BATCH_TRACKS = 50;
 const isFatal = e => e?.name === 'AbortError' || e?.radarStop || FATAL_STATUS.includes(e?.status);
 
 const stopErr = why => Object.assign(new Error(why), { radarStop: why });
@@ -14390,7 +14392,7 @@ const albumsPath = (artistId, group, limit = PAGE_LIMIT) =>
  */
 async function syncRadar({ lib, artists, store, get, now = Date.now(), years = 2, groups,
                                   deep = null, details = true, maxRequests = Infinity, signal = null,
-                                  onProgress = null } = {}) {
+                                  batch = null, onProgress = null } = {}) {
   const idx = libraryIndex(lib);
   const counts = { list: 0, detail: 0, probe: 0 };
   let requests = 0;
@@ -14510,28 +14512,74 @@ async function syncRadar({ lib, artists, store, get, now = Date.now(), years = 2
     return keys;
   };
 
-  /** §4.4: track lists (and ISRC probes) for releases that need them. */
+  /** §4.4: track lists (and ISRC probes) for releases that need them.
+   *
+   * With `batch.albums` / `batch.tracks` (the account check found `/albums?ids=`
+   * and `/tracks?ids=` served: Spotify restored them for Personal-tier apps in
+   * December 2026), up to BATCH_ALBUMS track lists and BATCH_TRACKS probes go
+   * in one request each. Anything a batch did not answer is asked one at a
+   * time, exactly as without batching. */
   const readDetails = async (keys, cut) => {
     for (const key of keys) pending.add(key);
+    const work = [];
     for (const key of new Set(keys)) {
-      let rec = await load(key);
+      const rec = await load(key);
       const wantList = rec && needsDetail(rec, idx, cut);
       if (!rec || (!wantList && !(rec.tracks && probeIds(rec, idx).length))) { pending.delete(key); continue; }
+      work.push({ key, rec, wantList, failed: false });
+    }
+
+    if (batch?.albums) {
+      const need = work.filter(w => w.wantList);
+      for (let i = 0; i < need.length; i += BATCH_ALBUMS) {
+        const part = need.slice(i, i + BATCH_ALBUMS);
+        let albums = null;
+        try { albums = (await call('detail', `/albums?ids=${part.map(w => encodeURIComponent(w.rec.ids[0])).join(',')}&market=from_token`))?.albums; }
+        catch (e) { if (isFatal(e)) throw e; }
+        if (!Array.isArray(albums)) continue;   // one at a time below
+        for (const [k, w] of part.entries()) {
+          const album = albums[k];
+          if (album?.id !== w.rec.ids[0] || !Array.isArray(album?.tracks?.items)) continue;
+          w.rec = await save({ ...w.rec, tracks: compactTracks(album), detailAt: now });
+          w.wantList = false;
+        }
+      }
+    }
+    for (const w of work) {
+      if (!w.wantList) continue;
       try {
-        if (wantList) {
-          const album = await call('detail', `/albums/${encodeURIComponent(rec.ids[0])}?market=from_token`);
-          rec = await save({ ...rec, tracks: compactTracks(album), detailAt: now });
-        }
-        for (const id of probeIds(rec, idx)) {
-          const tr = await call('probe', `/tracks/${encodeURIComponent(id)}?market=from_token`);
-          rec = await save({ ...rec, probes: { ...(rec.probes ?? {}), [id]: tr?.external_ids?.isrc ?? null } });
-        }
-        pending.delete(key);
+        const album = await call('detail', `/albums/${encodeURIComponent(w.rec.ids[0])}?market=from_token`);
+        w.rec = await save({ ...w.rec, tracks: compactTracks(album), detailAt: now });
       } catch (e) {
         if (isFatal(e)) throw e;
-        errors++;   // no detailAt: asked again next sync
-        pending.delete(key);
+        errors++; w.failed = true;   // no detailAt: asked again next sync
       }
+    }
+
+    const isrcs = new Map();
+    if (batch?.tracks) {
+      const ids = [...new Set(work.filter(w => !w.failed).flatMap(w => probeIds(w.rec, idx)))];
+      for (let i = 0; i < ids.length; i += BATCH_TRACKS) {
+        const part = ids.slice(i, i + BATCH_TRACKS);
+        let tracks = null;
+        try { tracks = (await call('probe', `/tracks?ids=${part.map(encodeURIComponent).join(',')}&market=from_token`))?.tracks; }
+        catch (e) { if (isFatal(e)) throw e; }
+        if (!Array.isArray(tracks)) continue;
+        for (const [k, id] of part.entries()) if (tracks[k]?.id === id) isrcs.set(id, tracks[k]?.external_ids?.isrc ?? null);
+      }
+    }
+    for (const w of work) {
+      if (!w.failed) try {
+        for (const id of probeIds(w.rec, idx)) {
+          const isrc = isrcs.has(id) ? isrcs.get(id)
+            : (await call('probe', `/tracks/${encodeURIComponent(id)}?market=from_token`))?.external_ids?.isrc ?? null;
+          w.rec = await save({ ...w.rec, probes: { ...(w.rec.probes ?? {}), [id]: isrc } });
+        }
+      } catch (e) {
+        if (isFatal(e)) throw e;
+        errors++;
+      }
+      pending.delete(w.key);
     }
   };
 
@@ -14614,7 +14662,7 @@ function memoryStore(init = null) {
     toJSON: () => Object.fromEntries(m),
   };
 }
-return { FATAL_STATUS, isFatal, albumsPath, syncRadar, allReleaseKeys, loadReleases, rescore, memoryStore };
+return { FATAL_STATUS, BATCH_ALBUMS, isFatal, albumsPath, syncRadar, allReleaseKeys, loadReleases, rescore, memoryStore };
 })();
 /* ---- credits.mjs ---- */
 __mod["credits.mjs"] = (function () {
@@ -14843,6 +14891,14 @@ function probeRecord(rows, { account, build = '', at = Date.now(), artist = null
   return { account: account ?? null, build, at, artist, ok: v.ok, missing: v.missing, rows: rows ?? [] };
 }
 
+/** Which batched reads this account's own kept check found served, for syncRadar's `batch`
+ *  ({ albums, tracks }); both false without a check for this account. */
+function probeBatch(saved, account) {
+  const mine = !!saved && typeof saved === 'object' && !!account && saved.account === account;
+  const ok = id => mine && (saved.rows ?? []).some(r => r?.id === id && r.ok === true);
+  return { albums: ok('albums'), tracks: ok('tracks') };
+}
+
 /** Whether the automatic check is due: never for an unknown account, else once per account per build. */
 function probeDue(saved, { account, build = '' } = {}) {
   if (!account) return false;
@@ -14854,19 +14910,19 @@ function probeDue(saved, { account, build = '' } = {}) {
 function probeBlocks(saved, account) {
   return !!saved && typeof saved === 'object' && !!account && saved.account === account && saved.ok === false;
 }
-return { NEEDED, probeEndpoints, probeVerdict, probeTable, PROBE_KEY, probeRecord, probeDue, probeBlocks };
+return { NEEDED, probeEndpoints, probeVerdict, probeTable, PROBE_KEY, probeRecord, probeBatch, probeDue, probeBlocks };
 })();
 /* ---- core/release/index.mjs ---- */
 __mod["core/release/index.mjs"] = (function () {
 const { syncRadar, loadReleases, rescore, allReleaseKeys } = __mod["core/release/sync.mjs"];
 const { artistSet } = __mod["core/release/artists.mjs"];
 const { planTasks, estimate, isDue, KEY, SHAPE } = __mod["core/release/plan.mjs"];
-const { probeEndpoints, probeVerdict, probeTable, probeRecord, probeDue, probeBlocks, PROBE_KEY } = __mod["core/release/probe.mjs"];
+const { probeEndpoints, probeVerdict, probeTable, probeRecord, probeDue, probeBlocks, probeBatch, PROBE_KEY } = __mod["core/release/probe.mjs"];
 // Release Radar for the page: the sync and what it needs, in the lazy engine
 // bundle (docs/engine.js) as `BetterfyRadar`, so a listener who never presses
 // Start never downloads it. web/app/radar.js loads it on Start; the feed itself
 // is read straight from IndexedDB and drawn by web/screens/radar.mjs.
-return { syncRadar, loadReleases, rescore, allReleaseKeys, artistSet, planTasks, estimate, isDue, KEY, SHAPE, probeEndpoints, probeVerdict, probeTable, probeRecord, probeDue, probeBlocks, PROBE_KEY };
+return { syncRadar, loadReleases, rescore, allReleaseKeys, artistSet, planTasks, estimate, isDue, KEY, SHAPE, probeEndpoints, probeVerdict, probeTable, probeRecord, probeDue, probeBlocks, probeBatch, PROBE_KEY };
 })();
 /* ---- core/analysis/confidence.mjs ---- */
 __mod["core/analysis/confidence.mjs"] = (function () {

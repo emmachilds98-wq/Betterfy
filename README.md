@@ -98,9 +98,12 @@ Their own app is worth it rather than a fallback, for three reasons:
 
 The box refuses the default client ID (printed in the page's source, so the
 easiest wrong thing to paste) and anything that isn't a 32-character client
-ID, and the panel says in words which app is in use. Extended Quota Mode is
-not an option: since 15 May 2025 Spotify only accepts it from registered
-businesses with 250,000+ monthly users. If `CONTACT_EMAIL` is set at build
+ID, and the panel says in words which app is in use. A wider quota is not
+an option: since December 2026 development mode is called the **Personal**
+tier, and its replacement for Extended Quota, the **Business** tier, needs a
+registered business, Know Your Business checks and integration approval (the
+250,000-user bar from May 2025 is gone, but the rest still rules out a hobby
+app). If `CONTACT_EMAIL` is set at build
 time (see `.env.example`), the panel also offers **ask to be added**, a plain
 `mailto:`; left blank, the option doesn't exist.
 
