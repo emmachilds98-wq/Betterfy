@@ -38,6 +38,7 @@ export const APP_FILES = [
   'app/preview.js',
   'app/radar.js',
   'app/topsongs.js',
+  'app/vinyl.js',
   'app/tagshare.js',
   'app/sync.js',
   'app/sync-tags.js',

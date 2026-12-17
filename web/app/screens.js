@@ -164,6 +164,9 @@ Object.assign(SCREEN_CTX, {
 // Top songs (web/screens/top.mjs): your own top tracks by genre; the fetch is app/topsongs.js.
 SCREEN_CTX.top = () => ({ S, LS, TOP, esc, $, emptyState, thumbHTML, toast, render, playFrom, gapsCreate,
   topEnsure, topLfm, topIndex, topPicks, topWeights, diaryCounts: topDiary });
+// On vinyl (web/screens/vinyl.mjs): your albums on vinyl and the cheapest copy; the fetch is app/vinyl.js.
+SCREEN_CTX.vinyl = () => ({ S, LS, VINYL, esc, $, emptyState, toast, render, vinylAlbums, vinylEnsure, vinylCheck, vinylStop,
+  lang: globalThis.navigator?.language || 'en-GB' });
 SCREEN_CTX.shuffle = () => ({ S, LIB, LS, esc, emptyState, isMirrorPlaylist, dedupe, spacedShuffle, shuffleStats, rnd, artistOf,
   mixHeardIn, shuffleMix, shuffleOrder, flowReady, flowNear, rediscoverKick, MIX_MODES, MIX_PAGE, paged, sp, plCall, chunk, logAction, toast, render, syncAllSongsPlaylist,
   get skeleton() { return typeof skeleton === 'function' ? skeleton : undefined; },

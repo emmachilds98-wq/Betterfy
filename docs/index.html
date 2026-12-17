@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-16-2306">
+<meta name="bf-build" content="2026-12-17-2038">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -1985,6 +1985,26 @@ main:focus{outline:none}
     .tp-row .tp-n{width:1.6em}
     .tp-row .thumb{width:36px; height:36px}
   }
+/* On vinyl (web/screens/vinyl.mjs) */
+  .vy-token{margin:4px 0 14px; text-align:left}
+  .vy-token input{min-width:0; flex:1; max-width:280px}
+  .vy-list{margin-top:12px}
+  .vy-list .vy-row{display:flex; align-items:center; gap:12px}
+  .vy-row .thumb{width:44px; height:44px; border-radius:4px; flex:none; object-fit:cover; background:var(--surface-2)}
+  .vy-row .main{min-width:0; flex:1}
+  .vy-row .ttl, .vy-row .sub{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .vy-row > .sub{flex:none; font-size:12px; color:var(--ink-3); white-space:nowrap}
+  .vy-price{display:flex; flex-direction:column; align-items:flex-end; flex:none; line-height:1.2}
+  .vy-price b{font-size:15px}
+  .vy-price .sub{font-size:11px; color:var(--ink-3)}
+  .vy-row .acts{display:flex; gap:6px; flex:none}
+  .vy-row .acts a.b{text-decoration:none}
+  @media (max-width: 560px){
+    .vy-list .vy-row{flex-wrap:wrap; gap:8px 10px}
+    .vy-row .thumb{width:38px; height:38px}
+    .vy-row .main{flex:1 1 calc(100% - 140px)}
+    .vy-row .acts{width:100%; justify-content:flex-end}
+  }
 /* soundChip (WP-D4): one compact row per track, "174 BPM · 8A A minor". */
 .snd{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:.15em .45em;font-family:var(--mono);font-size:.78rem;line-height:1.35;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .snd>span{white-space:nowrap}
@@ -2137,7 +2157,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-16-2306</span>
+    <span class="mono">build 2026-12-17-2038</span>
   </p>
 
   <div class="feat">
@@ -2230,7 +2250,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-16-2306</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-17-2038</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2308,7 +2328,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-16-2306. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-17-2038. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -7359,7 +7379,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-16-2306`,
+    `Betterfy engine score — build 2026-12-17-2038`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -10668,7 +10688,9 @@ function view(c) {
       <button class="b sm" data-act="lshufall">Shuffle everything</button></span></p>`;
   // Top songs (your own most played, by genre): one line near the top, so it is found without scrolling.
   const topHTML = `<div class="plrows"><button class="plrow tp-link" type="button" data-go="top"><span class="plmain"><span class="ttl">Your top songs</span>
-      <span class="plmeta">What you play most, and your top 20 in each genre</span></span></button></div>`;
+      <span class="plmeta">What you play most, and your top 20 in each genre</span></span></button>
+    <button class="plrow tp-link" type="button" data-go="vinyl"><span class="plmain"><span class="ttl">Your albums on vinyl</span>
+      <span class="plmeta">Which you can buy on vinyl, and the cheapest copy</span></span></button></div>`;
   return `<h1>Library</h1>
     <p class="lede">${needN ? `${needN} playlist${needN === 1 ? '' : 's'} could use a look, listed first. ` : ''}Tap a playlist for its health, sound and shuffle.</p>
     ${scoreCardHTML(c)}${topHTML}${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}
@@ -12257,6 +12279,222 @@ const actions = {
 };
 return { TOP_N, WINDOWS, windowOf, normTitle, normArtist, genreIndex, genresOf, rankByGenre, topInGenre, lfmPlays, playsOf, view, mount, actions };
 })();
+/* ---- web/screens/vinyl.mjs ---- */
+__mod["web/screens/vinyl.mjs"] = (function () {
+/* On vinyl: which of your albums you can buy on vinyl, and the cheapest copy for sale.
+ *
+ * The album list is your own library: every album with songs in your liked songs or
+ * playlists, most songs first (an album you have eight songs from is one you'd want
+ * on a record before one you have a single track from). Spotify knows nothing about
+ * records, so prices come from the Discogs marketplace, through your own Discogs
+ * token (the same one Settings › What's helping your picks keeps). Without a token
+ * the screen still lists your albums with links that search Discogs and eBay for
+ * the vinyl, cheapest first; it just can't put a price on the row.
+ *
+ * A price is the lowest asking price on Discogs across up to three vinyl pressings
+ * of that album, before postage. The Discogs button opens every vinyl copy for sale,
+ * cheapest first, so the real total (with postage to you) is one tap away.
+ *
+ * view() and the helpers below are pure; fetching lives in web/app/vinyl.js. */
+
+const CHECK_BATCH = 25;
+const PRESSINGS = 3;
+const FRESH_MS = 3 * 24 * 3600 * 1000;
+
+const normArtist = s => String(s ?? '').toLowerCase().replace(/^the\s+/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** "Discovery (Deluxe Edition) - Remastered 2011" → "Discovery": the title a record shop would use. */
+function cleanAlbum(s) {
+  return String(s ?? '')
+    .replace(/\s*[([][^)\]]*(deluxe|remaster|edition|expanded|anniversary|bonus|version|reissue|explicit|clean|mono|stereo)[^)\]]*[)\]]/gi, '')
+    .replace(/\s+-\s+.*\b(deluxe|remaster\w*|edition|expanded|anniversary|version|single|ep)\b.*$/gi, '')
+    .replace(/\s+-\s+(single|ep)$/gi, '')
+    .trim();
+}
+const normAlbum = s => cleanAlbum(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const albumKey = (artist, album) => normArtist(artist) + '|' + normAlbum(album);
+
+/**
+ * Every album in the library, once, most of your songs first.
+ * `topIds` (optional): track ids from your own top songs, which push their albums up.
+ */
+function albumsFromLibrary({ liked = [], playlists = [], isMirror = () => false, topIds = null } = {}) {
+  const by = new Map();
+  const add = t => {
+    if (!t?.id || !t.album || !t.artists?.[0]?.name) return;
+    if (t.albumType === 'compilation') return;           // "Now That's What I Call…" has no one artist to search for
+    const artist = t.artists[0].name, k = albumKey(artist, t.album);
+    if (!normAlbum(t.album)) return;
+    let a = by.get(k);
+    if (!a) by.set(k, a = { key: k, artist, artistId: t.artists[0].id ?? null, album: cleanAlbum(t.album) || t.album,
+      type: t.albumType ?? null, year: String(t.released ?? '').slice(0, 4) || null, art: t.art ?? null, ids: new Set(), top: 0 });
+    if (!a.art && t.art) a.art = t.art;
+    if (a.ids.has(t.id)) return;
+    a.ids.add(t.id);
+    if (topIds?.has(t.id)) a.top++;
+  };
+  for (const t of liked) add(t);
+  for (const p of playlists) { if (!p || isMirror(p)) continue; for (const t of p.tracks ?? []) add(t); }
+  return [...by.values()].map(a => ({ ...a, songs: a.ids.size, ids: undefined }))
+    .sort((a, b) => (b.songs + 3 * b.top) - (a.songs + 3 * a.top) || a.artist.localeCompare(b.artist) || a.album.localeCompare(b.album));
+}
+
+/** The Discogs search for one album's vinyl pressings. */
+function searchParams(a, { loose = false } = {}) {
+  return loose
+    ? { q: `${a.artist} ${a.album}`, type: 'release', format: 'Vinyl', per_page: '10' }
+    : { artist: a.artist, release_title: a.album, type: 'release', format: 'Vinyl', per_page: '10' };
+}
+
+/** Of Discogs' search results, the ones that are this album, and up to `n` pressings to price.
+ *  Pressings of the same master as the best match come first. */
+function pickPressings(results = [], a, n = PRESSINGS) {
+  const want = normAlbum(a.album), who = normArtist(a.artist);
+  const fits = results.filter(r => {
+    const [ra, ...rest] = String(r?.title ?? '').split(' - ');
+    const rt = normAlbum(rest.join(' - ') || ra), rn = normArtist(ra);
+    return r?.id && (rt === want || rt.startsWith(want) || want.startsWith(rt)) && (!rest.length || rn.includes(who) || who.includes(rn));
+  });
+  if (!fits.length) return { masterId: null, ids: [] };
+  const masterId = fits.find(r => r.master_id)?.master_id ?? null;
+  const same = masterId ? fits.filter(r => r.master_id === masterId) : fits;
+  const year = same.map(r => Number(r.year)).filter(Boolean).sort((x, y) => x - y)[0] ?? null;
+  return { masterId, ids: [...new Set(same.map(r => r.id))].slice(0, n), year };
+}
+
+/** The cheapest of several /marketplace/stats answers ({ releaseId, stats }). */
+function cheapest(answers = []) {
+  let best = null, forSale = 0;
+  for (const { releaseId, stats } of answers) {
+    const n = Number(stats?.num_for_sale) || 0;
+    forSale += n;
+    const p = stats?.lowest_price;
+    if (!n || !p || !Number.isFinite(Number(p.value))) continue;
+    if (!best || Number(p.value) < best.value) best = { value: Number(p.value), currency: p.currency ?? 'USD', releaseId };
+  }
+  return { best, forSale };
+}
+
+/** Where to buy: Discogs' vinyl copies cheapest first, and eBay sorted by price + postage. */
+function shopLinks(a, r = null, lang = 'en-GB') {
+  const q = encodeURIComponent(`${a.artist} ${a.album} vinyl`);
+  const discogs = r?.masterId
+    ? `https://www.discogs.com/sell/list?master_id=${encodeURIComponent(r.masterId)}&format=Vinyl&sort=price%2Casc`
+    : r?.releaseId
+      ? `https://www.discogs.com/sell/release/${encodeURIComponent(r.releaseId)}?sort=price%2Casc`
+      : `https://www.discogs.com/search/?q=${encodeURIComponent(`${a.artist} ${a.album}`)}&type=all&format_exact=Vinyl`;
+  return { discogs, ebay: `https://${ebayHost(lang)}/sch/i.html?_nkw=${q}&_sop=15` };
+}
+
+/** The eBay site for the listener's language, so prices and postage are local. */
+function ebayHost(lang = '') {
+  const l = String(lang).toLowerCase();
+  if (l === 'en-gb' || l === 'en-ie') return l === 'en-ie' ? 'www.ebay.ie' : 'www.ebay.co.uk';
+  if (l === 'en-au') return 'www.ebay.com.au';
+  if (l === 'en-ca' || l === 'fr-ca') return 'www.ebay.ca';
+  const two = l.slice(0, 2);
+  return { de: 'www.ebay.de', fr: 'www.ebay.fr', it: 'www.ebay.it', es: 'www.ebay.es', nl: 'www.ebay.nl' }[two] ?? 'www.ebay.com';
+}
+
+function money(p, lang) {
+  if (!p) return '';
+  try { return new Intl.NumberFormat(lang || undefined, { style: 'currency', currency: p.currency || 'USD' }).format(p.value); }
+  catch { return `${p.value.toFixed(2)} ${p.currency ?? ''}`.trim(); }
+}
+
+/** The rows to show, for the filter and order picked. */
+function rowsFor(albums, results, { show = 'all', order = 'songs' } = {}) {
+  let rows = albums.map(a => ({ a, r: results?.[a.key] ?? null }));
+  if (show === 'sale') rows = rows.filter(x => x.r?.price);
+  if (show === 'unchecked') rows = rows.filter(x => !x.r);
+  if (order === 'price') rows.sort((x, y) => (x.r?.price?.value ?? Infinity) - (y.r?.price?.value ?? Infinity));
+  return rows;
+}
+
+function counts(albums, results) {
+  let checked = 0, sale = 0, none = 0;
+  for (const a of albums) { const r = results?.[a.key]; if (!r) continue; checked++; if (r.price) sale++; else if (r.status === 'none') none++; }
+  return { total: albums.length, checked, sale, none };
+}
+
+function rowHTML({ a, r }, c) {
+  const { esc } = c, lang = c.lang ?? 'en-GB';
+  const L = shopLinks(a, r, lang);
+  const thumb = a.art ? `<img class="thumb" src="${esc(a.art)}" alt="" loading="lazy" width="44" height="44">` : '<span class="thumb"></span>';
+  let price;
+  if (!r) price = `<span class="sub">Not checked</span>`;
+  else if (r.status === 'err') price = `<span class="sub" title="${esc(r.err ?? '')}">Couldn’t check</span>`;
+  else if (r.price) price = `<span class="vy-price"><b>${esc(money(r.price, lang))}</b><span class="sub">${r.forSale} for sale</span></span>`;
+  else if (r.status === 'found') price = `<span class="sub">On vinyl · none for sale now</span>`;
+  else price = `<span class="sub">No vinyl found</span>`;
+  const meta = [a.artist, `${a.songs} of your song${a.songs === 1 ? '' : 's'}`, r?.year || a.year].filter(Boolean);
+  return `<div class="row vy-row" data-flip data-key="${esc('vy:' + a.key)}">${thumb}
+    <div class="main"><div class="ttl">${esc(a.album)}</div><div class="sub">${esc(meta.join(' · '))}</div></div>
+    ${price}
+    <div class="acts"><a class="b sm${r?.price ? ' p' : ''}" href="${esc(L.discogs)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on Discogs, cheapest first">Discogs</a>
+      <a class="b sm" href="${esc(L.ebay)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on eBay, cheapest first">eBay</a></div></div>`;
+}
+
+function view(c) {
+  const { S, VINYL, esc, emptyState, LS } = c;
+  const ib = c.infoBtn ?? (() => '');
+  const info = ib('vinyl', 'On vinyl', `<p>Every album you have songs from, most of your songs first. Prices are the lowest asking price on the Discogs marketplace across up to ${PRESSINGS} vinyl pressings, before postage.</p>
+    <p>The Discogs button opens every vinyl copy for sale, cheapest first, where you can see postage to you. eBay opens a search sorted by price plus postage.</p>
+    <p>Prices need your Discogs token (free, from discogs.com › Settings › Developers). Only artist and album names and your token are sent, to Discogs. Answers are kept on this device for three days.</p>`);
+  const head = `<h1>On vinyl</h1><p class="lede">Which of your albums you can buy on vinyl, and the cheapest copy.${info}</p>`;
+  const albums = c.vinylAlbums();
+  if (!albums.length) return head + emptyState('No albums yet', 'Once your library has loaded, your albums show here.', { compact: true });
+  const token = !!LS.getItem('bf_discogs');
+  const res = VINYL.results ?? {};
+  const n = counts(albums, res);
+  const show = S.vinylShow ?? 'all', order = S.vinylOrder ?? 'songs';
+  const tokenBox = token ? '' : `<div class="note vy-token"><p><b>Add a Discogs token to see prices.</b> It’s free: sign in at Discogs, then Settings › Developers › Generate new token. Until then, the buttons search Discogs and eBay for you.</p>
+      <div class="rowbtns"><input id="vinylTok" aria-label="Discogs personal access token" placeholder="Discogs token" autocomplete="off" spellcheck="false" size="30">
+        <button class="b sm p" data-act="vinyltok">Save and check prices</button>
+        <a class="b sm" href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">Get a token</a></div></div>`;
+  const left = n.total - n.checked;
+  const status = VINYL.busy
+    ? `<p class="hint" role="status">Checking ${esc(VINYL.now ?? '')}… ${VINYL.done ?? 0} of ${VINYL.want ?? 0} <button class="b sm" data-act="vinylstop">Stop</button></p>`
+    : VINYL.err ? `<p class="hint" role="status">${esc(VINYL.err)}</p>` : '';
+  const checkBtn = token && !VINYL.busy && left > 0
+    ? `<button class="b sm p" data-act="vinylcheck">Check ${Math.min(CHECK_BATCH, left)} more</button>`
+    : '';
+  const recheck = token && !VINYL.busy && n.checked ? `<button class="b sm" data-act="vinylrecheck">Re-check prices</button>` : '';
+  const segShow = `<div class="seg" role="group" aria-label="Show">${[['all', 'All', n.total], ['sale', 'For sale', n.sale], ['unchecked', 'Not checked', left]].map(([v, l, k]) =>
+    `<button data-act="vinylshow" data-v="${v}" aria-pressed="${show === v}">${l} <span class="n">${k}</span></button>`).join('')}</div>`;
+  const segOrder = `<div class="seg" role="group" aria-label="Order">${[['songs', 'Most of your songs'], ['price', 'Cheapest']].map(([v, l]) =>
+    `<button data-act="vinylorder" data-v="${v}" aria-pressed="${order === v}">${l}</button>`).join('')}</div>`;
+  const summary = token
+    ? `<p class="hint">${n.checked} of ${n.total} albums checked · <b>${n.sale}</b> on vinyl for sale now${n.none ? ` · ${n.none} with no vinyl found` : ''}</p>`
+    : `<p class="hint">${n.total} albums in your library</p>`;
+  const page = S.vinylPage ?? 60;
+  const rows = rowsFor(albums, res, { show, order });
+  const more = rows.length > page ? `<div class="rowbtns"><button class="b sm" data-act="vinylmore">Show ${Math.min(60, rows.length - page)} more</button></div>` : '';
+  return `${head}${tokenBox}${summary}<div class="rowbtns">${checkBtn}${recheck}</div>${status}${segShow}${segOrder}
+    <div class="rows vy-list">${rows.slice(0, page).map(x => rowHTML(x, c)).join('')
+      || emptyState('Nothing here', show === 'sale' ? 'None of the albums checked so far has a vinyl copy for sale. Check more.' : 'Every album has been checked.', { compact: true })}</div>${more}`;
+}
+
+function mount(c) { c.vinylEnsure?.(); }
+
+const actions = {
+  vinylshow(c, el) { c.S.vinylShow = el.dataset.v; c.S.vinylPage = 60; c.render(); },
+  vinylorder(c, el) { c.S.vinylOrder = el.dataset.v; c.render(); },
+  vinylmore(c) { c.S.vinylPage = (c.S.vinylPage ?? 60) + 60; c.render(); },
+  vinylcheck(c) { c.vinylCheck(CHECK_BATCH); },
+  vinylrecheck(c) { c.vinylCheck(CHECK_BATCH, { again: true }); },
+  vinylstop(c) { c.vinylStop(); },
+  vinyltok(c) {
+    const v = (c.$('#vinylTok')?.value ?? '').trim();
+    if (!v) return;
+    c.LS.setItem('bf_discogs', v);
+    c.toast('Discogs token saved.');
+    c.render();
+    c.vinylCheck(CHECK_BATCH);
+  },
+};
+return { CHECK_BATCH, PRESSINGS, FRESH_MS, normArtist, cleanAlbum, normAlbum, albumKey, albumsFromLibrary, searchParams, pickPressings, cheapest, shopLinks, ebayHost, money, rowsFor, counts, view, mount, actions };
+})();
 /* ---- web/screens/discover.mjs ---- */
 __mod["web/screens/discover.mjs"] = (function () {
 const { radarView, radarActions, radarMount, newReleaseCount } = __mod["web/screens/radar.mjs"];
@@ -12821,7 +13059,7 @@ Object.assign(globalThis, __mod["core/review/autoscore.mjs"]);
 Object.assign(globalThis, __mod["core/measure/diary.mjs"]);
 Object.assign(globalThis, __mod["web/ui/sound.mjs"]);
 Object.assign(globalThis, __mod["web/app/patch.mjs"]);
-globalThis.BetterfyScreens = { home: __mod["web/screens/home.mjs"], history: __mod["web/screens/history.mjs"], inbox: __mod["web/screens/inbox.mjs"], engine: __mod["web/screens/engine.mjs"], sources: __mod["web/screens/sources.mjs"], tidy: __mod["web/screens/tidy.mjs"], helpers: __mod["web/screens/helpers.mjs"], settings: __mod["web/screens/settings.mjs"], lists: __mod["web/screens/lists.mjs"], shuffle: __mod["web/screens/shuffle.mjs"], top: __mod["web/screens/top.mjs"], discover: __mod["web/screens/discover.mjs"], new: __mod["web/screens/new.mjs"] };
+globalThis.BetterfyScreens = { home: __mod["web/screens/home.mjs"], history: __mod["web/screens/history.mjs"], inbox: __mod["web/screens/inbox.mjs"], engine: __mod["web/screens/engine.mjs"], sources: __mod["web/screens/sources.mjs"], tidy: __mod["web/screens/tidy.mjs"], helpers: __mod["web/screens/helpers.mjs"], settings: __mod["web/screens/settings.mjs"], lists: __mod["web/screens/lists.mjs"], shuffle: __mod["web/screens/shuffle.mjs"], top: __mod["web/screens/top.mjs"], vinyl: __mod["web/screens/vinyl.mjs"], discover: __mod["web/screens/discover.mjs"], new: __mod["web/screens/new.mjs"] };
 /* =============================================================== */
 
 const $ = s => document.querySelector(s);
@@ -12906,7 +13144,7 @@ const store = (() => {
 /* Which slices repaint which screen. `ui.<screen>` always repaints that screen
  * (and only it); the shared slices are listed here. A screen not listed for a
  * slice ignores it. */
-const STORE_SCREENS = ['inbox', 'tidy', 'new', 'discover', 'shuffle', 'lists', 'engine', 'history', 'sources', 'top'];
+const STORE_SCREENS = ['inbox', 'tidy', 'new', 'discover', 'shuffle', 'lists', 'engine', 'history', 'sources', 'top', 'vinyl'];
 const STORE_WATCH = {
   lib:     STORE_SCREENS,
   reports: STORE_SCREENS,
@@ -13221,7 +13459,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-16-2306';
+const BUILD = '2026-12-17-2038';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13559,7 +13797,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-16-2306', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-17-2038', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -14469,7 +14707,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-16-2306');
+    const w = new Worker('reports-worker.js?v=2026-12-17-2038');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -14558,14 +14796,14 @@ function moreButton(key, total) {
 // screen from Wave F until 2026-11-18, when it went back to Settings (owner's ask)
 // and Library kept one line of its score.
 const TABS = ['inbox','tidy','discover','lists'];
-const VORDER = [...TABS, 'new', 'shuffle', 'top'];
+const VORDER = [...TABS, 'new', 'shuffle', 'top', 'vinyl'];
 // The five colours of the mark, one per screen — see the [data-v=…] rules in
 // the stylesheet, which have to agree with this.
-const VHUE = { inbox:'m0', tidy:'m1', discover:'m3', lists:'m4', new:'m2', shuffle:'m4', top:'m3', engine:'m2' };
+const VHUE = { inbox:'m0', tidy:'m1', discover:'m3', lists:'m4', new:'m2', shuffle:'m4', top:'m3', vinyl:'m2', engine:'m2' };
 const VTITLE = { inbox:'File', tidy:'Tidy', discover:'Discover', lists:'Library',
-                 new:'New playlists', shuffle:'Shuffle', top:'Top songs', engine:'How it picks' };
+                 new:'New playlists', shuffle:'Shuffle', top:'Top songs', vinyl:'On vinyl', engine:'How it picks' };
 // Screens that sit under another tab on the bar.
-const TAB_OF = { new:'lists', shuffle:'lists', top:'lists' };
+const TAB_OF = { new:'lists', shuffle:'lists', top:'lists', vinyl:'lists' };
 const tabOf = v => TAB_OF[v] ?? v;
 // Old screen names and where they went: Home became File; Sources and History
 // became sections of the Settings sheet, and so did Engine. go() and the router use it.
@@ -17192,6 +17430,104 @@ function topPicks() {
 const topWeights = () => (typeof LISTENING_CACHE !== 'undefined' ? LISTENING_CACHE?.weights : null) ?? null;
 /** Plays the device's listening diary has recorded (another part of the app), or none. */
 const topDiary = days => { try { return typeof diaryCounts === 'function' ? diaryCounts({ days }) : null; } catch { return null; } };
+/* ---------- On vinyl: the fetch half (screen: web/screens/vinyl.mjs) ----------
+ * Your albums come from LIB (liked songs and playlists), nothing new from Spotify.
+ * Prices come from Discogs with your own token: one search per album for its vinyl
+ * pressings, then /marketplace/stats for up to three of them. Discogs allows 60
+ * requests a minute with a token, so calls are spaced ~1.1 s apart (as sync-tags.js
+ * does) and a check runs a batch at a time, only when you tap. Answers are kept in
+ * IndexedDB ('vinyl') for three days. Optional and silent for anyone without a token. */
+const VINYL = { results: null, busy: false, stop: false, err: null, now: null, done: 0, want: 0 };
+let VINYL_ALBUMS = { lib: null, n: -1, top: null, list: [] };
+
+function vinylAlbums() {
+  if (!LIB) return [];
+  const V = BetterfyScreens.vinyl;
+  const n = (LIB.liked?.length ?? 0) + (LIB.playlists?.length ?? 0);
+  const topData = typeof TOP !== 'undefined' ? TOP.data : null;
+  if (VINYL_ALBUMS.lib === LIB && VINYL_ALBUMS.n === n && VINYL_ALBUMS.top === topData) return VINYL_ALBUMS.list;
+  const topIds = topData ? new Set(Object.values(topData).flat().map(t => t?.id).filter(Boolean)) : null;
+  const list = V.albumsFromLibrary({ liked: LIB.liked ?? [], playlists: LIB.playlists ?? [],
+    isMirror: p => (typeof isMirrorPlaylist === 'function' ? isMirrorPlaylist(p) : false), topIds });
+  VINYL_ALBUMS = { lib: LIB, n, top: topData, list };
+  return list;
+}
+
+let VINYL_LOADING = null;
+function vinylEnsure() {
+  if (VINYL.results || VINYL_LOADING) return;
+  VINYL_LOADING = idb.get('vinyl').then(c => {
+    const now = Date.now(), fresh = {};
+    for (const [k, r] of Object.entries(c?.v === 1 ? c.results ?? {} : {}))
+      if (r && now - (r.at ?? 0) < BetterfyScreens.vinyl.FRESH_MS && r.status !== 'err') fresh[k] = r;
+    VINYL.results = fresh;
+  }).catch(() => { VINYL.results = {}; }).finally(() => { store.touch('ui.vinyl'); });
+  // Your top songs nudge the albums you play most up the list, if they're cheap to get.
+  if (typeof topEnsure === 'function') topEnsure();
+}
+
+const vinylSave = () => idb.set('vinyl', { v: 1, results: VINYL.results ?? {} }).catch(() => {});
+
+async function discogsGet(path, params, token) {
+  for (let tries = 0; tries < 3; tries++) {
+    const r = await fetch('https://api.discogs.com' + path + (params ? '?' + new URLSearchParams(params) : ''),
+      { headers: { Authorization: 'Discogs token=' + token } });
+    await new Promise(res => setTimeout(res, 1100));
+    if (r.status === 429) { await new Promise(res => setTimeout(res, 30000)); continue; }
+    if (r.status === 401 || r.status === 403) throw Object.assign(new Error('Discogs didn’t accept the token. Check it in Settings › What’s helping your picks.'), { fatal: true });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('Discogs answered ' + r.status);
+    return r.json();
+  }
+  throw new Error('Discogs is busy, try again in a minute.');
+}
+
+async function vinylLookup(a, token) {
+  const V = BetterfyScreens.vinyl;
+  let s = await discogsGet('/database/search', V.searchParams(a), token);
+  let pick = V.pickPressings(s?.results ?? [], a);
+  if (!pick.ids.length) {
+    s = await discogsGet('/database/search', V.searchParams(a, { loose: true }), token);
+    pick = V.pickPressings(s?.results ?? [], a);
+  }
+  if (!pick.ids.length) return { at: Date.now(), status: 'none' };
+  const answers = [];
+  for (const id of pick.ids) {
+    if (VINYL.stop) break;
+    answers.push({ releaseId: id, stats: await discogsGet('/marketplace/stats/' + id, null, token) });
+  }
+  const { best, forSale } = V.cheapest(answers);
+  return { at: Date.now(), status: 'found', masterId: pick.masterId, releaseId: best?.releaseId ?? pick.ids[0],
+    price: best ? { value: best.value, currency: best.currency } : null, forSale, year: pick.year ? String(pick.year) : null };
+}
+
+/** Check the next `n` albums not yet checked (or, with `again`, the oldest answers first). */
+async function vinylCheck(n, { again = false } = {}) {
+  const token = LS.getItem('bf_discogs');
+  if (!token || VINYL.busy) return;
+  if (!VINYL.results) { vinylEnsure(); await VINYL_LOADING; }
+  const albums = vinylAlbums(), res = VINYL.results;
+  const queue = again
+    ? albums.filter(a => res[a.key]).sort((x, y) => res[x.key].at - res[y.key].at).slice(0, n)
+    : albums.filter(a => !res[a.key]).slice(0, n);
+  Object.assign(VINYL, { busy: true, stop: false, err: null, done: 0, want: queue.length });
+  store.touch('ui.vinyl');
+  try {
+    for (const a of queue) {
+      if (VINYL.stop) break;
+      VINYL.now = a.album;
+      store.touch('ui.vinyl');
+      try { res[a.key] = await vinylLookup(a, token); }
+      catch (e) { if (e.fatal) throw e; res[a.key] = { at: Date.now(), status: 'err', err: e.message }; }
+      VINYL.done++;
+      vinylSave();
+      store.touch('ui.vinyl');
+    }
+  } catch (e) { VINYL.err = e.message; }
+  finally { VINYL.busy = false; VINYL.now = null; vinylSave(); store.touch('ui.vinyl'); }
+}
+
+function vinylStop() { VINYL.stop = true; }
 /** Release styles for an artist Last.fm has nothing on at all — never called
  *  otherwise, since a real Last.fm tag always wins outright. */
 /* ---------- giving a tag back ----------
@@ -18167,7 +18503,8 @@ const VIEWS = { inbox:screenView('home'), tidy:screenView('tidy'), discover:scre
                 lists:screenView('lists'),
                 new:() => libBack('new') + screenView('new')(),
                 shuffle:() => libBack('shuffle') + screenView('shuffle')(),
-                top:() => libBack('top') + screenView('top')() };
+                top:() => libBack('top') + screenView('top')(),
+                vinyl:() => libBack('vinyl') + screenView('vinyl')() };
 /**
  * Re-draw the current screen. `dir` is only passed when the screen changed:
  * +1 came from a swipe or tap moving forwards, -1 backwards, and the new
@@ -18643,7 +18980,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-16-2306';
+    s.src = 'engine.js?v=2026-12-17-2038';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -18665,7 +19002,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-16-2306');
+    const w = new Worker('engine-worker.js?v=2026-12-17-2038');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19467,7 +19804,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-16-2306';
+    s.src = 'audio.js?v=2026-12-17-2038';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -19521,7 +19858,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-16-2306', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-17-2038', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -20920,7 +21257,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-16-2306', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-17-2038', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;
@@ -21689,6 +22026,9 @@ Object.assign(SCREEN_CTX, {
 // Top songs (web/screens/top.mjs): your own top tracks by genre; the fetch is app/topsongs.js.
 SCREEN_CTX.top = () => ({ S, LS, TOP, esc, $, emptyState, thumbHTML, toast, render, playFrom, gapsCreate,
   topEnsure, topLfm, topIndex, topPicks, topWeights, diaryCounts: topDiary });
+// On vinyl (web/screens/vinyl.mjs): your albums on vinyl and the cheapest copy; the fetch is app/vinyl.js.
+SCREEN_CTX.vinyl = () => ({ S, LS, VINYL, esc, $, emptyState, toast, render, vinylAlbums, vinylEnsure, vinylCheck, vinylStop,
+  lang: globalThis.navigator?.language || 'en-GB' });
 SCREEN_CTX.shuffle = () => ({ S, LIB, LS, esc, emptyState, isMirrorPlaylist, dedupe, spacedShuffle, shuffleStats, rnd, artistOf,
   mixHeardIn, shuffleMix, shuffleOrder, flowReady, flowNear, rediscoverKick, MIX_MODES, MIX_PAGE, paged, sp, plCall, chunk, logAction, toast, render, syncAllSongsPlaylist,
   get skeleton() { return typeof skeleton === 'function' ? skeleton : undefined; },
@@ -21771,6 +22111,8 @@ const DATA_KEYS = [
   { where:'local', key:'bf_mergesplit', name:'Merge and split offers', group:'Your library', why:'Which merge and split offers (twin playlists, playlists that are two genres) were shown, dismissed or made, and when. Counts only, kept here and never sent.' },
   { where:'local', key:'bf_onb_done', name:'First steps done', group:'Your library', why:'That you have finished the first-run steps on File.' },
 
+  { where:'idb', key:'vinyl', name:'On vinyl: prices', group:'Your library', why:'For each album you checked on On vinyl: whether Discogs has it on vinyl, the cheapest asking price and how many are for sale, kept for three days.' },
+
   // --- release radar (Discover) ---
   { where:'idb', key:'radar:artist:', prefix:true, name:'Radar: per artist', group:'Release radar', why:'Per artist in your library: when the radar last asked Spotify about their releases and the date of their newest, so it only asks again when one is due.' },
   { where:'idb', key:'radar:release:', prefix:true, name:'Radar: releases found', group:'Release radar', why:'Each release the radar found by an artist in your library (name, date, cover link, track list where it was read), with whether you own it and whether it is a reissue.' },
@@ -21837,7 +22179,7 @@ const DATA_SERVICES = [
   { name:'Wikidata', what:'Spotify artist ids, in batches, to find genres and MusicBrainz ids. No key.' },
   { name:'ListenBrainz', what:'MusicBrainz artist ids, for similar artists. No key.' },
   { name:'Deezer', what:'Track ISRCs, to find related artists and, when Listening is on, the 30-second previews it listens to on this device. No key.' },
-  { name:'Discogs', what:'Artist names and your token, only if you saved a Discogs token.' },
+  { name:'Discogs', what:'Artist names and your token, only if you saved a Discogs token. Album names too, when you check prices on On vinyl.' },
   { name:'Firestore (shared tags)', what:'An artist\'s Spotify id and tags, when you fetched tags the shipped table lacks. Nothing about you.' },
   { name:'Firestore (sync)', what:'Only if you link devices: your feedback, tag corrections, playlist types and sound-group names, under a random group id.' },
   { name:'Google reCAPTCHA', what:'Only when the shared tag table has App Check switched on: the reCAPTCHA check that proves a tag contribution comes from this page.' },
