@@ -440,8 +440,9 @@ function armsOf(audio, base, collect) {
   }));
 }
 
-/** `audio` as placementAccuracy was given it → buildSpace options with a prebuilt index, or null. */
-function audioOptions(audio) {
+/** `audio` as placementAccuracy was given it → buildSpace options with a prebuilt index, or null.
+ *  Exported for core/validate/curve.mjs, which thins the index it returns. */
+export function audioOptions(audio) {
   if (!audio) return null;
   const opts = typeof audio === 'object' && !(audio instanceof Map) && !Array.isArray(audio)
     && ('records' in audio || 'index' in audio || 'learn' in audio || 'feedback' in audio || 'model' in audio) ? audio : { records: audio };

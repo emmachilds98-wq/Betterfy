@@ -531,6 +531,9 @@ export async function fileCurrent(ctx, playlistIds, { via = null } = {}) {
   const lead = ctx.fileBand?.(t, picks) ?? picks[0]?.band;
   const bandOf = id => { const b = id === picks[0]?.id ? lead : picks.find(p => p.id === id)?.band;
                          return BAND_LOG[b]; };
+  // Where the chosen playlist sat in what File offered: 0 = the first pick,
+  // -1 = not offered at all. The live hit rate (core/measure/history.mjs) counts it.
+  const rankOf = id => (picks.length ? picks.findIndex(p => p.id === id) : null);
   const picked = new Set(S.fileSel);
   try { ctx.flyCard?.(1); } catch { /* the animation is a bonus */ }
   S.fileSel = new Set();
@@ -546,7 +549,7 @@ export async function fileCurrent(ctx, playlistIds, { via = null } = {}) {
     for (const id of ids) {
       if (there.has(id)) continue;
       await addTracks(id, [t.id]);
-      await logAction({ op:'add', playlistId:id, playlistName:CFG[id]?.name ?? id, trackIds:[t.id], reason:'filed from inbox', queuePos:at, deck:deckLen, band:bandOf(id), ...(via ? { via } : {}) });
+      await logAction({ op:'add', playlistId:id, playlistName:CFG[id]?.name ?? id, trackIds:[t.id], reason:'filed from inbox', queuePos:at, deck:deckLen, band:bandOf(id), pickRank:rankOf(id), ...(via ? { via } : {}) });
       ats.push((await getLog())[0]?.at);
     }
     // An accept is a verdict too (FB.accepted, read by audio-feedback.mjs), so
