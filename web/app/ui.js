@@ -27,14 +27,14 @@ function moreButton(key, total) {
 // screen from Wave F until 2026-11-18, when it went back to Settings (owner's ask)
 // and Library kept one line of its score.
 const TABS = ['inbox','tidy','discover','lists'];
-const VORDER = [...TABS, 'new', 'shuffle', 'top'];
+const VORDER = [...TABS, 'new', 'shuffle', 'top', 'vinyl'];
 // The five colours of the mark, one per screen — see the [data-v=…] rules in
 // the stylesheet, which have to agree with this.
-const VHUE = { inbox:'m0', tidy:'m1', discover:'m3', lists:'m4', new:'m2', shuffle:'m4', top:'m3', engine:'m2' };
+const VHUE = { inbox:'m0', tidy:'m1', discover:'m3', lists:'m4', new:'m2', shuffle:'m4', top:'m3', vinyl:'m2', engine:'m2' };
 const VTITLE = { inbox:'File', tidy:'Tidy', discover:'Discover', lists:'Library',
-                 new:'New playlists', shuffle:'Shuffle', top:'Top songs', engine:'How it picks' };
+                 new:'New playlists', shuffle:'Shuffle', top:'Top songs', vinyl:'On vinyl', engine:'How it picks' };
 // Screens that sit under another tab on the bar.
-const TAB_OF = { new:'lists', shuffle:'lists', top:'lists' };
+const TAB_OF = { new:'lists', shuffle:'lists', top:'lists', vinyl:'lists' };
 const tabOf = v => TAB_OF[v] ?? v;
 // Old screen names and where they went: Home became File; Sources and History
 // became sections of the Settings sheet, and so did Engine. go() and the router use it.

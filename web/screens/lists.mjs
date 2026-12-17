@@ -805,7 +805,9 @@ export function view(c) {
       <button class="b sm" data-act="lshufall">Shuffle everything</button></span></p>`;
   // Top songs (your own most played, by genre): one line near the top, so it is found without scrolling.
   const topHTML = `<div class="plrows"><button class="plrow tp-link" type="button" data-go="top"><span class="plmain"><span class="ttl">Your top songs</span>
-      <span class="plmeta">What you play most, and your top 20 in each genre</span></span></button></div>`;
+      <span class="plmeta">What you play most, and your top 20 in each genre</span></span></button>
+    <button class="plrow tp-link" type="button" data-go="vinyl"><span class="plmain"><span class="ttl">Your albums on vinyl</span>
+      <span class="plmeta">Which you can buy on vinyl, and the cheapest copy</span></span></button></div>`;
   return `<h1>Library</h1>
     <p class="lede">${needN ? `${needN} playlist${needN === 1 ? '' : 's'} could use a look, listed first. ` : ''}Tap a playlist for its health, sound and shuffle.</p>
     ${scoreCardHTML(c)}${topHTML}${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}
