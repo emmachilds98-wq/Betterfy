@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-17-2038">
+<meta name="bf-build" content="2026-12-17-2211">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -834,14 +834,14 @@ main:focus{outline:none}
   .fitcall .band + .sc{font-size:11.5px; font-weight:500; color:var(--ink-3)}
   .fitcall .mid .evs{margin-top:7px}
 
-  button.b, a.b{appearance:none; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:6px; font:inherit; font-size:13.5px; font-weight:600; cursor:pointer; border:1px solid var(--line-2);
+  button.b, a.b, summary.b{appearance:none; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:6px; font:inherit; font-size:13.5px; font-weight:600; cursor:pointer; border:1px solid var(--line-2);
            background:var(--surface); color:var(--ink); border-radius:var(--r); padding:9px 15px;
            transition:border-color var(--dur-1) ease, background var(--dur-1) ease, transform var(--dur-1) ease, box-shadow var(--dur-1) ease}
-  button.b:hover, a.b:hover{border-color:var(--ink-3)}
+  button.b:hover, a.b:hover, summary.b:hover{border-color:var(--ink-3)}
   button.b:active, a.b:active{transform:scale(.97)}
   button.b.p{background:var(--btn-accent); border-color:var(--btn-accent); color:var(--btn-ink); box-shadow:var(--shadow)}
   button.b.p:hover{filter:brightness(1.06)}
-  button.b.sm, a.b.sm{font-size:12.5px; padding:7px 13px; font-weight:500; border-radius:999px}
+  button.b.sm, a.b.sm, summary.b.sm{font-size:12.5px; padding:7px 13px; font-weight:500; border-radius:999px}
   button.b.big{font-size:16px; padding:16px 24px; border-radius:var(--r-2); font-weight:700}
   /* The one button on a screen that carries the whole action: filing a track,
      adding a discovery. Green means "this writes to Spotify, and you can undo
@@ -2003,8 +2003,16 @@ main:focus{outline:none}
     .vy-list .vy-row{flex-wrap:wrap; gap:8px 10px}
     .vy-row .thumb{width:38px; height:38px}
     .vy-row .main{flex:1 1 calc(100% - 140px)}
-    .vy-row .acts{width:100%; justify-content:flex-end}
+    .vy-row .acts{width:100%; justify-content:flex-end; flex-wrap:wrap}
   }
+  .vy-more{position:relative}
+  .vy-more summary{list-style:none; cursor:pointer}
+  .vy-more summary::-webkit-details-marker{display:none}
+  .vy-menu{position:absolute; right:0; top:calc(100% + 4px); z-index:5; min-width:220px; display:flex; flex-direction:column;
+    background:var(--surface-2); border-radius:10px; padding:6px; box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  .vy-menu a{padding:8px 10px; border-radius:6px; text-decoration:none; color:inherit; display:flex; flex-direction:column}
+  .vy-menu a:hover{background:var(--surface-3, rgba(255,255,255,.06))}
+  .vy-menu .sub{font-size:11px; color:var(--ink-3)}
 /* soundChip (WP-D4): one compact row per track, "174 BPM · 8A A minor". */
 .snd{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:.15em .45em;font-family:var(--mono);font-size:.78rem;line-height:1.35;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .snd>span{white-space:nowrap}
@@ -2157,7 +2165,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-17-2038</span>
+    <span class="mono">build 2026-12-17-2211</span>
   </p>
 
   <div class="feat">
@@ -2250,7 +2258,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-17-2038</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-17-2211</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2328,7 +2336,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-17-2038. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-17-2211. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -7379,7 +7387,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-17-2038`,
+    `Betterfy engine score — build 2026-12-17-2211`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -12383,7 +12391,23 @@ function shopLinks(a, r = null, lang = 'en-GB') {
     : r?.releaseId
       ? `https://www.discogs.com/sell/release/${encodeURIComponent(r.releaseId)}?sort=price%2Casc`
       : `https://www.discogs.com/search/?q=${encodeURIComponent(`${a.artist} ${a.album}`)}&type=all&format_exact=Vinyl`;
-  return { discogs, ebay: `https://${ebayHost(lang)}/sch/i.html?_nkw=${q}&_sop=15` };
+  const plain = encodeURIComponent(`${a.artist} ${a.album}`);
+  return { discogs, ebay: `https://${ebayHost(lang)}/sch/i.html?_nkw=${q}&_sop=15`,
+    // Amazon's CDs & Vinyl department, lowest price first.
+    amazon: `https://${amazonHost(lang)}/s?k=${q}&i=popular&s=price-asc-rank`,
+    // Google Shopping: one search across many record shops at once.
+    google: `https://www.google.com/search?q=${q}&udm=28`,
+    juno: `https://www.juno.co.uk/search/?q%5Ball%5D%5B%5D=${plain}`,
+    bandcamp: `https://bandcamp.com/search?q=${plain}&item_type=a` };
+}
+
+/** The Amazon site for the listener's language. */
+function amazonHost(lang = '') {
+  const l = String(lang).toLowerCase();
+  if (l === 'en-gb' || l === 'en-ie') return 'www.amazon.co.uk';
+  if (l === 'en-au') return 'www.amazon.com.au';
+  if (l === 'en-ca' || l === 'fr-ca') return 'www.amazon.ca';
+  return { de: 'www.amazon.de', fr: 'www.amazon.fr', it: 'www.amazon.it', es: 'www.amazon.es', nl: 'www.amazon.nl', ja: 'www.amazon.co.jp' }[l.slice(0, 2)] ?? 'www.amazon.com';
 }
 
 /** The eBay site for the listener's language, so prices and postage are local. */
@@ -12432,14 +12456,19 @@ function rowHTML({ a, r }, c) {
     <div class="main"><div class="ttl">${esc(a.album)}</div><div class="sub">${esc(meta.join(' · '))}</div></div>
     ${price}
     <div class="acts"><a class="b sm${r?.price ? ' p' : ''}" href="${esc(L.discogs)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on Discogs, cheapest first">Discogs</a>
-      <a class="b sm" href="${esc(L.ebay)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on eBay, cheapest first">eBay</a></div></div>`;
+      <a class="b sm" href="${esc(L.ebay)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on eBay, cheapest first">eBay</a>
+      <a class="b sm" href="${esc(L.amazon)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on Amazon, cheapest first">Amazon</a>
+      <details class="vy-more"><summary class="b sm" aria-label="More shops for ${esc(a.album)}">More</summary><div class="vy-menu">
+        <a href="${esc(L.google)}" target="_blank" rel="noopener">Google Shopping <span class="sub">every shop at once</span></a>
+        <a href="${esc(L.juno)}" target="_blank" rel="noopener">Juno Records</a>
+        <a href="${esc(L.bandcamp)}" target="_blank" rel="noopener">Bandcamp <span class="sub">straight from the artist</span></a></div></details></div></div>`;
 }
 
 function view(c) {
   const { S, VINYL, esc, emptyState, LS } = c;
   const ib = c.infoBtn ?? (() => '');
   const info = ib('vinyl', 'On vinyl', `<p>Every album you have songs from, most of your songs first. Prices are the lowest asking price on the Discogs marketplace across up to ${PRESSINGS} vinyl pressings, before postage.</p>
-    <p>The Discogs button opens every vinyl copy for sale, cheapest first, where you can see postage to you. eBay opens a search sorted by price plus postage.</p>
+    <p>The Discogs button opens every vinyl copy for sale, cheapest first, where you can see postage to you. eBay opens a search sorted by price plus postage, and Amazon its CDs &amp; Vinyl department, cheapest first. More has Google Shopping (many shops in one search), Juno Records and Bandcamp.</p><p>Only Discogs prices show here: Amazon, eBay and the others don't let a page like this read their prices without a server and a seller account, so their buttons open the search for you.</p>
     <p>Prices need your Discogs token (free, from discogs.com › Settings › Developers). Only artist and album names and your token are sent, to Discogs. Answers are kept on this device for three days.</p>`);
   const head = `<h1>On vinyl</h1><p class="lede">Which of your albums you can buy on vinyl, and the cheapest copy.${info}</p>`;
   const albums = c.vinylAlbums();
@@ -12493,7 +12522,7 @@ const actions = {
     c.vinylCheck(CHECK_BATCH);
   },
 };
-return { CHECK_BATCH, PRESSINGS, FRESH_MS, normArtist, cleanAlbum, normAlbum, albumKey, albumsFromLibrary, searchParams, pickPressings, cheapest, shopLinks, ebayHost, money, rowsFor, counts, view, mount, actions };
+return { CHECK_BATCH, PRESSINGS, FRESH_MS, normArtist, cleanAlbum, normAlbum, albumKey, albumsFromLibrary, searchParams, pickPressings, cheapest, shopLinks, amazonHost, ebayHost, money, rowsFor, counts, view, mount, actions };
 })();
 /* ---- web/screens/discover.mjs ---- */
 __mod["web/screens/discover.mjs"] = (function () {
@@ -13459,7 +13488,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-17-2038';
+const BUILD = '2026-12-17-2211';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13797,7 +13826,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-17-2038', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-17-2211', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -14707,7 +14736,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-17-2038');
+    const w = new Worker('reports-worker.js?v=2026-12-17-2211');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -18980,7 +19009,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-17-2038';
+    s.src = 'engine.js?v=2026-12-17-2211';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -19002,7 +19031,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-17-2038');
+    const w = new Worker('engine-worker.js?v=2026-12-17-2211');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19804,7 +19833,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-17-2038';
+    s.src = 'audio.js?v=2026-12-17-2211';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -19858,7 +19887,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-17-2038', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-17-2211', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -21257,7 +21286,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-17-2038', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-17-2211', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;

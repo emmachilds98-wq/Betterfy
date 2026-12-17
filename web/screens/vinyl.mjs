@@ -101,7 +101,23 @@ export function shopLinks(a, r = null, lang = 'en-GB') {
     : r?.releaseId
       ? `https://www.discogs.com/sell/release/${encodeURIComponent(r.releaseId)}?sort=price%2Casc`
       : `https://www.discogs.com/search/?q=${encodeURIComponent(`${a.artist} ${a.album}`)}&type=all&format_exact=Vinyl`;
-  return { discogs, ebay: `https://${ebayHost(lang)}/sch/i.html?_nkw=${q}&_sop=15` };
+  const plain = encodeURIComponent(`${a.artist} ${a.album}`);
+  return { discogs, ebay: `https://${ebayHost(lang)}/sch/i.html?_nkw=${q}&_sop=15`,
+    // Amazon's CDs & Vinyl department, lowest price first.
+    amazon: `https://${amazonHost(lang)}/s?k=${q}&i=popular&s=price-asc-rank`,
+    // Google Shopping: one search across many record shops at once.
+    google: `https://www.google.com/search?q=${q}&udm=28`,
+    juno: `https://www.juno.co.uk/search/?q%5Ball%5D%5B%5D=${plain}`,
+    bandcamp: `https://bandcamp.com/search?q=${plain}&item_type=a` };
+}
+
+/** The Amazon site for the listener's language. */
+export function amazonHost(lang = '') {
+  const l = String(lang).toLowerCase();
+  if (l === 'en-gb' || l === 'en-ie') return 'www.amazon.co.uk';
+  if (l === 'en-au') return 'www.amazon.com.au';
+  if (l === 'en-ca' || l === 'fr-ca') return 'www.amazon.ca';
+  return { de: 'www.amazon.de', fr: 'www.amazon.fr', it: 'www.amazon.it', es: 'www.amazon.es', nl: 'www.amazon.nl', ja: 'www.amazon.co.jp' }[l.slice(0, 2)] ?? 'www.amazon.com';
 }
 
 /** The eBay site for the listener's language, so prices and postage are local. */
@@ -150,14 +166,19 @@ function rowHTML({ a, r }, c) {
     <div class="main"><div class="ttl">${esc(a.album)}</div><div class="sub">${esc(meta.join(' · '))}</div></div>
     ${price}
     <div class="acts"><a class="b sm${r?.price ? ' p' : ''}" href="${esc(L.discogs)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on Discogs, cheapest first">Discogs</a>
-      <a class="b sm" href="${esc(L.ebay)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on eBay, cheapest first">eBay</a></div></div>`;
+      <a class="b sm" href="${esc(L.ebay)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on eBay, cheapest first">eBay</a>
+      <a class="b sm" href="${esc(L.amazon)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on Amazon, cheapest first">Amazon</a>
+      <details class="vy-more"><summary class="b sm" aria-label="More shops for ${esc(a.album)}">More</summary><div class="vy-menu">
+        <a href="${esc(L.google)}" target="_blank" rel="noopener">Google Shopping <span class="sub">every shop at once</span></a>
+        <a href="${esc(L.juno)}" target="_blank" rel="noopener">Juno Records</a>
+        <a href="${esc(L.bandcamp)}" target="_blank" rel="noopener">Bandcamp <span class="sub">straight from the artist</span></a></div></details></div></div>`;
 }
 
 export function view(c) {
   const { S, VINYL, esc, emptyState, LS } = c;
   const ib = c.infoBtn ?? (() => '');
   const info = ib('vinyl', 'On vinyl', `<p>Every album you have songs from, most of your songs first. Prices are the lowest asking price on the Discogs marketplace across up to ${PRESSINGS} vinyl pressings, before postage.</p>
-    <p>The Discogs button opens every vinyl copy for sale, cheapest first, where you can see postage to you. eBay opens a search sorted by price plus postage.</p>
+    <p>The Discogs button opens every vinyl copy for sale, cheapest first, where you can see postage to you. eBay opens a search sorted by price plus postage, and Amazon its CDs &amp; Vinyl department, cheapest first. More has Google Shopping (many shops in one search), Juno Records and Bandcamp.</p><p>Only Discogs prices show here: Amazon, eBay and the others don't let a page like this read their prices without a server and a seller account, so their buttons open the search for you.</p>
     <p>Prices need your Discogs token (free, from discogs.com › Settings › Developers). Only artist and album names and your token are sent, to Discogs. Answers are kept on this device for three days.</p>`);
   const head = `<h1>On vinyl</h1><p class="lede">Which of your albums you can buy on vinyl, and the cheapest copy.${info}</p>`;
   const albums = c.vinylAlbums();

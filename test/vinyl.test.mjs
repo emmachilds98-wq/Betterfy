@@ -67,6 +67,16 @@ test('shop links: Discogs vinyl copies cheapest first, eBay by price plus postag
   assert.equal(V.ebayHost('en-US'), 'www.ebay.com');
 });
 
+test('more shops: Amazon vinyl cheapest first on the local site, Google Shopping, Juno, Bandcamp', () => {
+  const L = V.shopLinks({ artist: 'Burial', album: 'Untrue' }, null, 'en-GB');
+  assert.equal(L.amazon, 'https://www.amazon.co.uk/s?k=Burial%20Untrue%20vinyl&i=popular&s=price-asc-rank');
+  assert.equal(V.amazonHost('de-DE'), 'www.amazon.de');
+  assert.equal(V.amazonHost('en-US'), 'www.amazon.com');
+  assert.match(L.google, /google\.com\/search\?q=Burial%20Untrue%20vinyl&udm=28/);
+  assert.match(L.juno, /juno\.co\.uk\/search\/\?q%5Ball%5D%5B%5D=Burial%20Untrue/);
+  assert.match(L.bandcamp, /bandcamp\.com\/search\?q=Burial%20Untrue&item_type=a/);
+});
+
 test('rows: filter to for sale, order by cheapest', () => {
   const albums = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
   const res = { a: { price: { value: 20 } }, b: { price: { value: 9 } }, c: { status: 'none' } };
@@ -80,6 +90,7 @@ test('the view: a token ask without a token, prices and links with one', () => {
   const noTok = V.view({ ...base, VINYL: { results: {} }, LS: { getItem: () => null } });
   assert.match(noTok, /Add a Discogs token/);
   assert.match(noTok, /ebay\.co\.uk/);
+  assert.match(noTok, /amazon\.co\.uk/);
   const k = albums[0].key;
   const withTok = V.view({ ...base, LS: { getItem: () => 'tok' },
     VINYL: { results: { [k]: { status: 'found', masterId: 10, price: { value: 18.5, currency: 'GBP' }, forSale: 6 } } } });
