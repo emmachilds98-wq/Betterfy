@@ -11,7 +11,11 @@
  *
  * Discogs gives one app key 60 requests a minute, shared by everyone, so answers are
  * cached at the edge (search 7 days, prices 6 hours) and a 429 is passed back with
- * Retry-After for the page to wait on. Browsers are only served from ALLOWED_ORIGINS. */
+ * Retry-After for the page to wait on. Browsers are only served from ALLOWED_ORIGINS.
+ *
+ * Hosting: Netlify (netlify/functions/discogs.mjs wraps handle()). It first ran on a
+ * Cloudflare Worker, but Discogs throttles every Cloudflare Worker as one caller
+ * (measured 2026-12-18: 429 from 9 regions, one shared counter over 100 a minute). */
 
 const API = 'https://api.discogs.com';
 const UA = 'Betterfy/1.0 +https://emmachilds98-wq.github.io/Betterfy/';
@@ -57,6 +61,9 @@ export function route(url) {
 export const slimSearch = j => ({ results: (j?.results ?? []).map(r => ({ id: r.id, title: r.title, master_id: r.master_id ?? null, year: r.year ?? null })) });
 export const slimStats = j => ({ lowest_price: j?.lowest_price ?? null, num_for_sale: j?.num_for_sale ?? 0, blocked_from_sale: !!j?.blocked_from_sale });
 
+/** On Netlify there's no Cache API: its CDN keeps the answer instead (keyed by URL and Origin). */
+const edgeCache = ttl => ({ 'Netlify-CDN-Cache-Control': `public, max-age=${ttl}, durable` });
+
 export async function handle(request, env, { cache = globalThis.caches?.default, fetchFn = fetch } = {}) {
   const origin = request.headers.get('Origin');
   if (!originOk(origin, env)) return reply({ error: 'origin not allowed' }, 403, null);
@@ -78,12 +85,12 @@ export async function handle(request, env, { cache = globalThis.caches?.default,
   if (up.status === 404) {
     const body = JSON.stringify({ error: 'not found' });
     if (cache) await cache.put(cacheKey, new Response(body, { status: 404, headers: { 'Cache-Control': `max-age=${MISS_TTL}` } }));
-    return reply(body, 404, origin);
+    return reply(body, 404, origin, edgeCache(MISS_TTL));
   }
   if (!up.ok) return reply({ error: 'discogs ' + up.status }, 502, origin);
   const body = JSON.stringify(r.slim(await up.json()));
   if (cache) await cache.put(cacheKey, new Response(body, { status: 200, headers: { 'Cache-Control': `max-age=${r.ttl}` } }));
-  return reply(body, 200, origin, { 'X-Cache': 'miss' });
+  return reply(body, 200, origin, { 'X-Cache': 'miss', ...edgeCache(r.ttl) });
 }
 
 export default { fetch: (request, env) => handle(request, env) };
