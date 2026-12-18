@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-18-1217">
+<meta name="bf-build" content="2026-12-18-1229">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -2140,6 +2140,96 @@ main:focus{outline:none}
 .lblask-btns{display:inline-flex;gap:6px;flex-wrap:wrap}
 .lblask-pass{color:var(--ink-3)}
 .lblask-done{color:var(--ink-3)}
+/* ================= Calm: the 2026-12 redesign (docs/REDESIGN-PLAN.md, R1) =================
+   One late partial, so the whole look can be judged, and reverted, as one piece.
+   It changes the shell and the look, not what any screen says or does:
+   - desktop: a left sidebar replaces the top row of pills (the same <aside>; a phone
+     keeps its bottom tab bar), and Settings sits at the foot of it;
+   - smaller page titles with no coloured bar, quieter ledes;
+   - flatter surfaces: lighter borders, no heavy drop shadows, tighter radii;
+   - buttons are soft rectangles, not pills; chips and the switchers stay round.
+   Once the owner settles on it, each section folds back into the partial it overrides. */
+
+  :root{
+    --r:9px; --r-2:12px; --r-3:16px; --r-4:20px;
+    --side:224px; --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --fs-title:24px;
+  }
+
+  /* ---------- quieter type ---------- */
+  h1{font-size:clamp(24px,2.4vw,28px); letter-spacing:-.025em; margin:0 0 6px}
+  h1::before{display:none}
+  h2{font-size:var(--fs-h2-md); margin:28px 0 10px}
+  .lede{font-size:var(--fs-body); color:var(--ink-3); margin:0 0 18px}
+
+  /* ---------- flatter surfaces ---------- */
+  .card{box-shadow:none; border-color:var(--line)}
+  .art{box-shadow:none}
+  .plrows{border-radius:var(--r-3)}
+  .plrow{min-height:52px; padding:10px 14px}
+  .row{border-radius:var(--r-3)}
+
+  /* ---------- buttons: soft rectangles ---------- */
+  button.b, a.b{border-radius:10px; border-color:var(--line-2); background:transparent}
+  button.b.sm, a.b.sm{border-radius:8px; padding:6px 12px}
+  button.b.big{border-radius:12px; padding:14px 22px}
+  button.b.p{box-shadow:none}
+
+  /* ---------- desktop: the sidebar ---------- */
+  @media (min-width:821px){
+    aside{position:fixed; inset:0 auto 0 0; width:var(--side); z-index:22;
+          flex-direction:column; align-items:stretch; gap:4px;
+          padding:calc(var(--sat) + 20px) 12px calc(var(--sab) + 16px) calc(var(--sal) + 12px);
+          border-bottom:0; border-right:1px solid var(--line); background:var(--rail); overflow-y:auto}
+    .brand{margin:0 0 18px 10px; font-size:20px}
+    .navwrap{flex-direction:column; flex:none; gap:2px; overflow:visible}
+    .nav{border:0; border-radius:10px; padding:9px 12px; gap:12px; font-size:14px; font-weight:600; color:var(--ink-2)}
+    aside .nav .ic{display:grid}
+    .nav .ic svg{width:19px; height:19px}
+    .nav:hover{background:var(--surface-2); color:var(--ink)}
+    .nav[aria-current="true"]{background:var(--surface-2); color:var(--ink); font-weight:700}
+    .nav[aria-current="true"] .ic{color:var(--vc)}
+    .nav .c{margin-left:auto; background:transparent; color:var(--ink-3); padding:0}
+    .nav[aria-current="true"] .c{background:transparent; color:var(--ink-2)}
+    /* What it is doing now, then the build, at the foot of the sidebar. */
+    .listenslot{order:9; margin:auto 0 0; max-width:none; border-radius:10px}
+    .listenslot .lpill{width:100%}
+    .railfoot{order:10; display:flex; align-items:center; min-height:40px; padding:10px 0 0 52px}
+    main{margin-left:var(--side); padding:30px 36px 90px; max-width:calc(1080px + var(--side))}
+    main[data-view="inbox"], main[data-view="discover"]{max-width:calc(800px + var(--side))}
+    /* Settings: the gear joins the foot of the sidebar instead of floating over the content. */
+    body:has(#app:not([hidden])) .fabBar{top:auto; right:auto; bottom:calc(var(--sab) + 16px); left:calc(var(--sal) + 14px)}
+    body:has(#app:not([hidden])) .fab{box-shadow:none; background:transparent; border-color:transparent}
+    body:has(#app:not([hidden])) .fab:hover{background:var(--surface-2)}
+    /* The toast and the update bar centre on the content, not the window. */
+    body:has(#app:not([hidden])) .toast{margin-left:calc(var(--side) / 2)}
+  }
+  @media (min-width:1100px){
+    main[data-view="inbox"], main[data-view="discover"]{max-width:calc(1180px + var(--side))}
+  }
+
+  /* ---------- R3: the File and Discover cards ---------- */
+  /* The card is the question; a heading asking it again was one more line to read (a phone already hid it). */
+  #swipeCard h2.cardq{display:none}
+  /* Small print in the body face, not typewriter capitals. Mono stays for figures in tables. */
+  .filecount .likedwhen{font-family:var(--sans); font-size:var(--fs-small); letter-spacing:0; text-transform:none; color:var(--ink-3)}
+  .now .m{font-family:var(--sans); font-size:var(--fs-small); gap:10px}
+  .discvia{font-family:var(--sans); font-size:var(--fs-small); letter-spacing:0; text-transform:none; color:var(--ink-3)}
+  .status .st-listen{color:var(--ink-2)}
+  .counter{font-family:var(--sans); letter-spacing:0}
+  /* Picks: one quiet surface each, no outline until hovered or picked. */
+  .pick{border-color:transparent; border-radius:12px}
+  .pick:hover{border-color:var(--line-2)}
+  .picks{gap:6px; margin-top:18px}
+  .pick .sc{font-family:var(--sans); font-weight:600}
+  /* Up next: plain rows, not a column of cards. */
+  .upnext .u{border-color:transparent; background:transparent; box-shadow:none}
+  .upnext .u:hover{transform:none; box-shadow:none; background:var(--surface-2)}
+  .upnext .u .h{font-family:var(--sans); font-size:var(--fs-micro)}
+  .upnext.strip .u .cov{border-radius:8px}
+  /* Discover's pick rows match. */
+  .drows .plrows{background:transparent; border-color:transparent}
+  .drow{border-bottom-color:transparent; border-radius:10px}
 </style>
 </head>
 <body>
@@ -2181,7 +2271,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-18-1217</span>
+    <span class="mono">build 2026-12-18-1229</span>
   </p>
 
   <div class="feat">
@@ -2274,7 +2364,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1217</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1229</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2352,7 +2442,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-18-1217. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-18-1229. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -7403,7 +7493,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-18-1217`,
+    `Betterfy engine score — build 2026-12-18-1229`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -13488,7 +13578,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-18-1217';
+const BUILD = '2026-12-18-1229';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13826,7 +13916,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-18-1217', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-18-1229', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -14736,7 +14826,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-18-1217');
+    const w = new Worker('reports-worker.js?v=2026-12-18-1229');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19009,7 +19099,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-18-1217';
+    s.src = 'engine.js?v=2026-12-18-1229';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -19031,7 +19121,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-18-1217');
+    const w = new Worker('engine-worker.js?v=2026-12-18-1229');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19833,7 +19923,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-18-1217';
+    s.src = 'audio.js?v=2026-12-18-1229';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -19887,7 +19977,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1217', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1229', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -21286,7 +21376,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1217', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1229', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;

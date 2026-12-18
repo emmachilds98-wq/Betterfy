@@ -33,6 +33,7 @@ test('merge twins and split a playlist, then one undo each restores every playli
 
   // --- merge: from Library's twins section ---
   await page.click('.nav[data-v="lists"]');
+  await page.click('.plfold > summary');   // the offer sits in Library's Suggestions line (REDESIGN-PLAN R0)
   await page.waitForSelector('text=Playlists that sound the same');
   await page.click(`[data-act="wizmerge"][data-a="${a.id}"]`);
   await page.waitForSelector('#plSheet.open [data-act="wizgo"]');
