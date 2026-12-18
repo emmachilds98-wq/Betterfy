@@ -81,6 +81,8 @@ async function undoStep(e) {
     await libraryCall('DELETE', e.trackIds);
   } else if (e.op === 'rename') {
     await setPlaylistName(e.playlistId, e.from);
+  } else if (e.op === 'describe') {
+    await sp(`/playlists/${e.playlistId}`, { method:'PUT', body:JSON.stringify({ description: e.from ?? '' }) });
   } else throw new Error(`Cannot undo "${e.op}"`);
 }
 
@@ -98,6 +100,22 @@ async function renamePlaylist(id, name, { reason = 'renamed' } = {}) {
   if (to === from) return null;
   await setPlaylistName(id, to);
   return logAction({ op:'rename', playlistId:id, playlistName:to, from, to, trackIds:[], reason });
+}
+/**
+ * Set one of your playlists' Spotify description (the sheet's "Description"
+ * section). The one it had is read first, so Undo in History puts it back.
+ * Returns the History entry's `at`, or null when it did not change.
+ */
+async function describePlaylist(id, text, { reason = 'described' } = {}) {
+  const to = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const p = LIB?.playlists?.find(x => x.id === id);
+  if (!p) throw new Error('Not one of your playlists');
+  if (!to) throw new Error('A description needs some words');
+  let from = '';
+  try { from = (await sp(`/playlists/${id}?fields=description`))?.description ?? ''; } catch { /* undo then clears it */ }
+  if (to === from) return null;
+  await sp(`/playlists/${id}`, { method:'PUT', body:JSON.stringify({ description: to }) });
+  return logAction({ op:'describe', playlistId:id, playlistName:p.name, from, to, trackIds:[], reason });
 }
 /** PUT /playlists/{id} with a new name, then the same name here: the held library and the playlist's settings. */
 async function setPlaylistName(id, name) {

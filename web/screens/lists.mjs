@@ -307,6 +307,36 @@ export function nameSheetHTML(c, id, pl) {
       <p class="hint">Renames it in Spotify too; undo from History.</p></section>`;
 }
 
+/** The sheet's Description section: a description written from what is in it, to edit, then set in Spotify. */
+export function descSheetHTML(c, id, pl) {
+  const { esc } = c;
+  if (c.isMirrorPlaylist?.(pl)) return '';
+  const kit = nameKit(c);
+  const d = kit?.D?.descriptionFor?.(kit.factsOf(pl), c.LISTS_SOUND?.profile?.(id) ?? null);
+  if (!d) return '';
+  return `<section class="pls-sec pldescsec"><h3>Description</h3>
+      <p class="hint">Written from what’s in it${d.why ? `: ${esc(d.why)}` : ''}.</p>
+      <label class="pls-f pldesc-f"><textarea id="pldesc-in" rows="2" maxlength="300" aria-label="Description for ${esc(pl.name)}">${esc(d.text)}</textarea></label>
+      <div class="rowbtns"><button class="b sm" type="button" data-act="ldescribe" data-pl="${esc(id)}">Set description</button></div>
+      <p class="hint">Replaces its description in Spotify; undo from History.</p></section>`;
+}
+
+/** Set the description, then say so with an Undo. */
+async function describeNow(c, id, text, el) {
+  const to = String(text ?? '').trim();
+  if (!to) return c.toast('A description needs some words.');
+  if (el) el.disabled = true;
+  try {
+    const at = await c.describePlaylist(id, to);
+    if (el) el.disabled = false;
+    if (!at) return c.toast('That is its description already.');
+    c.toast('Description set in Spotify.', async () => { await c.undoAction(at); c.render(); });
+  } catch (err) {
+    if (el) el.disabled = false;
+    c.toast('Setting the description failed: ' + (err?.message ?? err));
+  }
+}
+
 /** Rename, then say so with an Undo. */
 async function renameNow(c, id, name, el) {
   const to = String(name ?? '').trim();
@@ -394,7 +424,7 @@ export function sheetHTML(c, id) {
       <label class="pls-f"><input type="checkbox" data-act="target" data-tg="${esc(id)}" ${p.target ? 'checked' : ''} ${few ? 'disabled title="too few tracks to learn from"' : ''}>
         Suggest new tracks for it</label></section>
     ${prof ? `<section class="pls-sec"><h3>Sound</h3>${prof}</section>` : ''}
-    ${nameSheetHTML(c, id, pl)}
+    ${nameSheetHTML(c, id, pl)}${descSheetHTML(c, id, pl)}
     ${twoGenresHTML(c, id, split, tagSplit, !!(split ? made || ms.made[splitKey] : ms.made[splitKey]), notNow(splitKey))}
     ${weakSheetHTML(c, id)}
     ${fillHTML(c, id, pl)}
@@ -902,6 +932,8 @@ export const actions = {
     const name = el.dataset.from === 'input' ? c.$?.('#plname-in')?.value : el.dataset.name;
     return renameNow(c, el.dataset.pl, name, el);
   },
+  /** The sheet's "Set description": what the field says. */
+  ldescribe(c, el) { return describeNow(c, el.dataset.pl, c.$?.('#pldesc-in')?.value, el); },
   /** A "Names that could say more" row: its playlist's sheet, with the suggestion in the name field, selected,
    *  to change before saving. Nothing is renamed until Rename. */
   lnameedit(c, el) {

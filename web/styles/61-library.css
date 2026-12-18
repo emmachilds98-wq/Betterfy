@@ -97,3 +97,4 @@
   .plname-f input{flex:1; min-width:0}
   .plname-why:empty{display:none}
   .plname-to{color:var(--ink); font-weight:600}
+  .pldesc-f textarea{flex:1; min-width:0; resize:vertical; font:inherit; font-size:13.5px; line-height:1.45; padding:10px 13px; border:1px solid var(--line-2); border-radius:var(--r); background:var(--surface-2); color:var(--ink)}
