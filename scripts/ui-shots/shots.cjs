@@ -109,7 +109,7 @@ async function shoot(b, FORM, THEME) {
   await touchBack();
   // Top podcasts (minutes from how far you got in each episode).
   await pg.evaluate(() => { S.topKind = 'podcasts'; S.topRange = 'long_term'; go('top'); render(); });
-  await pg.waitForFunction(() => POD.data || POD.err, null, { timeout: 30000 }).catch(() => {});
+  await pg.waitForFunction(() => POD.log?.first || POD.err, null, { timeout: 30000 }).catch(() => {});
   await pg.evaluate(() => render());
   await pg.waitForTimeout(300);
   await pg.screenshot({ path: path.join(OUT, `${FORM}-${THEME}-top-podcasts.png`), fullPage: true });

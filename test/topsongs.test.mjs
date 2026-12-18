@@ -200,12 +200,6 @@ const shows = [
     { id: 'e4', at: now - 6 * DAY, dur: 1200000, heard: 300000 } ] },
 ];
 
-test('podcasts rank by minutes in the window, episodes older than it left out', () => {
-  const r = Top.rankPodcasts(shows, { sinceMs: now - 365 * DAY });
-  assert.deepEqual(r.map(x => [x.show.id, x.ms, x.eps, x.done]), [['s1', 3600000, 1, 1], ['s2', 1500000, 2, 1]]);
-  assert.equal(Top.rankPodcasts(shows, { sinceMs: now - 365 * DAY, n: 1 }).length, 1);
-});
-
 test('podcasts from the download: exact minutes by show, cover from the shows you follow', () => {
   const r = Top.rankPodcastsFromStreams([
     { k: 'e', id: 'x1', name: 'A', by: 'Unfollowed Pod', ms: 9e6 },
@@ -216,7 +210,9 @@ test('podcasts from the download: exact minutes by show, cover from the shows yo
   assert.deepEqual(r.map(x => [x.show.name, x.show.id, x.ms, x.eps, x.plays]), [['Unfollowed Pod', null, 9e6, 1, 1], ['Talk Show', 's1', 1020000, 1, 1]]);
 });
 
-const podCtx = (over = {}) => ctx({ POD: { data: { shows } }, podScope: () => true, podEnsure() {}, now: () => now, ...over });
+const ranked = [{ show: { id: 's1', name: 'Talk Show', by: 'Studio', art: null }, ms: 3600000, eps: 1 },
+  { show: { id: 's2', name: 'News <Daily>', by: 'Paper', art: null }, ms: 1500000, eps: 2 }];
+const podCtx = (over = {}) => ctx({ POD: { log: { first: now - 30 * DAY } }, podScope: () => true, podEnsure() {}, podRank: () => ranked, now: () => now, ...over });
 
 test('view: podcasts list shows by minutes, escaped, with the source said', () => {
   const c = podCtx(); c.S.topKind = 'podcasts';
@@ -227,14 +223,14 @@ test('view: podcasts list shows by minutes, escaped, with the source said', () =
   assert.match(html, /News &lt;Daily&gt;/);
   assert.match(html, /1 h<\/span>[\s\S]*25 min<\/span>/);
   assert.match(html, /open\.spotify\.com\/show\/s1/);
-  assert.match(html, /how far you got/);
+  assert.match(html, /Counted by the day you listened since/);
   assert.match(html, /id="topStreamsFile"/);
 });
 
 test('view: podcasts ask for the permission, say loading, and prefer the download', () => {
   const c1 = podCtx({ podScope: () => false }); c1.S.topKind = 'podcasts';
   assert.match(Top.view(c1), /data-act="topreauth"/);
-  const c2 = podCtx({ POD: { data: null } }); c2.S.topKind = 'podcasts';
+  const c2 = podCtx({ POD: { log: { first: 0 } } }); c2.S.topKind = 'podcasts';
   assert.match(Top.view(c2), /Reading your podcasts/);
   const c3 = podCtx({ podScope: () => false, streamsSince: () => [{ k: 'e', id: 'x', name: 'A', by: 'Talk Show', ms: 7200000 }] });
   c3.S.topKind = 'podcasts';
@@ -242,6 +238,16 @@ test('view: podcasts ask for the permission, say loading, and prefer the downloa
   assert.doesNotMatch(h3, /topreauth/);
   assert.match(h3, /Exact minutes from your Spotify data/);
   assert.match(h3, /2 h<\/span>/);
+});
+
+test('diary plays are projected to the window once it has counted a week, marked about', () => {
+  assert.equal(Top.diaryScale(now - 3 * DAY, 28, now), 1);
+  assert.equal(Top.diaryScale(now - 40 * DAY, 28, now), 1);
+  assert.equal(Top.diaryScale(now - 14 * DAY, 28, now), 2);
+  assert.deepEqual(Top.playsOf(T('t1', 'Deep', dnb), { diary: new Map([['t1', 3]]), scale: 2 }), { n: 6, counted: 3, est: true, from: 'diary' });
+  const html = Top.view(ctx({ now: () => now, diaryCounts: () => new Map([['t1', 3]]), diaryCover: () => ({ since: now - 14 * DAY }) }));
+  assert.match(html, /about 6 plays/);
+  assert.match(html, /3 counted on this device since/);
 });
 
 test('view: songs use the download for plays and minutes, and drop Last.fm then', () => {

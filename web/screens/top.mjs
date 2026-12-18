@@ -22,6 +22,7 @@
  * view() and the helpers below are pure; fetching lives in web/app/topsongs.js. */
 
 export const TOP_N = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
 /** Spotify's three windows, with what they are called here and the days the diary is asked for. */
 export const WINDOWS = [
   { range: 'short_term', label: '4 weeks', days: 28, lfm: '1month' },
@@ -154,22 +155,35 @@ const PLAY_MS = 30000;
  * Plays for one track, from the best source there is, else null:
  *   export  your Spotify data download (exact), plus any plays the diary kept
  *           since the download ends (`diary` is then only those later plays)
- *   diary   plays the device's listening diary recorded (track id -> plays)
+ *   diary   plays the device's listening diary recorded (track id -> plays);
+ *           when it has counted for only part of the window, `scale` (window
+ *           days over days counted) projects it to the whole window, marked est
  *   lastfm  Last.fm scrobbles, for someone who added a user name
  */
-export function playsOf(t, { exp = null, diary = null, lfm = null } = {}) {
+export function playsOf(t, { exp = null, diary = null, lfm = null, scale = 1 } = {}) {
   const d = diary?.get?.(t?.id) ?? 0;
   if (exp?.size) {
     let hit = exp.get(t?.id);
     if (!hit) for (const a of t?.artists ?? []) if ((hit = exp.get('k:' + songKey(a?.name, t?.name)))) break;
     if (hit && hit.n + d > 0) return { n: hit.n + d, ms: hit.ms, from: 'export' };
   }
-  if (d > 0) return { n: d, from: 'diary' };
+  if (d > 0) return scale > 1 ? { n: Math.round(d * scale), counted: d, est: true, from: 'diary' } : { n: d, from: 'diary' };
   if (lfm?.size) for (const a of t?.artists ?? []) {
     const n = lfm.get(songKey(a?.name, t?.name));
     if (n > 0) return { n, from: 'lastfm' };
   }
   return null;
+}
+
+/**
+ * How far to scale the diary's counts up to a window of `days`: 1 once it has
+ * counted the whole window, window over days counted from a week on, and 1
+ * (counts as they are, "since" a date) in its first week.
+ */
+export function diaryScale(sinceMs, days, now) {
+  if (!sinceMs || !(now > sinceMs)) return 1;
+  const have = (now - sinceMs) / DAY_MS;
+  return have >= days || have < 7 ? 1 : days / have;
 }
 
 /** "42 min", "9 h 40 min", "312 h". */
@@ -181,14 +195,13 @@ export function fmtMinutes(ms) {
 }
 
 /* ---------- Top podcasts ----------
- * Spotify has no top shows and leaves podcasts out of recently-played, so the
- * ranking is built from what it does give every account: for each show you
- * follow, each episode's resume point (how far you got, or that you finished
- * it; the user-read-playback-position permission). Minutes are the finished
- * episodes' lengths plus how far you got in the rest, for episodes released in
- * the window: a close floor, since a replay counts once and the date is the
- * episode's, not the day you played it. Your Spotify data download, when you
- * add it, replaces this with exact minutes by the day you listened. */
+ * Spotify has no top shows and leaves podcasts out of recently-played. What it
+ * gives every account is each episode's resume point (how far you got; the
+ * user-read-playback-position permission). The page reads those about once a
+ * day and core/measure/podlog.mjs turns the changes into minutes by the day
+ * you listened; before the first read, the first read's positions stand in for
+ * episodes released in the window. Your Spotify data download, when you add
+ * it, replaces this with exact minutes. */
 export const POD_N = 20;
 
 /** An episode's release_date ('2026', '2026-03' or '2026-03-01') as ms, or NaN. */
@@ -205,30 +218,11 @@ export function heardMs(ep) {
   return Math.max(0, Math.min(+rp.resume_position_ms || 0, dur || Infinity));
 }
 
-/**
- * Shows ranked by minutes heard in episodes released since `sinceMs`.
- * `shows`: [{ id, name, by, art, eps: [{ id, name, at, dur, heard }] }].
- * Returns [{ show, ms, eps, done }] with ms > 0, most first, at most `n`.
- */
-export function rankPodcasts(shows = [], { sinceMs = null, n = POD_N } = {}) {
-  const out = [];
-  for (const s of shows) {
-    let ms = 0, eps = 0, done = 0;
-    for (const e of s?.eps ?? []) {
-      if (sinceMs != null && !(e.at >= sinceMs)) continue;
-      if (!(e.heard > 0)) continue;
-      ms += e.heard; eps++; if (e.dur && e.heard >= e.dur) done++;
-    }
-    if (ms > 0) out.push({ show: s, ms, eps, done });
-  }
-  return out.sort((a, b) => b.ms - a.ms || a.show.name.localeCompare(b.show.name)).slice(0, n);
-}
-
 const normShow = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /**
  * Shows ranked by exact minutes from your Spotify data download's episode
  * rows (already cut to the window). Cover and link come from `shows` (the ones
- * you follow) when the name matches. Returns the same shape as rankPodcasts,
+ * you follow) when the name matches. Returns the same shape as podlogRank (core/measure/podlog.mjs),
  * with `plays` (episodes played 30 seconds or more).
  */
 export function rankPodcastsFromStreams(rows = [], shows = [], { n = POD_N } = {}) {
@@ -260,7 +254,7 @@ function rowHTML(r, i, c, counts) {
     <span class="tp-n mono">${r.fill ? '+' : i + 1}</span>${thumb}
     <div class="main"><div class="ttl">${esc(t.name ?? '')}</div>
       <div class="sub"${g && g.how !== 'filed' && !c.S.topGenre ? ` title="${esc(HOW[g.how])}"` : ''}>${esc(meta.join(' · '))}</div></div>
-    ${p ? `<span class="tp-plays mono" title="${PLAYS_FROM[p.from]}">${p.n.toLocaleString()} play${p.n === 1 ? '' : 's'}${p.ms ? ` · ${fmtMinutes(p.ms)}` : ''}</span>` : ''}
+    ${p ? `<span class="tp-plays mono" title="${esc(p.est ? `${p.counted} counted on this device since ${counts.sinceLabel}, projected to ${counts.label}` : PLAYS_FROM[p.from])}">${p.est ? 'about ' : ''}${p.n.toLocaleString()} play${p.n === 1 ? '' : 's'}${p.ms ? ` · ${fmtMinutes(p.ms)}` : ''}</span>` : ''}
     <div class="acts"><button class="b sm" data-act="topplay" data-id="${esc(t.id)}" aria-label="Play ${esc(t.name ?? '')}">▶</button>
       <a class="b sm" href="https://open.spotify.com/track/${encodeURIComponent(t.id)}" target="_blank" rel="noopener">Spotify</a></div></div>`;
 }
@@ -293,7 +287,6 @@ function streamsHTML(c) {
       ${busy}${err}${held}</details>`;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const kindOf = S => (S.topKind === 'podcasts' ? 'podcasts' : 'songs');
 /** Podcasts open on a year (minutes "for the year"); songs on 4 weeks, as before. */
 const rangeOf = S => S.topRange ?? (kindOf(S) === 'podcasts' ? 'long_term' : 'short_term');
@@ -311,7 +304,7 @@ function headHTML(c, kind, range) {
     <p>A genre with fewer than 20 of your top songs is topped up with songs filed in it by the artists you play most, marked +.</p>
     <p>Play counts come from your Spotify data download if you add it below (exact), else from the plays this device has recorded since you started using Betterfy, else from Last.fm if you scrobble there.</p>`)
     : ib('toppod', 'Top podcasts', `<p>Spotify has no podcast ranking and leaves podcasts out of recently played. What it does share is how far you got in each episode of the shows you follow.</p>
-    <p>So minutes here are the finished episodes' lengths plus how far you got in the rest, for episodes released in the window. That is close, but a replay counts once and a show you never followed isn't seen.</p>
+    <p>Betterfy reads that about once a day, and what changed since the last read is what you listened to in between, counted on those days. Before the first read, it counts how far you got in episodes released in the window, so a replay counts once there. Shows you don't follow (or save an episode of) aren't seen.</p>
     <p>Add your Spotify data download below for exact minutes, counted by the day you listened.</p>`);
   const h1 = kind === 'songs' ? 'Top songs' : 'Top podcasts';
   const lede = kind === 'songs' ? `The songs you play most, then your top ${TOP_N} in any genre.` : `The ${POD_N} shows you listen to most, by minutes.`;
@@ -326,27 +319,30 @@ export function view(c) {
 
 function podView(c, head, win) {
   const { POD, esc, emptyState } = c;
-  const since = (c.now ?? Date.now)() - win.days * DAY_MS;
+  const now = (c.now ?? Date.now)(), since = now - win.days * DAY_MS;
+  const day = ms => new Date(ms).toLocaleDateString(c.lang ?? undefined, { day: 'numeric', month: 'short' });
   const exp = c.streamsSince?.(since, 'e') ?? [];
-  const shows = POD?.data?.shows ?? [];
   let list = [], src = '';
   if (exp.length) {
-    list = rankPodcastsFromStreams(exp, shows);
+    list = rankPodcastsFromStreams(exp, (c.podRank?.(0) ?? []).map(r => r.show));
     src = `Exact minutes from your Spotify data, by the day you listened, over ${esc(win.label)}.`;
   } else if (!c.podScope?.()) {
     return head + emptyState('Let Betterfy see your podcast progress',
       'Spotify shares how far you got in each episode only with one more permission, which Betterfy didn’t ask for before. Reconnect Spotify once to allow it.',
       { acts: '<button class="b sm p" data-act="topreauth">Reconnect Spotify</button>' }) + streamsHTML(c);
-  } else if (POD?.err && !POD.data) {
+  } else if (POD?.err && !POD.log?.first) {
     return head + emptyState('Couldn’t read your podcasts', esc(POD.err), { acts: '<button class="b sm p" data-act="toppodretry">Try again</button>' }) + streamsHTML(c);
-  } else if (!POD?.data) {
-    return head + emptyState('Reading your podcasts…', 'Asking Spotify how far you got in the episodes of the shows you follow.', { compact: true });
+  } else if (!POD?.log?.first) {
+    return head + emptyState('Reading your podcasts…', 'Asking Spotify how far you got in the episodes of the shows you follow, over the last year.', { compact: true });
   } else {
-    list = rankPodcasts(shows, { sinceMs: since });
-    src = `From how far you got in episodes released in the last ${esc(win.label)}, in the ${shows.length} show${shows.length === 1 ? '' : 's'} you follow.`;
+    list = c.podRank(since);
+    const first = POD.log.first;
+    src = first <= since
+      ? `Counted by the day you listened, from how far you got in each episode (Betterfy checks about once a day).`
+      : `Counted by the day you listened since ${esc(day(first))}. Before that, from how far you got in episodes released in the window, so a replay counts once.`;
   }
   if (!list.length) return head + emptyState('No podcast listening found',
-    `Nothing heard in episodes from the last ${esc(win.label)}${exp.length ? '' : ' in the shows you follow'}. Follow the shows you listen to in Spotify, or add your Spotify data below.`) + streamsHTML(c);
+    `Nothing heard over ${esc(win.label)}${exp.length ? '' : ' in the shows you follow'}. Follow the shows you listen to in Spotify, or add your Spotify data below.`) + streamsHTML(c);
   const total = list.reduce((n, r) => n + r.ms, 0);
   return `${head}
     <div class="tp-head"><div><h2>Your top ${list.length} podcast${list.length === 1 ? '' : 's'}</h2>
@@ -368,11 +364,14 @@ function songView(c, head, win, range) {
   const pick = known ? genre : null;
   const weights = c.topWeights();
   const list = topInGenre(ranked, idx, pick, { weights });
-  const since = (c.now ?? Date.now)() - win.days * DAY_MS;
+  const now = (c.now ?? Date.now)(), since = now - win.days * DAY_MS;
   const rows = c.streamsSince?.(since, 't') ?? [];
   const exp = rows.length ? exportSongPlays(rows) : null;
   const newest = exp ? c.streamsInfo?.()?.newest ?? null : null;
-  const counts = { exp, diary: c.diaryCounts(win.days, newest), lfm: exp ? null : TOP.lfm?.[win.lfm] ?? null };
+  const cover = exp ? null : c.diaryCover?.() ?? null;
+  const counts = { exp, diary: c.diaryCounts(win.days, newest), lfm: exp ? null : TOP.lfm?.[win.lfm] ?? null,
+    scale: cover ? diaryScale(cover.since, win.days, now) : 1, label: win.label,
+    sinceLabel: cover?.since ? new Date(cover.since).toLocaleDateString(c.lang ?? undefined, { day: 'numeric', month: 'short' }) : '' };
   const chip = (name, n, val) => `<button data-act="topgenre"${val == null ? ' data-all="1"' : ` data-genre="${esc(val)}"`} aria-pressed="${pick === val}">${esc(name)} <span class="n">${n}</span></button>`;
   const chips = `<div class="seg tp-genres" role="group" aria-label="Genre">${chip('All', ranked.rows.length, null)}${
     ranked.genres.map(g => chip(g.name, g.n, g.name)).join('')}${ranked.unsorted ? chip('Not sorted', ranked.unsorted, '') : ''}</div>`;
@@ -385,7 +384,10 @@ function songView(c, head, win, range) {
   const make = pick && list.length >= 2
     ? `<button class="b sm p" data-act="topmake" data-genre="${esc(pick)}">Make a playlist</button>` : '';
   const anyPlays = list.some(r => playsOf(r.t, counts));
-  const playsHint = anyPlays ? '' : `<p class="hint tp-src">No play counts yet. This device counts your plays from now on; for exact counts over the whole year, add your Spotify data below.</p>`;
+  const playsHint = !anyPlays
+    ? `<p class="hint tp-src">No play counts yet. Betterfy counts your plays from Spotify each time it’s open (Spotify keeps only your last 50), so open it at least every few hours of listening. For exact counts, add your Spotify data below.</p>`
+    : counts.scale > 1 ? `<p class="hint tp-src">Plays counted on this device since ${esc(counts.sinceLabel)}, projected to ${esc(win.label)} (“about”). They get exact once it has counted the whole window.</p>`
+    : cover?.since && cover.since > since ? `<p class="hint tp-src">Plays counted on this device since ${esc(counts.sinceLabel)}.</p>` : '';
   const user = LS.getItem('bf_lfm_user') || '';
   const lfmLine = exp ? '' : `<details class="tp-lfm"><summary>Play counts from Last.fm${user ? ` · ${esc(user)}` : ''}</summary>
       <p class="hint">If you scrobble to Last.fm, its play counts show next to each song. Only your user name is sent, to Last.fm.</p>

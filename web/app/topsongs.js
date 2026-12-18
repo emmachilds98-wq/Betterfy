@@ -82,6 +82,8 @@ function topPicks() {
 const topWeights = () => (typeof LISTENING_CACHE !== 'undefined' ? LISTENING_CACHE?.weights : null) ?? null;
 /** Plays the device's listening diary has recorded (another part of the app), or none.
  *  With `afterMs` (where the Spotify data download ends), only plays after it. */
+/** Since when the diary has counted plays, and whether it may have missed some. */
+const topDiaryCover = () => { try { return typeof diaryInfo === 'function' ? diaryInfo() : null; } catch { return null; } };
 const topDiary = (days, afterMs = null) => {
   try {
     if (typeof diaryCounts !== 'function') return null;
@@ -92,16 +94,16 @@ const topDiary = (days, afterMs = null) => {
 
 /* ---------- Top podcasts: the fetch half (screen: web/screens/top.mjs) ----------
  * Spotify has no top shows and recently-played leaves podcasts out, so this
- * reads the shows you follow (and the episodes you saved), then each show's
- * episodes from the last year, keeping only the ones you have heard: an
- * episode's resume_point says how far you got. That needs the
- * user-read-playback-position permission, which sign-ins before it was added
- * do not have; the screen asks for a reconnect then. Only when Podcasts is
- * opened; kept in IndexedDB for six hours. */
-const POD = { data: null, busy: false, err: null };
-const POD_TTL = 6 * 60 * 60 * 1000;
+ * reads the shows you follow (and the episodes you saved) and each episode's
+ * resume point: how far you got. core/measure/podlog.mjs keeps the changes
+ * between reads as minutes by the day you listened. The first read goes back a
+ * year; after that, about once a day (on load, and when Podcasts is opened),
+ * only each show's newest 100 episodes. Needs the user-read-playback-position
+ * permission, which sign-ins from before it was added do not have: the screen
+ * asks for a reconnect then, and nothing here runs. */
+const POD = { log: null, busy: false, err: null, loaded: false };
 const POD_SCOPE = 'user-read-playback-position';
-const POD_PAGES = 8;            // 400 episodes a show: a daily show for a year and a bit
+const POD_EVERY = 20 * 60 * 60 * 1000;   // "once a day", give or take when the page is opened
 const POD_DAY = 24 * 60 * 60 * 1000;
 
 /** Whether this sign-in may read listening positions (Spotify lists what it granted with the token). */
@@ -113,34 +115,27 @@ function podScope() {
 const podArt = imgs => (imgs ?? []).slice().sort((a, b) => (a.width ?? 0) - (b.width ?? 0)).find(i => (i.width ?? 0) >= 64)?.url ?? imgs?.[0]?.url ?? null;
 const podShow = s => ({ id: s.id, name: s.name ?? '', by: s.publisher ?? '', art: podArt(s.images), eps: [] });
 
-async function podFetch() {
-  const cached = await idb.get('top_podcasts');
-  if (cached && Date.now() - cached.at < POD_TTL && cached.v === 1) return cached.data;
-  const T = BetterfyScreens.top, since = Date.now() - 366 * POD_DAY;
+/** Every followed show with its episodes' positions now. `full`: a year back (8 pages), else the newest 100. */
+async function podRead(full) {
+  const T = BetterfyScreens.top, since = Date.now() - 366 * POD_DAY, pages = full ? 8 : 2;
   const shows = new Map(), seen = new Set();
   const keep = (show, ep) => {
-    if (!ep?.id || seen.has(ep.id)) return;
-    const heard = T.heardMs(ep), at = T.releaseMs(ep.release_date);
-    if (!(heard > 0) || !(at >= since)) return;
+    if (!ep?.id || seen.has(ep.id) || !ep.resume_point) return;
     seen.add(ep.id);
-    show.eps.push({ id: ep.id, name: ep.name ?? '', at, dur: +ep.duration_ms || 0, heard });
+    show.eps.push({ id: ep.id, at: T.releaseMs(ep.release_date), dur: +ep.duration_ms || 0, heard: T.heardMs(ep) });
   };
   for (const it of await paged('/me/shows?limit=50')) if (it?.show?.id) shows.set(it.show.id, podShow(it.show));
   // Saved episodes bring shows you listen to without following them.
   let saved = [];
   try { saved = (await sp('/me/episodes?limit=50'))?.items ?? []; } catch { /* a bonus */ }
-  for (const it of saved) {
-    const ep = it?.episode, s = ep?.show;
-    if (!s?.id) continue;
-    if (!shows.has(s.id)) shows.set(s.id, podShow(s));
-  }
+  for (const it of saved) { const s = it?.episode?.show; if (s?.id && !shows.has(s.id)) shows.set(s.id, podShow(s)); }
   const list = [...shows.values()];
   let next = 0;
   const worker = async () => {
     while (next < list.length) {
       const show = list[next++];
       let url = `/shows/${encodeURIComponent(show.id)}/episodes?limit=50`;
-      for (let page = 0; url && page < POD_PAGES; page++) {
+      for (let page = 0; url && page < pages; page++) {
         let r = null;
         try { r = await sp(url); } catch { break; }        // a show gone from Spotify: skip it
         const items = r?.items ?? [];
@@ -153,22 +148,41 @@ async function podFetch() {
   };
   await Promise.all([worker(), worker(), worker()]);
   for (const it of saved) { const s = shows.get(it?.episode?.show?.id); if (s) keep(s, it.episode); }
-  const data = { shows: list.filter(s => s.eps.length), followed: list.length };
-  await idb.set('top_podcasts', { v: 1, at: Date.now(), data });
-  return data;
+  return list;
 }
 
+async function podLoad() {
+  if (!POD.loaded) {
+    try { POD.log = podlogValid(await idb.get('podcast_log')); } catch { POD.log = podlogEmpty(); }
+    POD.loaded = true;
+  }
+  return POD.log;
+}
+
+/** Read Spotify if the last read is a day old (or `force`), and add it to the log. */
 function podEnsure(force = false) {
-  if (!podScope() || POD.busy || (POD.data && !force) || (POD.err && !force)) return;
+  if (!podScope() || POD.busy) return;
+  // Due only when never loaded, a day old, or forced: mount calls this on every paint, so
+  // a call that is not due must not touch the store (that repaints, which calls it again).
+  if (!force && POD.loaded && (POD.err || (POD.log.last && Date.now() - POD.log.last < POD_EVERY))) return;
   POD.busy = true;
   (async () => {
     try {
-      if (force) await idb.del('top_podcasts');
-      POD.data = await podFetch(); POD.err = null;
+      const wasLoaded = POD.loaded, log = await podLoad();
+      if (!wasLoaded) store.touch('ui.top');
+      if (!force && log.last && Date.now() - log.last < POD_EVERY) return;
+      const shows = await podRead(!log.first);
+      POD.log = podlogMerge(log, shows, Date.now()); POD.err = null;
+      try { await idb.set('podcast_log', POD.log); } catch { /* storage refused: it lives for this visit */ }
     } catch (e) { POD.err = e?.message || String(e); }
     finally { POD.busy = false; store.touch('ui.top'); }
   })();
 }
+
+/** On load: a quiet daily read, so the log keeps counting without Podcasts being opened. */
+function podStart() { setTimeout(() => { try { podEnsure(); } catch { /* never in the way */ } }, 20000); }
+const podRank = sinceMs => (POD.log ? podlogRank(POD.log, { sinceMs }) : []);
+const podInfo = () => (POD.log ? { first: POD.log.first, last: POD.log.last, shows: Object.keys(POD.log.shows).length } : null);
 
 /* ---------- your Spotify data download (core/measure/streams.mjs) ----------
  * Exact plays and minutes, for songs and podcasts, from the files Spotify sends
