@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-18-1229">
+<meta name="bf-build" content="2026-12-18-1244">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -2230,6 +2230,28 @@ main:focus{outline:none}
   /* Discover's pick rows match. */
   .drows .plrows{background:transparent; border-color:transparent}
   .drow{border-bottom-color:transparent; border-radius:10px}
+
+  /* ---------- R4: Library, Tidy, New playlists ---------- */
+  /* Rows: one surface, no coloured stripe down the edge, small print in the body face. */
+  .row{border-radius:var(--r-3); padding:14px 16px}
+  .row::before{display:none}
+  .row .sub.mono{font-family:var(--sans); color:var(--ink-3)}
+  .row .why{background:transparent; padding:0; color:var(--ink-2)}
+  .plsg{border-left:0}
+  .seg>button .n{font-family:var(--sans)}
+  /* The listening line in the sidebar reads like the rest of the sidebar. */
+  .listenslot .lpill{font-family:var(--sans); font-size:12px; background:transparent; box-shadow:none; padding:6px 10px}
+  @media (min-width:821px){ .listenslot .lpill:hover{background:var(--surface-2)} }
+
+  /* ---------- R5: Settings as one grouped list ---------- */
+  .uh{border:1px solid var(--line); border-top:0; border-radius:0; margin:0; background:var(--surface)}
+  .uh:not(.uh ~ .uh){border-top:1px solid var(--line); border-radius:var(--r-3) var(--r-3) 0 0}
+  .uh:not(:has(~ .uh)){border-radius:0 0 var(--r-3) var(--r-3); margin-bottom:16px}
+  .uh.open{background:var(--surface-2)}
+  .uhhead{padding:13px 16px}
+  .uhhead:hover{background:var(--surface-2)}
+  /* Explanations under a heading are plain text, not a shaded pill. */
+  p.why{background:transparent; padding:0; color:var(--ink-3); display:block}
 </style>
 </head>
 <body>
@@ -2271,7 +2293,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-18-1229</span>
+    <span class="mono">build 2026-12-18-1244</span>
   </p>
 
   <div class="feat">
@@ -2364,7 +2386,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1229</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1244</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2442,7 +2464,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-18-1229. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-18-1244. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -7493,7 +7515,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-18-1229`,
+    `Betterfy engine score — build 2026-12-18-1244`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -13578,7 +13600,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-18-1229';
+const BUILD = '2026-12-18-1244';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13916,7 +13938,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-18-1229', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-18-1244', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -14826,7 +14848,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-18-1229');
+    const w = new Worker('reports-worker.js?v=2026-12-18-1244');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19099,7 +19121,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-18-1229';
+    s.src = 'engine.js?v=2026-12-18-1244';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -19121,7 +19143,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-18-1229');
+    const w = new Worker('engine-worker.js?v=2026-12-18-1244');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19923,7 +19945,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-18-1229';
+    s.src = 'audio.js?v=2026-12-18-1244';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -19977,7 +19999,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1229', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1244', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -21376,7 +21398,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1229', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1244', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;

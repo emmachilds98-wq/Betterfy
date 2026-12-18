@@ -41,8 +41,10 @@ Seen in `npm run shots` at desktop (1280) and phone (390) widths, dark and light
 | R1 | Foundation: tighter radii, flatter cards, quieter titles and ledes, rectangular buttons (`web/styles/95-calm.css`) | PR #226 |
 | R2 | Shell: a desktop sidebar from the same `<aside>`, with listening and Settings at its foot | PR #226 |
 | R3 | File and Discover cards: no repeated question heading, small print in the body face, picks and Up next as quiet rows | PR #226 |
-| R4 | Library, Tidy, New playlists: one header row (title, switch, action), rows with no per-row box | next |
-| R5 | Settings: fewer, plainer sections; advanced engine detail behind one "Advanced" section | next |
+| R4 | Library, Tidy, New playlists: rows without the coloured stripe or shaded explanation pills; sidebar listening line in the body face | PR #226 |
+| R4b | One header row per screen (title, switch, main action), and zero counts hidden in Tidy's switch | next |
+| R5 | Settings as grouped lists instead of one box per section | PR #226 |
+| R5b | Settings: fewer sections; Spotify requests, Your data and What's helping behind one "Advanced" | next |
 | R6 | Fold `95-calm.css` back into the partials it overrides, once the owner keeps the look | after review |
 
 R1–R3 are CSS only, in one late partial, so the whole look can be judged or reverted as one piece. R4 and R5 change

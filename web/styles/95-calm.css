@@ -88,3 +88,25 @@
   /* Discover's pick rows match. */
   .drows .plrows{background:transparent; border-color:transparent}
   .drow{border-bottom-color:transparent; border-radius:10px}
+
+  /* ---------- R4: Library, Tidy, New playlists ---------- */
+  /* Rows: one surface, no coloured stripe down the edge, small print in the body face. */
+  .row{border-radius:var(--r-3); padding:14px 16px}
+  .row::before{display:none}
+  .row .sub.mono{font-family:var(--sans); color:var(--ink-3)}
+  .row .why{background:transparent; padding:0; color:var(--ink-2)}
+  .plsg{border-left:0}
+  .seg>button .n{font-family:var(--sans)}
+  /* The listening line in the sidebar reads like the rest of the sidebar. */
+  .listenslot .lpill{font-family:var(--sans); font-size:12px; background:transparent; box-shadow:none; padding:6px 10px}
+  @media (min-width:821px){ .listenslot .lpill:hover{background:var(--surface-2)} }
+
+  /* ---------- R5: Settings as one grouped list ---------- */
+  .uh{border:1px solid var(--line); border-top:0; border-radius:0; margin:0; background:var(--surface)}
+  .uh:not(.uh ~ .uh){border-top:1px solid var(--line); border-radius:var(--r-3) var(--r-3) 0 0}
+  .uh:not(:has(~ .uh)){border-radius:0 0 var(--r-3) var(--r-3); margin-bottom:16px}
+  .uh.open{background:var(--surface-2)}
+  .uhhead{padding:13px 16px}
+  .uhhead:hover{background:var(--surface-2)}
+  /* Explanations under a heading are plain text, not a shaded pill. */
+  p.why{background:transparent; padding:0; color:var(--ink-3); display:block}
