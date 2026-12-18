@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-18-1509">
+<meta name="bf-build" content="2026-12-18-1517">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -2310,7 +2310,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-18-1509</span>
+    <span class="mono">build 2026-12-18-1517</span>
   </p>
 
   <div class="feat">
@@ -2403,7 +2403,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1509</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1517</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2481,7 +2481,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-18-1509. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-18-1517. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -7494,6 +7494,7 @@ function audioCard(v, p, esc, maestScoreText) {
       ${esc(g.text ?? '')}</p>
     ${w.arms?.maest && maestScoreText ? `<p class="why eng-mt8" id="maestScore">${esc(maestScoreText(w))}</p>` : ''}
     ${w.nearChoice?.text ? `<p class="why eng-mt8" id="nearScore">${esc(w.nearChoice.text)}</p>` : ''}
+    ${w.centresChoice?.text ? `<p class="why eng-mt8" id="centresScore">${esc(w.centresChoice.text)}</p>` : ''}
     ${identifyHTML(v.identify, p, esc)}
   </div>`;
 }
@@ -7565,7 +7566,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-18-1509`,
+    `Betterfy engine score — build 2026-12-18-1517`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -7584,7 +7585,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
       + (v.wikidataKnows.musicbrainz ? `; MusicBrainz genres for ${v.wikidataKnows.musicbrainz}` : '') : null,
     ...bridgeLines(v, pc),
     ...blendLines(v, pc),
-    ...audioLines(v, pc, maestScoreText),
+    ...audioLines(v, pc, maestScoreText, id => LIB?.playlists?.find(p => p.id === id)?.name ?? null),
     ...routeLines(v, pc),
     calibLine('How sure', ENG.calib?.base, pc),
     calibLine('How sure, with similar artists', ENG.calib?.bridge, pc),
@@ -7810,8 +7811,16 @@ function blendCard(v, p, esc) {
       ${esc(verdict.text)}</p>`;
 }
 
+/** BUILD-8 B1: the playlists that hold several distinct sounds, by name, so a split can be considered. */
+function splitsLine(w, nameOf = () => null) {
+  const s = w?.centresChoice?.splits ?? w?.arms?.centres?.splits ?? [];
+  if (!s.length) return null;
+  const shown = s.slice(0, 6).map(x => `${nameOf(x.id) ?? 'a playlist'} (${x.k} sounds, ${x.members} heard)`);
+  return `Holds several sounds: ${shown.join('; ')}${s.length > 6 ? `; and ${s.length - 6} more` : ''}. Each could be split into one playlist per sound.`;
+}
+
 /** Sound's part of the pasteable summary. Counts and rates only. */
-function audioLines(v, pc, maestScoreText) {
+function audioLines(v, pc, maestScoreText, nameOf = () => null) {
   const w = v.mine?.withAudio;
   if (!w) return [];
   const g = w.gate ?? {};
@@ -7823,6 +7832,8 @@ function audioLines(v, pc, maestScoreText) {
     `Audio gate: ${g.pass === true ? 'PASS' : g.pass === false ? 'not yet' : 'undecided'} (${g.reason ?? '—'}) — ${g.text ?? ''}`,
     ...(w.arms?.maest && maestScoreText ? [maestScoreText(w, pc)] : []),
     ...(w.nearChoice?.text ? [w.nearChoice.text] : []),
+    ...(w.centresChoice?.text ? [w.centresChoice.text] : []),
+    ...(splitsLine(w, nameOf) ? [splitsLine(w, nameOf)] : []),
     ...(v.identify?.scored ? [
       `Naming genres by sound (${v.identify.scored} filed tracks): genre ${pc(v.identify.genre)}, sub-genre ${pc(v.identify.specific)}; `
         + `model alone ${pc(v.identify.modelOnly.genre)} / ${pc(v.identify.modelOnly.specific)}; `
@@ -8189,7 +8200,7 @@ const actions = {
     c.render();
   },
 };
-return { bridgeVerdict, decisionHtml, familyLine, agreeText, audioCard, weakCard, weakBuckets, summary, fillLine, teachLine, onlineLine, situationLine, tempoRangeLine, ROUTE_NAMES, routeLines, blendVerdict, pastRunsCard, view, tuneCardHtml, actions };
+return { bridgeVerdict, decisionHtml, familyLine, agreeText, audioCard, weakCard, weakBuckets, summary, fillLine, teachLine, onlineLine, situationLine, tempoRangeLine, ROUTE_NAMES, routeLines, blendVerdict, splitsLine, pastRunsCard, view, tuneCardHtml, actions };
 })();
 /* ---- web/screens/sources.mjs ---- */
 __mod["web/screens/sources.mjs"] = (function () {
@@ -13661,7 +13672,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-18-1509';
+const BUILD = '2026-12-18-1517';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13999,7 +14010,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-18-1509', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-18-1517', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -14909,7 +14920,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-18-1509');
+    const w = new Worker('reports-worker.js?v=2026-12-18-1517');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19182,7 +19193,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-18-1509';
+    s.src = 'engine.js?v=2026-12-18-1517';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -19204,7 +19215,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-18-1509');
+    const w = new Worker('engine-worker.js?v=2026-12-18-1517');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19492,11 +19503,17 @@ async function engineCalibrate(v) {
   // WP-C1: which ear this run chose. The first ear unless a second ear passed
   // the gate and beat it; its calibration then comes from that ear's rows.
   const choice = mine.withAudio?.choice ?? null;
-  const near = choice?.ear === 'effnet' && mine.withAudio?.nearChoice?.use === true;
-  const soundChoice = choice ? { ear: choice.ear, reason: choice.reason, gate: choice.gate ?? null, ...(near ? { near: true } : {}) } : null;
+  // Nearest tracks and several sounds per playlist (BUILD-8 B1) are two ways of
+  // scoring the first ear; File uses one, the one this run measured as larger.
+  const nearOk = choice?.ear === 'effnet' && mine.withAudio?.nearChoice?.use === true;
+  const centresOk = choice?.ear === 'effnet' && mine.withAudio?.centresChoice?.use === true;
+  const centres = centresOk && (!nearOk || (mine.withAudio.arms?.centres?.top1 ?? 0) >= (mine.withAudio.arms?.near?.top1 ?? 0));
+  const near = nearOk && !centres;
+  const soundChoice = choice ? { ear: choice.ear, reason: choice.reason, gate: choice.gate ?? null,
+                                 ...(near ? { near: true } : {}), ...(centres ? { centres: true } : {}) } : null;
   // Calibrated on the engine that will place: the chosen ear, or the first ear with its nearest tracks.
   const soundRows = choice && choice.ear !== 'effnet' ? mine.withAudio.arms?.[choice.ear]?.rows
-    : near ? mine.withAudio.arms?.near?.rows : mine.withAudio?.rows;
+    : centres ? mine.withAudio.arms?.centres?.rows : near ? mine.withAudio.arms?.near?.rows : mine.withAudio?.rows;
   const audio = soundRows ? report(withAgree(soundRows, soundRows)) : null;
   { const pk = audio?.pockets ?? base?.pockets;
     if (pk) v.pocketsLine = BetterfyCalibrate.pocketsLine({ pockets: pk }); }
@@ -20008,7 +20025,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-18-1509';
+    s.src = 'audio.js?v=2026-12-18-1517';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -20062,7 +20079,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1509', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1517', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -20232,6 +20249,9 @@ const engineAudioIn = audio => {
   const base = engineAudioBase(audio);
   const ear = audio ? engineEar(audio) : 'effnet';
   // Nearest tracks (ENGINE-REVIEW layer 1): only once a Score run chose them.
+  // Several sounds per big mixed playlist (BUILD-8 B1): likewise, only once a Score run chose it.
+  if (ear === 'effnet' && audio && globalThis.BetterfyAudio?.centresInUse?.(ENG.calib?.soundChoice ?? null, ear))
+    return { ...base, centres: BetterfyAudio.CENTRES_SETTING };
   if (ear === 'effnet' && audio && globalThis.BetterfyAudio?.nearInUse?.(ENG.calib?.soundChoice ?? null, ear))
     return { ...base, near: BetterfyAudio.NEAR_SETTING };
   return ear === 'effnet' ? base : { ...base, ear };
@@ -21461,7 +21481,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1509', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1517', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;

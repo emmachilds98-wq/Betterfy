@@ -35,8 +35,8 @@ import { buildSpace, placements, withAudioLayer, componentParts, BANDS, WEIGHTS 
 import { mirrorPredicate } from '../playlists/mirror.mjs';
 import { scoresOf } from '../intrinsic/calibrate.mjs';
 import { sourceTops } from '../intrinsic/agree.mjs';
-import { audioIndex, NEAR_DEFAULT } from '../intrinsic/audio.mjs';
-import { audioGate, earChoice, nearChoice } from './gate.mjs';
+import { audioIndex, NEAR_DEFAULT, CENTRES_DEFAULT } from '../intrinsic/audio.mjs';
+import { audioGate, earChoice, nearChoice, centresChoice } from './gate.mjs';
 
 // 4.1.0: `audio` (WP-E2). Without it the result is key for key what 4.0.0 gave.
 // `audio.arms` (WP-C1) adds `withAudio.arms` and nothing else, so the version
@@ -236,6 +236,9 @@ export function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
     const filed = filedArtists(space);
     // Same graph, only the sound layer swapped for each other ear.
     const armSpaces = arms.map(a => withAudioLayer(space, a.opts, { skip }));
+    // Which playlists each split arm found several sounds in (the last fold's view).
+    arms.forEach((a, i) => { if (a.t.splits) for (const [pid, p] of armSpaces[i].audio?.profiles ?? [])
+      if (p.centres) a.t.splits.set(pid, { id: pid, k: p.centres.k, sil: p.centres.sil, members: p.members }); });
 
     for (const id of members) {
       const track = byId.get(id);
@@ -311,6 +314,12 @@ export function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
           if (ra[0]?.parts && ('audio' in ra[0].parts || 'learned' in ra[0].parts)) a.t.judged++;
           if (ra[0]?.playlistId !== ranked[0]?.playlistId) a.t.changed++;
           a.t.all.scored++; if (a1) a.t.all.top1++; if (a3) a.t.all.top3++;
+          // B1: the tracks filed in a playlist that was split into sounds, against
+          // the first ear on the same tracks, which is the bar the gate reads.
+          if (a.t.split && [...want].some(pid => sp.audio?.profiles?.get(pid)?.centres)) {
+            a.t.split.scored++; if (a1) a.t.split.top1++; if (a3) a.t.split.top3++;
+            a.t.splitBase.scored++; if (s1) a.t.splitBase.top1++; if (s3) a.t.splitBase.top3++;
+          }
           if (fresh) { a.t.neverFiled.scored++; if (a1) a.t.neverFiled.top1++; if (a3) a.t.neverFiled.top3++; }
         });
       }
@@ -412,7 +421,9 @@ export function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
     for (const a of arms) {
       const arm = { ...tallyOut(a.t.all), neverFiled: tallyOut(a.t.neverFiled),
                     heard: a.t.heard, heardNeverFiled: a.t.heardNeverFiled, judged: a.t.judged, changed: a.t.changed,
-                    analysed: a.opts.index.size, ...(a.t.rows ? { rows: a.t.rows } : {}) };
+                    analysed: a.opts.index.size, ...(a.t.rows ? { rows: a.t.rows } : {}),
+                    ...(a.t.split ? { split: tallyOut(a.t.split), splitBase: tallyOut(a.t.splitBase),
+                                      splits: [...a.t.splits.values()].sort((x, y) => y.k - x.k || y.members - x.members) } : {}) };
       // Each arm's own verdict against no sound at all, on the same run.
       arm.gate = audioGate({ ...result, withAudio: arm });
       withAudio.arms[a.ear] = arm;
@@ -421,6 +432,8 @@ export function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
     withAudio.choice = earChoice(result);
     // And whether the nearest members may join the first ear's score.
     if (withAudio.arms.near) withAudio.nearChoice = nearChoice(result);
+    // And whether big mixed playlists may be scored by their nearest sound (B1).
+    if (withAudio.arms.centres) withAudio.centresChoice = centresChoice(result);
   }
   return result;
 }
@@ -429,14 +442,18 @@ export function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
 function armsOf(audio, base, collect) {
   let list = audio && typeof audio === 'object' && Array.isArray(audio.arms) ? audio.arms : [];
   if (!list.length) return [];
-  if (!audio.records) list = list.filter(ear => ear === 'near');
+  if (!audio.records) list = list.filter(ear => ear === 'near' || ear === 'centres');
   // 'near' is not an ear: the first ear's index, scored with its nearest
   // members mixed in (core/intrinsic/audio.mjs nearMix). gate.mjs nearChoice reads it.
+  // 'centres' (BUILD-8 B1) is not an ear either: the first ear with each big
+  // playlist split into its sounds. gate.mjs centresChoice reads it.
   return [...new Set(list)].filter(ear => ear !== 'effnet').map(ear => ({
     ear,
     opts: ear === 'near' ? { ...base, near: audio.near ?? NEAR_DEFAULT }
+      : ear === 'centres' ? { ...base, centres: audio.centres ?? CENTRES_DEFAULT }
       : { ...base, index: audioIndex(audio.records, { mel: audio.mel, ear }) },
-    t: { all: tally(), neverFiled: tally(), heard: 0, heardNeverFiled: 0, judged: 0, changed: 0, rows: collect ? [] : null },
+    t: { all: tally(), neverFiled: tally(), heard: 0, heardNeverFiled: 0, judged: 0, changed: 0, rows: collect ? [] : null,
+         ...(ear === 'centres' ? { split: tally(), splitBase: tally(), splits: new Map() } : {}) },
   }));
 }
 

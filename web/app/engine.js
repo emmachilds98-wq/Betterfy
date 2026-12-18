@@ -330,11 +330,17 @@ async function engineCalibrate(v) {
   // WP-C1: which ear this run chose. The first ear unless a second ear passed
   // the gate and beat it; its calibration then comes from that ear's rows.
   const choice = mine.withAudio?.choice ?? null;
-  const near = choice?.ear === 'effnet' && mine.withAudio?.nearChoice?.use === true;
-  const soundChoice = choice ? { ear: choice.ear, reason: choice.reason, gate: choice.gate ?? null, ...(near ? { near: true } : {}) } : null;
+  // Nearest tracks and several sounds per playlist (BUILD-8 B1) are two ways of
+  // scoring the first ear; File uses one, the one this run measured as larger.
+  const nearOk = choice?.ear === 'effnet' && mine.withAudio?.nearChoice?.use === true;
+  const centresOk = choice?.ear === 'effnet' && mine.withAudio?.centresChoice?.use === true;
+  const centres = centresOk && (!nearOk || (mine.withAudio.arms?.centres?.top1 ?? 0) >= (mine.withAudio.arms?.near?.top1 ?? 0));
+  const near = nearOk && !centres;
+  const soundChoice = choice ? { ear: choice.ear, reason: choice.reason, gate: choice.gate ?? null,
+                                 ...(near ? { near: true } : {}), ...(centres ? { centres: true } : {}) } : null;
   // Calibrated on the engine that will place: the chosen ear, or the first ear with its nearest tracks.
   const soundRows = choice && choice.ear !== 'effnet' ? mine.withAudio.arms?.[choice.ear]?.rows
-    : near ? mine.withAudio.arms?.near?.rows : mine.withAudio?.rows;
+    : centres ? mine.withAudio.arms?.centres?.rows : near ? mine.withAudio.arms?.near?.rows : mine.withAudio?.rows;
   const audio = soundRows ? report(withAgree(soundRows, soundRows)) : null;
   { const pk = audio?.pockets ?? base?.pockets;
     if (pk) v.pocketsLine = BetterfyCalibrate.pocketsLine({ pockets: pk }); }
