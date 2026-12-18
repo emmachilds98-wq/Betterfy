@@ -202,11 +202,37 @@ export function sureBatchHTML(ctx) {
   const n = sureList(ctx).length;
   // E1: a batch that stopped partway is offered again by its toast ("Retry the
   // rest"); the card below carries on the same History group (DESIGN-PLAN C1).
+  const auto = autoSureOn(ctx);
+  // Just filed by themselves: say so once, with the way to turn it off.
+  if (S.autoSured && n < 2) return `<div class="card surebatch surebatch-auto">
+    <span>${esc(String(S.autoSured))} sure ${S.autoSured === 1 ? 'one was' : 'ones were'} filed by ${S.autoSured === 1 ? 'itself' : 'themselves'}. Undo is in History.</span>
+    <label class="check-row"><input type="checkbox" data-act="autosure" ${auto ? 'checked' : ''}> Keep doing this</label>
+  </div>`;
   if (n < 2) return '';
   return `<div class="card surebatch">
     <span><b>${n} are sure.</b></span>
     <button class="b sm p" data-act="filesure">File the ${esc(String(n))} sure ones</button>
+    <label class="check-row"><input type="checkbox" data-act="autosure" ${auto ? 'checked' : ''}> From now on, file sure ones by themselves</label>
   </div>`;
+}
+
+/* ---------- Auto-file Sure (review round 2): opt-in, off by default ----------
+ * With it on, the sure cards are filed by themselves once each time the app
+ * opens on File, as one History group with one Undo, exactly as the button. */
+const AUTO_SURE = 'bf_auto_sure';
+export function autoSureOn({ LS }) { try { return LS?.getItem(AUTO_SURE) === '1'; } catch { return false; } }
+export function setAutoSure({ LS }, on) { try { on ? LS?.setItem(AUTO_SURE, '1') : LS?.removeItem?.(AUTO_SURE); } catch { /* this session only */ } }
+let autoRan = false;
+/** Test hook: the once-per-open guard starts over. */
+export function autoSureReset() { autoRan = false; }
+/** From mount: file the sure ones by themselves, once per open, when that is switched on. */
+export function autoSureKick(ctx) {
+  const { S } = ctx;
+  if (autoRan || !autoSureOn(ctx) || S.roll || S.filing || S.partial) return false;
+  if (!sureList(ctx).length) return false;
+  autoRan = true;
+  setTimeout(() => fileSureOnes(ctx, { auto: true }), 0);
+  return true;
 }
 
 /**
@@ -214,7 +240,7 @@ export function sureBatchHTML(ctx) {
  * one group with `band:'sure'` (Score's §7 reads it), so History shows one row
  * and one undo takes the whole batch back.
  */
-export async function fileSureOnes(ctx) {
+export async function fileSureOnes(ctx, { auto = false } = {}) {
   const { S, R, CFG, addTracks, landedIn, logAction, getLog, undoAction, newGroup, recordAccept, forgetAccept, toast, render } = ctx;
   const now = Date.now();
   if (S.filing || now < (S.fileLockUntil ?? 0)) return;
@@ -244,7 +270,7 @@ export async function fileSureOnes(ctx) {
       const ids = rows.map(r => r.id).filter(id => !alreadyIn(R, id, pid));
       if (!ids.length) continue;
       await addTracks(pid, ids);
-      await logAdd(pid, ids, rows, 'filed the sure ones');
+      await logAdd(pid, ids, rows, auto ? 'filed the sure ones by themselves' : 'filed the sure ones');
       logged.add(pid);
     }
   } catch (e) { failure = e; }
@@ -281,7 +307,8 @@ export async function fileSureOnes(ctx) {
   S.inboxAt = Math.max(0, R.backlog.findIndex(b => b.id === keep));
   S.roll = null; S.fileSel = new Set();
   const n = gone.size;
-  toast(`Filed ${n} sure ${n === 1 ? 'one' : 'ones'}.`, async () => {
+  if (auto) S.autoSured = n;
+  toast(auto ? `Filed ${n} sure ${n === 1 ? 'one' : 'ones'} by ${n === 1 ? 'itself' : 'themselves'}.` : `Filed ${n} sure ${n === 1 ? 'one' : 'ones'}.`, async () => {
     if (ats[0]) await undoAction(ats[0]);
     for (const [pid, ids] of done) for (const id of ids) await forgetAccept(id, [pid]);
   });
@@ -632,6 +659,12 @@ export const actions = {
   selfile: (ctx, el) => toggleFileSel(ctx, el.dataset.selfile),
   anyPl: (ctx, el) => { if (el.value) toggleFileSel(ctx, el.value); },
   filesure: (ctx) => fileSureOnes(ctx),
+  autosure: (ctx, el) => {
+    setAutoSure(ctx, !!el.checked);
+    if (!el.checked) ctx.S.autoSured = 0;
+    ctx.toast(el.checked ? 'Sure ones will file by themselves when File opens. Undo stays in History.' : 'Sure ones wait for you again.');
+    ctx.render();
+  },
   teach: (ctx, el) => ctx.teachAct?.(el),
   lblask: (ctx, el) => { ctx.labelAskAct?.(el); ctx.render(); },
   digestMore(ctx) {
@@ -707,6 +740,7 @@ export const actions = {
 let menuFor = null;
 export function mount(ctx) {
   digestMount(ctx);
+  autoSureKick(ctx);
   const K = ctx.S.kept;
   if (!K?.loading && (!K || K.stale || Date.now() - (K.at ?? 0) > KEPT_TTL)) keptLoad(ctx);
   const id = inboxTrack(ctx)?.id ?? null;

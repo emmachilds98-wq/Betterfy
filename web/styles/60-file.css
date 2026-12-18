@@ -178,6 +178,7 @@
 #rollCard .rows{max-height:220px; overflow:auto}
 #rollCard .rowbtns{margin-top:10px}
 .card.surebatch.surebatch{margin:0 0 16px; display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+  .card.surebatch .check-row{flex-basis:100%; padding:0; font-size:var(--fs-label, 13px)}
 .counter.filecount{margin:0 0 16px}
 .filecount .likedwhen{font-size:var(--fs-label); color:var(--ink-3)}
 #swipeCard h2.cardq{margin:0 0 20px; font-size:var(--fs-title); font-weight:800; letter-spacing:-.025em}
