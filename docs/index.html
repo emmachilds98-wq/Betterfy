@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-18-1519">
+<meta name="bf-build" content="2026-12-18-1704">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -2176,6 +2176,7 @@ main:focus{outline:none}
   button.b.p{box-shadow:none}
 
   /* ---------- desktop: the sidebar ---------- */
+  .navsub{display:none}
   @media (min-width:821px){
     aside{position:fixed; inset:0 auto 0 0; width:var(--side); z-index:22;
           flex-direction:column; align-items:stretch; gap:4px;
@@ -2191,6 +2192,15 @@ main:focus{outline:none}
     .nav[aria-current="true"] .ic{color:var(--vc)}
     .nav .c{margin-left:auto; background:transparent; color:var(--ink-3); padding:0}
     .nav[aria-current="true"] .c{background:transparent; color:var(--ink-2)}
+    /* R7: more of Library, one click away. Library itself steps back while one of these is open. */
+    .navsub{display:flex; flex-direction:column; gap:2px; margin-top:18px}
+    .navhead{padding:0 12px 6px; font-size:11.5px; font-weight:600; color:var(--ink-3)}
+    .nav.sub{padding:7px 12px; font-size:13.5px; font-weight:500}
+    .nav.sub .ic svg{width:17px; height:17px}
+    .nav.subon{background:transparent; font-weight:600}
+    /* One pill per page for the view transition: two names alike abort it. */
+    aside .nav.sub[aria-current="true"]{view-transition-name:none}
+    .navwrap .nav[data-v="lists"] .c{display:none}   /* New playlists below carries that count */
     /* What it is doing now, then the build, at the foot of the sidebar. */
     .listenslot{order:9; margin:auto 0 0; max-width:none; border-radius:10px}
     .listenslot .lpill{width:100%}
@@ -2310,7 +2320,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-18-1519</span>
+    <span class="mono">build 2026-12-18-1704</span>
   </p>
 
   <div class="feat">
@@ -2397,13 +2407,22 @@ main:focus{outline:none}
       <button class="nav" data-v="discover" role="tab" aria-selected="false"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.8"/><path d="m15.4 8.6-2 4.8-4.8 2 2-4.8z"/></svg></span><span class="lbl">Discover</span></button>
       <button class="nav" data-v="lists" role="tab" aria-selected="false"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h11"/><path d="M4 12h11"/><path d="M4 17.5h7"/><circle cx="18.5" cy="16.5" r="2.6"/><path d="M21.1 16.5V8.2"/></svg></span><span class="lbl">Library</span><span class="c" data-count="new"></span></button>
     </div>
+    <!-- More of Library, one click from anywhere (redesign R7). Desktop sidebar only:
+         a phone keeps its four tabs and reaches these from Library's link row. -->
+    <nav class="navsub" aria-label="More in Library">
+      <span class="navhead">Your library</span>
+      <button class="nav sub" data-v="top" type="button"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11"/><path d="M12 20V5"/><path d="M19 20v-6"/></svg></span><span class="lbl">Top songs</span></button>
+      <button class="nav sub" data-v="vinyl" type="button"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="12" r="2.2"/><path d="M12 6.2a5.8 5.8 0 0 1 5.8 5.8"/></svg></span><span class="lbl">On vinyl</span></button>
+      <button class="nav sub" data-v="new" type="button"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span><span class="lbl">New playlists</span><span class="c" data-count="new"></span></button>
+      <button class="nav sub" data-v="shuffle" type="button"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h4v4"/><path d="M4 20 20 4"/><path d="M16 20h4v-4"/><path d="m14.5 14.5 5.5 5.5"/><path d="M4 4l5 5"/></svg></span><span class="lbl">Shuffle</span></button>
+    </nav>
     <!-- The listening indicator (docs/archive/UI-BUILD-PLAN.md §2.5): on a desktop it
          sits at the end of the bar, so the tabs stay put when it appears (B8); on a
          phone it moves up into the header beside the corner buttons. Empty —
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1519</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1704</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2481,7 +2500,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-18-1519. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-18-1704. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -7639,7 +7658,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-18-1519`,
+    `Betterfy engine score — build 2026-12-18-1704`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -10972,6 +10991,7 @@ function view(c) {
   // playlists, so the playlists are what the screen leads with.
   const knows = rows.some(p => p.target);
   const linksHTML = `<nav class="pllinks" aria-label="More in Library"><button class="b sm" type="button" data-go="top">Top songs</button>
+      <button class="b sm" type="button" data-go="vinyl">On vinyl</button>
       <button class="b sm" type="button" data-act="lshufall">Shuffle everything</button>${knows ? '<button class="b sm" type="button" data-go="engine">How it picks</button>' : ''}</nav>`;
   const suggBody = `${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}`;
   return `<h1>Library</h1>
@@ -13753,7 +13773,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-18-1519';
+const BUILD = '2026-12-18-1704';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -14091,7 +14111,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-18-1519', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-18-1704', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -15013,7 +15033,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-18-1519');
+    const w = new Worker('reports-worker.js?v=2026-12-18-1704');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -18886,7 +18906,13 @@ function render(dir) {
   for (const m of actScreens(view)) SCREEN_MODS[m]?.mount?.(screenCtx(m));
 
   $('#mtitle').textContent = VTITLE[view] ?? '';
-  document.querySelectorAll('.nav').forEach(n => { const on = n.dataset.v === tabOf(view); n.setAttribute('aria-current', String(on)); n.setAttribute('aria-selected', String(on)); });
+  // A sidebar sub-entry (Top songs, On vinyl…) lights itself; Library then stays lit only on a phone's tab bar.
+  const subOn = !!document.querySelector(`.nav.sub[data-v="${view}"]`);
+  document.querySelectorAll('.nav').forEach(n => {
+    const on = n.classList.contains('sub') ? n.dataset.v === view : n.dataset.v === tabOf(view);
+    n.setAttribute('aria-current', String(on));
+    if (!n.classList.contains('sub')) { n.setAttribute('aria-selected', String(on)); n.classList.toggle('subon', on && subOn); }
+  });
   // The Settings sheet's sections repaint with the page they sit on.
   underHoodRefresh();
   plSheetPaint();
@@ -19333,7 +19359,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-18-1519';
+    s.src = 'engine.js?v=2026-12-18-1704';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -19355,7 +19381,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-18-1519');
+    const w = new Worker('engine-worker.js?v=2026-12-18-1704');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -20165,7 +20191,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-18-1519';
+    s.src = 'audio.js?v=2026-12-18-1704';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -20219,7 +20245,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1519', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1704', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -21621,7 +21647,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1519', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1704', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;
