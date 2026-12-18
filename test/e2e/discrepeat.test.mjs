@@ -26,7 +26,8 @@ test('a pick added to a playlist does not come back after a reload', { skip, tim
     await whole(page);
     const pl = await page.evaluate(() => LIB.playlists.find(p => !isMirrorPlaylist(p)).id);
     await page.evaluate(d => { S.discover = d; S.discAt = 0; S.discoverFrom = 'test'; discSave(); go('discover'); }, deck([1, 2, 3, 4, 5]));
-    await page.waitForSelector('#discAnyPl');
+    await page.waitForSelector('#discAnyPl', { state: 'attached' });
+    await page.click('.discxtra > summary');   // "Add to another playlist" sits under the card's ⋯
     await page.selectOption('#discAnyPl', pl);
     await until(() => page.evaluate(() => S.discover.length === 4), 'the pick to leave the deck');
     const saved = await until(() => page.evaluate(async () => { const s = await idb.get('disc:picks'); return s?.picks?.length === 4 && s.picks.map(p => p.id); }), 'the shortened deck to be saved');

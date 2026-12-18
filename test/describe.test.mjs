@@ -164,7 +164,7 @@ test('Sheet: suggestions as chips that fill the field, and Rename sends what the
   const renamed = [];
   const c = ctx({ $: q => fields[q], renamePlaylist: async (id, name) => { renamed.push([id, name]); return 'at1'; } });
   const html = LISTS.nameSheetHTML(c, 'p2', c.LIB.playlists[1]);
-  assert.match(html, /Your name stays first/);
+  assert.doesNotMatch(html, /Your name stays first/, 'the chips speak for themselves (lighter sheet, 2026-12-18)');
   assert.match(html, /data-act="lnamepick" data-pl="p2" data-name="Sunday · Melancholy Indie Rock"/);
   assert.equal(LISTS.nameSheetHTML(c, 'all', c.LIB.playlists[2]), '', 'no renaming the mirror');
   LISTS.actions.lnamepick(c, { dataset: { name: 'Sunday · Indie Rock', why: 'keeps your name' } });

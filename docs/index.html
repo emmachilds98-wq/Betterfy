@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-17-2038">
+<meta name="bf-build" content="2026-12-18-1210">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -1023,6 +1023,21 @@ main:focus{outline:none}
   .plsugg .plrows{margin-bottom:0}
   .plsg{border-left:3px solid var(--m2)}
 
+  /* Lighter Library (2026-12-18): small links under the title, and the suggestions in one fold. */
+  .pllinks{display:flex; gap:8px; flex-wrap:wrap; margin:-4px 0 18px}
+  .plfold{margin:0 0 18px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-3)}
+  .plfold>summary{list-style:none; display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 14px;
+                  min-height:52px; cursor:pointer; border-radius:var(--r-3)}
+  .plfold>summary::-webkit-details-marker{display:none}
+  .plfold>summary::after{content:'▾'; margin-left:auto; color:var(--ink-3); transition:transform .15s}
+  .plfold[open]>summary::after{transform:rotate(180deg)}
+  .plfold>summary:hover{background:var(--surface-2)}
+  .plfold>summary:focus-visible{outline:2px solid var(--vc, var(--accent)); outline-offset:-2px}
+  .plfold>summary .ttl{font-weight:600; color:var(--ink)}
+  .plfold>summary .plmeta{flex-basis:100%; order:3}
+  .plfold-body{padding:4px 14px 2px; border-top:1px solid var(--line)}
+  .plfold-body .plsugg{margin:14px 0}
+
   /* The detail sheet. */
   .plsheet .pls-head{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px 10px; flex:none}
   .plsheet .pls-head h2{font-family:var(--display); font-size:var(--fs-h2-lg); font-weight:800; letter-spacing:-.02em; margin:0;
@@ -1393,10 +1408,11 @@ main:focus{outline:none}
   .dfit{color:var(--ink-2)}
   .dacts{display:flex; gap:6px; flex:none}
   .dacts .dadd{max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  /* Phone: one line per pick (2026-12-18). Like stays on the card above; the row keeps "+ playlist". */
   @media (max-width:520px){
-    .drow{flex-wrap:wrap}
-    .dacts{width:100%; padding-left:56px}
-    .dacts .dadd{max-width:none; flex:1}
+    .drow{gap:10px; padding:8px 10px}
+    .dacts [data-act="like"], .dacts .b[disabled]{display:none}
+    .dacts .dadd{max-width:118px}
   }
 
 /* L3: Discover's two-way switch, its toolbar and the card's rows (no inline styles). */
@@ -1410,6 +1426,7 @@ main:focus{outline:none}
   .fitcall.discadd .nm{font-size:16.5px; font-weight:700}
   .discnav{margin-top:16px}
   .discmore{margin-top:10px}
+  .discxtra{margin-top:6px}
   @media (max-width:520px){ .discside{display:flex} .discside>button{flex:1} }
 
   /* ---------- Shuffle: DJ order (core/audio/order.mjs) ----------
@@ -2157,7 +2174,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-17-2038</span>
+    <span class="mono">build 2026-12-18-1210</span>
   </p>
 
   <div class="feat">
@@ -2250,7 +2267,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-17-2038</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1210</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2328,7 +2345,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-17-2038. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-18-1210. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -7379,7 +7396,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-17-2038`,
+    `Betterfy engine score — build 2026-12-18-1210`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -10179,8 +10196,7 @@ function nameSheetHTML(c, id, pl) {
   const s = kit ? kit.D.suggestNames(pl.name, kit.factsOf(pl), c.LISTS_SOUND?.profile?.(id) ?? null, kit.style) : null;
   const said = !s ? '' : s.misleading ? `${s.misleading}.`
     : s.vague && s.names.length ? 'Its name doesn’t say what’s in it yet.'
-    : s.fits ? 'Its name already says what’s in it; these add a little more.'
-    : s.names.length ? 'Your name stays first; these add what’s in it.' : '';
+    : '';
   const chips = s?.names?.length ? `<div class="rowbtns plnamechips">${s.names.map(n =>
     `<button class="chip" type="button" data-act="lnamepick" data-pl="${esc(id)}" data-name="${esc(n.name)}" data-why="${esc(n.why)}" title="${esc(n.why)}">${esc(n.name)}</button>`).join('')}</div>` : '';
   return `<section class="pls-sec plnamesec"><h3>Name</h3>
@@ -10188,7 +10204,7 @@ function nameSheetHTML(c, id, pl) {
       <p class="hint plname-why" id="plname-why" aria-live="polite">${pre?.why ? esc(`Why: ${pre.why}.`) : ''}</p>
       <label class="pls-f plname-f"><input id="plname-in" value="${esc(pre?.name ?? pl.name)}" maxlength="100" aria-label="New name for ${esc(pl.name)}"></label>
       <div class="rowbtns"><button class="b sm p" type="button" data-act="lrename" data-pl="${esc(id)}" data-from="input">Rename</button></div>
-      <p class="hint">${s?.names?.length ? 'Suggested from its artists’ tags, release years and, once heard, how it sounds. ' : ''}Renames it in Spotify too; undo from History.</p></section>`;
+      <p class="hint">Renames it in Spotify too; undo from History.</p></section>`;
 }
 
 /** Rename, then say so with an Undo. */
@@ -10283,7 +10299,7 @@ function sheetHTML(c, id) {
     ${weakSheetHTML(c, id)}
     ${fillHTML(c, id, pl)}
     ${pl.tracks.length >= 8 ? `<section class="pls-sec"><h3>Shuffle</h3>
-      <p class="hint">Spaces out the same artist, then writes it as a playlist to play with Spotify’s shuffle off.</p>
+      <p class="hint">Spaces out the same artist. Play it with Spotify’s shuffle off.</p>
       <div class="rowbtns"><button class="b p" data-act="plshuffle" data-pl="${esc(id)}">Shuffle</button>${
         canMix ? `<button class="b" data-act="pldj" data-pl="${esc(id)}">DJ order</button>` : ''}</div></section>` : ''}
     </div>`;
@@ -10299,7 +10315,7 @@ function twoGenresHTML(c, id, split, tagSplit, made, notNow = '') {
     ? `<b>${split.keep.n}</b> sound like ${esc(split.keep.name)}, <b>${split.move.n}</b> like ${esc(split.move.name)}.`
     : `By its artists’ tags: ${tagSplit.parts.map(x => `<b>${x.size}</b> ${x.rest ? 'the rest of ' : ''}${esc(x.label)}`).join(', ')}.`;
   return `<section class="pls-sec"><h3>Two genres?</h3>
-      <p class="hint">${said} Splitting previews each part as a new playlist; nothing leaves this one.</p>
+      <p class="hint">${said} You see each part first; nothing leaves this one.</p>
       ${made ? '<span class="tag ok">Made</span>' : `<div class="rowbtns"><button class="b sm p" data-act="wizsplit" data-pl="${esc(id)}" data-src="${src}">Split into playlists…</button>${notNow}</div>`}</section>`;
 }
 
@@ -10391,8 +10407,7 @@ function fillHTML(c, id, pl) {
   if (!gate.on && !gate.measured) {
     // A3: it checks itself in the background (app/autoscore.js); the button is only for not waiting.
     const busy = FILL_CHECK === 'working' || !!c.fillAutoRunning?.();
-    return `${head}<p class="hint">Liked songs you haven’t filed that fit here. It checks itself on your own playlists first,
-      by itself in the background: it hides a fifth of each one and sees whether it finds those tracks again.</p>
+    return `${head}<p class="hint">Liked songs you haven’t filed that fit here. Shows once it has checked itself on your playlists, in the background.</p>
       ${typeof FILL_CHECK === 'string' && FILL_CHECK !== 'working' ? `<p class="hint">That didn’t work: ${esc(FILL_CHECK)}</p>` : ''}
       <button class="b sm" data-act="fillcheck" ${busy ? 'disabled' : ''}>${busy ? 'Checking…' : 'Check now'}</button></section>`;
   }
@@ -10681,25 +10696,36 @@ function view(c) {
           <span class="plmeta"><span class="mono">${s.n}</span> tracks · ${esc(s.why)}</span></span></button>`).join('')}</div>
     </section>` : '';
   // One line of the Engine's score (owner, 2026-11-18): the Engine itself lives in Settings.
-  // The footer is one line (L2): the score sentence, then where to go from here.
-  // The score sentence lives in the Score card at the top now; the footer keeps the way to the full results.
+  // Lighter Library (2026-12-18): Top songs, Shuffle everything and How it picks are one row of small
+  // links under the title, and every suggestion section folds into one "Suggestions" line above the
+  // playlists, so the playlists are what the screen leads with.
   const knows = rows.some(p => p.target);
-  const footHTML = `<p class="axcov plfoot"><span class="plfoot-b">${knows ? '<button class="b sm" data-go="engine">How it picks</button>' : ''}
-      <button class="b sm" data-act="lshufall">Shuffle everything</button></span></p>`;
-  // Top songs (your own most played, by genre): one line near the top, so it is found without scrolling.
-  const topHTML = `<div class="plrows"><button class="plrow tp-link" type="button" data-go="top"><span class="plmain"><span class="ttl">Your top songs</span>
-      <span class="plmeta">What you play most, and your top 20 in each genre</span></span></button>
-    <button class="plrow tp-link" type="button" data-go="vinyl"><span class="plmain"><span class="ttl">Your albums on vinyl</span>
-      <span class="plmeta">Which you can buy on vinyl, and the cheapest copy</span></span></button></div>`;
+  const linksHTML = `<nav class="pllinks" aria-label="More in Library"><button class="b sm" type="button" data-go="top">Top songs</button>
+      <button class="b sm" type="button" data-act="lshufall">Shuffle everything</button>${knows ? '<button class="b sm" type="button" data-go="engine">How it picks</button>' : ''}</nav>`;
+  const suggBody = `${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}`;
   return `<h1>Library</h1>
-    <p class="lede">${needN ? `${needN} playlist${needN === 1 ? '' : 's'} could use a look, listed first. ` : ''}Tap a playlist for its health, sound and shuffle.</p>
-    ${scoreCardHTML(c)}${topHTML}${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}
+    ${linksHTML}
+    ${needN ? `<p class="lede">${needN} playlist${needN === 1 ? '' : 's'} could use a look, listed first.</p>` : ''}
+    ${scoreCardHTML(c)}${suggFoldHTML(suggBody)}
     <div class="plrows">${rows.map(p => plRowHTML(c, p, infos.get(p.id), undecidedIds.has(p.id))).join('')}</div>
-    ${c.soundSearchHTML?.() ?? ''}${footHTML}`;
+    ${c.soundSearchHTML?.() ?? ''}`;
+}
+
+/** Library's suggestions, folded into one line (closed unless opened this session). Every section stays in
+ *  the page, so a tap opens it with nothing to load; '' when there is nothing to suggest. */
+let SUGG_OPEN = false;
+function suggFoldHTML(body) {
+  const n = (body.match(/class="plrow[ "]/g) ?? []).length;
+  if (!n) return '';
+  return `<details class="plfold"${SUGG_OPEN ? ' open' : ''}><summary data-act="lsuggfold"><span class="ttl">Suggestions</span>
+      <span class="tag">${n}</span><span class="plmeta">ideas for your playlists, nothing changes until you tap</span></summary>
+      <div class="plfold-body">${body}</div></details>`;
 }
 
 
 const actions = {
+  /** The Suggestions line: remember open or closed for the next render (the browser toggles it). */
+  lsuggfold() { SUGG_OPEN = !SUGG_OPEN; },
   /** The Score card's Copy results: the same text as the Engine screen's. */
   scorecopy(c) { return c.scoreCopy?.(); },
   /** Tap a playlist: its detail sheet. */
@@ -10846,7 +10872,7 @@ function plShuffle(c, id, mode) {
   c.closePlSheet();
   c.go('shuffle');
 }
-return { suggestionsOf, repeatCount, staleDays, twinsOf, playlistHealth, genreTickSuggestions, coldStartOffers, newGenreOffers, sparkHTML, waitingCounts, rowFacts, attentionOrder, ROW_SCORE_BELOW, tidyFor, fileFirst, knowsYouLine, scoreCardHTML, namesListHTML, nameSheetHTML, sheetHTML, twoGenresHTML, weakRows, weakSheetHTML, weakListHTML, FILL_BAR, FILL_SHOW, fillGateOf, fillHTML, wizardOpen, view, actions };
+return { suggestionsOf, repeatCount, staleDays, twinsOf, playlistHealth, genreTickSuggestions, coldStartOffers, newGenreOffers, sparkHTML, waitingCounts, rowFacts, attentionOrder, ROW_SCORE_BELOW, tidyFor, fileFirst, knowsYouLine, scoreCardHTML, namesListHTML, nameSheetHTML, sheetHTML, twoGenresHTML, weakRows, weakSheetHTML, weakListHTML, FILL_BAR, FILL_SHOW, fillGateOf, fillHTML, wizardOpen, view, suggFoldHTML, actions };
 })();
 /* ---- core/ontology/genres.mjs ---- */
 __mod["core/ontology/genres.mjs"] = (function () {
@@ -12540,7 +12566,7 @@ function pickRowsHTML(ctx, d, at) {
       </span></div>`;
   }).join('');
   return `<section class="drows" aria-labelledby="drows-h">
-    <div class="plsugg-head"><h2 id="drows-h">All ${d.length} picks</h2><span class="hint">▶ plays a 30-second preview here</span></div>
+    <div class="plsugg-head"><h2 id="drows-h">All ${d.length} picks</h2><span class="hint">▶ previews</span></div>
     <div class="plrows">${rows}</div></section>`;
 }
 
@@ -12548,7 +12574,7 @@ function pickRowsHTML(ctx, d, at) {
 function fitHow(best) {
   return best?.via === 'seed' ? 'sounds right at home next to its tracks, the playlist this radio is from'
     : best?.via === 'sound' ? 'by how it sounds next to what you filed there'
-    : 'ranked by the same model the file queue uses';
+    : '';
 }
 
 /** "Add to another playlist": every playlist you own, the pick's suggestions first, then the rest A to Z.
@@ -12623,7 +12649,6 @@ function view(ctx) {
   const best = (t.suggest ?? [])[0];
   return head + discSoundLine() + `<div class="counter disccount">
       <span class="discvia">${i+1} of ${d.length}</span>
-      <span>from ${esc(S.discoverFrom)}</span>
     </div>
     <div class="wide2 discwide"><div class="w-main"><div class="deck">
       <div class="card disc">
@@ -12648,7 +12673,7 @@ function view(ctx) {
         ${(t.tags??[]).length ? tagChips(t.tags, t.thinData) : ''}
         ${best ? `<button class="fitcall discadd" data-act="dfile" data-dfile="${esc(best.id)}">
             <span class="mid"><span class="nm">Add to ${esc(best.name)}</span>
-              <span class="ax">${best.axis ? `<b>${esc(best.axis)}</b> playlist · ` : ''}${fitHow(best)}</span>${pickEvidence(best)}</span>
+              <span class="ax">${[best.axis ? `<b>${esc(best.axis)}</b> playlist` : '', fitHow(best)].filter(Boolean).join(' · ')}</span>${pickEvidence(best)}</span>
             ${pickBand(best)}<span class="sc">${fitWord(best.score)}</span>
           </button>` : ''}
         ${(t.suggest??[]).length > 1 ? `<div class="picks">${t.suggest.slice(1,3).map((sg,n)=>
@@ -12665,9 +12690,11 @@ function view(ctx) {
           <button class="b sm" data-act="dnav" data-dnav="-1" ${i===0?'disabled':''}>← Back</button>
           <button class="b sm" data-act="dpass" data-dpass="${esc(t.id)}" title="Not for me: this artist won't be offered again">Not for me</button>
           <button class="b sm" data-act="like" data-like="${esc(t.id)}">Like</button>
-          <a class="b sm" href="https://open.spotify.com/track/${esc(t.id)}" target="_blank" rel="noopener">Open</a>
-          <select data-act="discAnyPl" id="discAnyPl" aria-label="Add to another playlist"><option value="">Add to another playlist…</option>${menu}</select>
         </div>
+        <details class="cardmore discxtra"><summary aria-label="More: open in Spotify, or add to another playlist" title="More">\u22EF</summary>
+          <div class="rowbtns"><a class="b sm" href="https://open.spotify.com/track/${esc(t.id)}" target="_blank" rel="noopener">Open in Spotify</a>
+            <select data-act="discAnyPl" id="discAnyPl" aria-label="Add to another playlist"><option value="">Add to another playlist…</option>${menu}</select></div>
+        </details>
       </div>
     </div></div>
     <div class="w-rail">${pickRowsHTML(ctx, d, i)}</div></div>`;
@@ -12795,7 +12822,7 @@ function gapsSoundSection(c) {
   const eng = engineGenreRows(c);
   if (!S && !eng) return '';
   if (!S) return `<h2 class="newsec">By sound</h2>
-    <p class="why">Groups the Engine found among your unfiled tracks. Only suggestions: nothing is made until you tap.</p>
+    <p class="why">Unfiled tracks that sit together. Nothing is made until you tap.</p>
     <div class="rows newrows">${eng}</div>`;
   const made = name => GAPS.made.has(String(name).toLowerCase());
   const hybrids = S.hybrids.map((h, i) => proposalCard(c, { ...h, kind: 'hybrid', i, done: made(h.name) })).join('');
@@ -12803,8 +12830,7 @@ function gapsSoundSection(c) {
   const picks = S.pick.map((p, i) => proposalCard(c, { ...p, kind: 'pick', i,
     filedTo: p.between.filter((x, k) => GAPS.filed.has(`p${i}:${k}`)).map(x => x.name) })).join('');
   return `<h2 class="newsec">By sound</h2>
-    <p class="why">From listening to your unfiled tracks and comparing them with your own genre playlists. Only
-      suggestions: nothing is made or added until you tap.</p>
+    <p class="why">Unfiled tracks grouped by how they sound. Nothing is made until you tap.</p>
     <div class="rows newrows">${hybrids}${orphans}${eng}${picks}</div>`;
 }
 
@@ -12851,17 +12877,13 @@ function gapsSections(c) {
   // The untagged note went (§7.7 C6, provisional): the backlog groups at the bottom are where those tracks show.
   return { card: '', sections: [
     { title: 'Genres with no playlist', rows: gapRows,
-      why: `Music you've liked or filed somewhere else, in a genre none of your genre playlists is for.
-      Genres nothing covers come first, then ones a broader playlist could take; what you're playing at the
-      moment comes before both.`,
+      why: `Music you have in a genre none of your playlists is for.`,
       none: `every genre you have ${BetterfyGaps.MIN_GAP} or more unfiled tracks of already has a playlist` },
     // Only when there is one: a library without any reads exactly as it did before.
     ...(scatterRows ? [{ title: 'Genres mixed into other playlists', rows: scatterRows,
-      why: `A genre none of your playlists is named for, filed a few tracks at a time into others. Making one
-      copies those tracks into a new playlist; the playlists they are in now stay as they are.` }] : []),
+      why: `A genre spread a few tracks at a time across other playlists. Those stay as they are.` }] : []),
     { title: 'Playlists that are two genres', rows: splitRows,
-      why: `A genre playlist whose tracks split into two genres, each a real share of it. Making one
-      copies those tracks into a new playlist and leaves the original alone.`,
+      why: `A genre playlist that is really two. The original stays as it is.`,
       none: 'none of your genre playlists is two genres at once' },
   ] };
 }
@@ -13459,7 +13481,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-17-2038';
+const BUILD = '2026-12-18-1210';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13797,7 +13819,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-17-2038', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-18-1210', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -14707,7 +14729,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-17-2038');
+    const w = new Worker('reports-worker.js?v=2026-12-18-1210');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -18980,7 +19002,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-17-2038';
+    s.src = 'engine.js?v=2026-12-18-1210';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -19002,7 +19024,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-17-2038');
+    const w = new Worker('engine-worker.js?v=2026-12-18-1210');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19804,7 +19826,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-17-2038';
+    s.src = 'audio.js?v=2026-12-18-1210';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -19858,7 +19880,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-17-2038', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1210', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -21257,7 +21279,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-17-2038', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1210', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;
@@ -21281,6 +21303,12 @@ try {
   });
 } catch { /* no connection API: the listener is asked instead */ }
 
+/** A stop reason short enough to read: no web addresses (a failed model load names its CDN file), first clause, 80 characters. */
+function shortReason(r) {
+  const t = String(r).replace(/\s*https?:\/\/\S+/g, '').replace(/:\s*Failed to fetch.*$/i, '').trim();
+  return t.length > 80 ? t.slice(0, 79).trimEnd() + '…' : t;
+}
+
 function audioPanelHTML() {
   const set = audioSettings();
   const vm = AUDIO.vm ?? { state: set.on ? 'paused' : 'off', done: 0, total: 0, missed: {}, heard: 0 };
@@ -21299,7 +21327,7 @@ function audioPanelHTML() {
     : vm.reason === 'waiting for Wi-Fi' ? 'Paused: waiting for Wi-Fi.'
     : vm.reason === 'offline' ? 'Paused: offline.'
     : vm.state === 'done' ? 'Up to date for this scope.'
-    : vm.state === 'paused' ? `Stopped${vm.reason && vm.reason !== 'stopped' ? ': ' + esc(vm.reason) : ''}. It carries on where it left off.`
+    : vm.state === 'paused' ? `Stopped${vm.reason && vm.reason !== 'stopped' ? ': ' + esc(shortReason(vm.reason)) : ''}. It carries on where it left off.`
     : 'Ready.';
   const state = !set.on ? ['idle', 'Off'] : running ? ['ok', 'Listening'] : vm.state === 'done' ? ['ok', 'Up to date'] : ['idle', 'Paused'];
   const lib = libTrackCount(), heard = (typeof listenHeard === 'function' ? listenHeard() : 0) || vm.heard || 0;
@@ -21308,7 +21336,7 @@ function audioPanelHTML() {
   return `<div id="audioPanel" class="lp">
     <p class="lp-state"><span class="tag ${state[0]}">${state[1]}</span>
       <span class="lp-heard">${heard ? `Heard ${heard.toLocaleString()}${lib >= heard ? ` of ${lib.toLocaleString()}` : ''} track${(lib >= heard ? lib : heard) === 1 ? '' : 's'} so far.` : 'Nothing heard yet.'}</span></p>
-    <p class="srcline">Places tracks by how they sound against your own playlists, not only by tags. It is on unless you untick it.${infoBtn('listen', 'Listening', `<p>Betterfy listens to a 20-second sample of each track (two short windows of Deezer’s
+    <p class="srcline">Places tracks by how they sound against your own playlists, not only by tags.${infoBtn('listen', 'Listening', `<p>Betterfy listens to a 20-second sample of each track (two short windows of Deezer’s
       30-second preview, found by the track’s ISRC) and remembers what it sounds like. The audio is never stored, only a
       ~2.5 KB summary on this device. Switching it on downloads the listening model once (about 37 MB),
       then about 330 KB per track. “What I’m playing + unfiled” also hears up to 20 tracks from each genre

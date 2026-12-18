@@ -28,7 +28,7 @@ function gapsSoundSection(c) {
   const eng = engineGenreRows(c);
   if (!S && !eng) return '';
   if (!S) return `<h2 class="newsec">By sound</h2>
-    <p class="why">Groups the Engine found among your unfiled tracks. Only suggestions: nothing is made until you tap.</p>
+    <p class="why">Unfiled tracks that sit together. Nothing is made until you tap.</p>
     <div class="rows newrows">${eng}</div>`;
   const made = name => GAPS.made.has(String(name).toLowerCase());
   const hybrids = S.hybrids.map((h, i) => proposalCard(c, { ...h, kind: 'hybrid', i, done: made(h.name) })).join('');
@@ -36,8 +36,7 @@ function gapsSoundSection(c) {
   const picks = S.pick.map((p, i) => proposalCard(c, { ...p, kind: 'pick', i,
     filedTo: p.between.filter((x, k) => GAPS.filed.has(`p${i}:${k}`)).map(x => x.name) })).join('');
   return `<h2 class="newsec">By sound</h2>
-    <p class="why">From listening to your unfiled tracks and comparing them with your own genre playlists. Only
-      suggestions: nothing is made or added until you tap.</p>
+    <p class="why">Unfiled tracks grouped by how they sound. Nothing is made until you tap.</p>
     <div class="rows newrows">${hybrids}${orphans}${eng}${picks}</div>`;
 }
 
@@ -84,17 +83,13 @@ function gapsSections(c) {
   // The untagged note went (§7.7 C6, provisional): the backlog groups at the bottom are where those tracks show.
   return { card: '', sections: [
     { title: 'Genres with no playlist', rows: gapRows,
-      why: `Music you've liked or filed somewhere else, in a genre none of your genre playlists is for.
-      Genres nothing covers come first, then ones a broader playlist could take; what you're playing at the
-      moment comes before both.`,
+      why: `Music you have in a genre none of your playlists is for.`,
       none: `every genre you have ${BetterfyGaps.MIN_GAP} or more unfiled tracks of already has a playlist` },
     // Only when there is one: a library without any reads exactly as it did before.
     ...(scatterRows ? [{ title: 'Genres mixed into other playlists', rows: scatterRows,
-      why: `A genre none of your playlists is named for, filed a few tracks at a time into others. Making one
-      copies those tracks into a new playlist; the playlists they are in now stay as they are.` }] : []),
+      why: `A genre spread a few tracks at a time across other playlists. Those stay as they are.` }] : []),
     { title: 'Playlists that are two genres', rows: splitRows,
-      why: `A genre playlist whose tracks split into two genres, each a real share of it. Making one
-      copies those tracks into a new playlist and leaves the original alone.`,
+      why: `A genre playlist that is really two. The original stays as it is.`,
       none: 'none of your genre playlists is two genres at once' },
   ] };
 }

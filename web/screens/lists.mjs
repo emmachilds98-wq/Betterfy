@@ -296,8 +296,7 @@ export function nameSheetHTML(c, id, pl) {
   const s = kit ? kit.D.suggestNames(pl.name, kit.factsOf(pl), c.LISTS_SOUND?.profile?.(id) ?? null, kit.style) : null;
   const said = !s ? '' : s.misleading ? `${s.misleading}.`
     : s.vague && s.names.length ? 'Its name doesn’t say what’s in it yet.'
-    : s.fits ? 'Its name already says what’s in it; these add a little more.'
-    : s.names.length ? 'Your name stays first; these add what’s in it.' : '';
+    : '';
   const chips = s?.names?.length ? `<div class="rowbtns plnamechips">${s.names.map(n =>
     `<button class="chip" type="button" data-act="lnamepick" data-pl="${esc(id)}" data-name="${esc(n.name)}" data-why="${esc(n.why)}" title="${esc(n.why)}">${esc(n.name)}</button>`).join('')}</div>` : '';
   return `<section class="pls-sec plnamesec"><h3>Name</h3>
@@ -305,7 +304,7 @@ export function nameSheetHTML(c, id, pl) {
       <p class="hint plname-why" id="plname-why" aria-live="polite">${pre?.why ? esc(`Why: ${pre.why}.`) : ''}</p>
       <label class="pls-f plname-f"><input id="plname-in" value="${esc(pre?.name ?? pl.name)}" maxlength="100" aria-label="New name for ${esc(pl.name)}"></label>
       <div class="rowbtns"><button class="b sm p" type="button" data-act="lrename" data-pl="${esc(id)}" data-from="input">Rename</button></div>
-      <p class="hint">${s?.names?.length ? 'Suggested from its artists’ tags, release years and, once heard, how it sounds. ' : ''}Renames it in Spotify too; undo from History.</p></section>`;
+      <p class="hint">Renames it in Spotify too; undo from History.</p></section>`;
 }
 
 /** Rename, then say so with an Undo. */
@@ -400,7 +399,7 @@ export function sheetHTML(c, id) {
     ${weakSheetHTML(c, id)}
     ${fillHTML(c, id, pl)}
     ${pl.tracks.length >= 8 ? `<section class="pls-sec"><h3>Shuffle</h3>
-      <p class="hint">Spaces out the same artist, then writes it as a playlist to play with Spotify’s shuffle off.</p>
+      <p class="hint">Spaces out the same artist. Play it with Spotify’s shuffle off.</p>
       <div class="rowbtns"><button class="b p" data-act="plshuffle" data-pl="${esc(id)}">Shuffle</button>${
         canMix ? `<button class="b" data-act="pldj" data-pl="${esc(id)}">DJ order</button>` : ''}</div></section>` : ''}
     </div>`;
@@ -416,7 +415,7 @@ export function twoGenresHTML(c, id, split, tagSplit, made, notNow = '') {
     ? `<b>${split.keep.n}</b> sound like ${esc(split.keep.name)}, <b>${split.move.n}</b> like ${esc(split.move.name)}.`
     : `By its artists’ tags: ${tagSplit.parts.map(x => `<b>${x.size}</b> ${x.rest ? 'the rest of ' : ''}${esc(x.label)}`).join(', ')}.`;
   return `<section class="pls-sec"><h3>Two genres?</h3>
-      <p class="hint">${said} Splitting previews each part as a new playlist; nothing leaves this one.</p>
+      <p class="hint">${said} You see each part first; nothing leaves this one.</p>
       ${made ? '<span class="tag ok">Made</span>' : `<div class="rowbtns"><button class="b sm p" data-act="wizsplit" data-pl="${esc(id)}" data-src="${src}">Split into playlists…</button>${notNow}</div>`}</section>`;
 }
 
@@ -508,8 +507,7 @@ export function fillHTML(c, id, pl) {
   if (!gate.on && !gate.measured) {
     // A3: it checks itself in the background (app/autoscore.js); the button is only for not waiting.
     const busy = FILL_CHECK === 'working' || !!c.fillAutoRunning?.();
-    return `${head}<p class="hint">Liked songs you haven’t filed that fit here. It checks itself on your own playlists first,
-      by itself in the background: it hides a fifth of each one and sees whether it finds those tracks again.</p>
+    return `${head}<p class="hint">Liked songs you haven’t filed that fit here. Shows once it has checked itself on your playlists, in the background.</p>
       ${typeof FILL_CHECK === 'string' && FILL_CHECK !== 'working' ? `<p class="hint">That didn’t work: ${esc(FILL_CHECK)}</p>` : ''}
       <button class="b sm" data-act="fillcheck" ${busy ? 'disabled' : ''}>${busy ? 'Checking…' : 'Check now'}</button></section>`;
   }
@@ -798,25 +796,36 @@ export function view(c) {
           <span class="plmeta"><span class="mono">${s.n}</span> tracks · ${esc(s.why)}</span></span></button>`).join('')}</div>
     </section>` : '';
   // One line of the Engine's score (owner, 2026-11-18): the Engine itself lives in Settings.
-  // The footer is one line (L2): the score sentence, then where to go from here.
-  // The score sentence lives in the Score card at the top now; the footer keeps the way to the full results.
+  // Lighter Library (2026-12-18): Top songs, Shuffle everything and How it picks are one row of small
+  // links under the title, and every suggestion section folds into one "Suggestions" line above the
+  // playlists, so the playlists are what the screen leads with.
   const knows = rows.some(p => p.target);
-  const footHTML = `<p class="axcov plfoot"><span class="plfoot-b">${knows ? '<button class="b sm" data-go="engine">How it picks</button>' : ''}
-      <button class="b sm" data-act="lshufall">Shuffle everything</button></span></p>`;
-  // Top songs (your own most played, by genre): one line near the top, so it is found without scrolling.
-  const topHTML = `<div class="plrows"><button class="plrow tp-link" type="button" data-go="top"><span class="plmain"><span class="ttl">Your top songs</span>
-      <span class="plmeta">What you play most, and your top 20 in each genre</span></span></button>
-    <button class="plrow tp-link" type="button" data-go="vinyl"><span class="plmain"><span class="ttl">Your albums on vinyl</span>
-      <span class="plmeta">Which you can buy on vinyl, and the cheapest copy</span></span></button></div>`;
+  const linksHTML = `<nav class="pllinks" aria-label="More in Library"><button class="b sm" type="button" data-go="top">Top songs</button>
+      <button class="b sm" type="button" data-act="lshufall">Shuffle everything</button>${knows ? '<button class="b sm" type="button" data-go="engine">How it picks</button>' : ''}</nav>`;
+  const suggBody = `${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}`;
   return `<h1>Library</h1>
-    <p class="lede">${needN ? `${needN} playlist${needN === 1 ? '' : 's'} could use a look, listed first. ` : ''}Tap a playlist for its health, sound and shuffle.</p>
-    ${scoreCardHTML(c)}${topHTML}${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}
+    ${linksHTML}
+    ${needN ? `<p class="lede">${needN} playlist${needN === 1 ? '' : 's'} could use a look, listed first.</p>` : ''}
+    ${scoreCardHTML(c)}${suggFoldHTML(suggBody)}
     <div class="plrows">${rows.map(p => plRowHTML(c, p, infos.get(p.id), undecidedIds.has(p.id))).join('')}</div>
-    ${c.soundSearchHTML?.() ?? ''}${footHTML}`;
+    ${c.soundSearchHTML?.() ?? ''}`;
+}
+
+/** Library's suggestions, folded into one line (closed unless opened this session). Every section stays in
+ *  the page, so a tap opens it with nothing to load; '' when there is nothing to suggest. */
+let SUGG_OPEN = false;
+export function suggFoldHTML(body) {
+  const n = (body.match(/class="plrow[ "]/g) ?? []).length;
+  if (!n) return '';
+  return `<details class="plfold"${SUGG_OPEN ? ' open' : ''}><summary data-act="lsuggfold"><span class="ttl">Suggestions</span>
+      <span class="tag">${n}</span><span class="plmeta">ideas for your playlists, nothing changes until you tap</span></summary>
+      <div class="plfold-body">${body}</div></details>`;
 }
 
 
 export const actions = {
+  /** The Suggestions line: remember open or closed for the next render (the browser toggles it). */
+  lsuggfold() { SUGG_OPEN = !SUGG_OPEN; },
   /** The Score card's Copy results: the same text as the Engine screen's. */
   scorecopy(c) { return c.scoreCopy?.(); },
   /** Tap a playlist: its detail sheet. */

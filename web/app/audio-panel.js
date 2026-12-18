@@ -172,6 +172,12 @@ try {
   });
 } catch { /* no connection API: the listener is asked instead */ }
 
+/** A stop reason short enough to read: no web addresses (a failed model load names its CDN file), first clause, 80 characters. */
+function shortReason(r) {
+  const t = String(r).replace(/\s*https?:\/\/\S+/g, '').replace(/:\s*Failed to fetch.*$/i, '').trim();
+  return t.length > 80 ? t.slice(0, 79).trimEnd() + '…' : t;
+}
+
 function audioPanelHTML() {
   const set = audioSettings();
   const vm = AUDIO.vm ?? { state: set.on ? 'paused' : 'off', done: 0, total: 0, missed: {}, heard: 0 };
@@ -190,7 +196,7 @@ function audioPanelHTML() {
     : vm.reason === 'waiting for Wi-Fi' ? 'Paused: waiting for Wi-Fi.'
     : vm.reason === 'offline' ? 'Paused: offline.'
     : vm.state === 'done' ? 'Up to date for this scope.'
-    : vm.state === 'paused' ? `Stopped${vm.reason && vm.reason !== 'stopped' ? ': ' + esc(vm.reason) : ''}. It carries on where it left off.`
+    : vm.state === 'paused' ? `Stopped${vm.reason && vm.reason !== 'stopped' ? ': ' + esc(shortReason(vm.reason)) : ''}. It carries on where it left off.`
     : 'Ready.';
   const state = !set.on ? ['idle', 'Off'] : running ? ['ok', 'Listening'] : vm.state === 'done' ? ['ok', 'Up to date'] : ['idle', 'Paused'];
   const lib = libTrackCount(), heard = (typeof listenHeard === 'function' ? listenHeard() : 0) || vm.heard || 0;
@@ -199,7 +205,7 @@ function audioPanelHTML() {
   return `<div id="audioPanel" class="lp">
     <p class="lp-state"><span class="tag ${state[0]}">${state[1]}</span>
       <span class="lp-heard">${heard ? `Heard ${heard.toLocaleString()}${lib >= heard ? ` of ${lib.toLocaleString()}` : ''} track${(lib >= heard ? lib : heard) === 1 ? '' : 's'} so far.` : 'Nothing heard yet.'}</span></p>
-    <p class="srcline">Places tracks by how they sound against your own playlists, not only by tags. It is on unless you untick it.${infoBtn('listen', 'Listening', `<p>Betterfy listens to a 20-second sample of each track (two short windows of Deezer’s
+    <p class="srcline">Places tracks by how they sound against your own playlists, not only by tags.${infoBtn('listen', 'Listening', `<p>Betterfy listens to a 20-second sample of each track (two short windows of Deezer’s
       30-second preview, found by the track’s ISRC) and remembers what it sounds like. The audio is never stored, only a
       ~2.5 KB summary on this device. Switching it on downloads the listening model once (about 37 MB),
       then about 330 KB per track. “What I’m playing + unfiled” also hears up to 20 tracks from each genre
