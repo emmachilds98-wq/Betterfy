@@ -42,7 +42,7 @@ Seen in `npm run shots` at desktop (1280) and phone (390) widths, dark and light
 | R2 | Shell: a desktop sidebar from the same `<aside>`, with listening and Settings at its foot | PR #226 |
 | R3 | File and Discover cards: no repeated question heading, small print in the body face, picks and Up next as quiet rows | PR #226 |
 | R4 | Library, Tidy, New playlists: rows without the coloured stripe or shaded explanation pills; sidebar listening line in the body face | PR #226 |
-| R4b | One header row per screen (title, switch, main action), and zero counts hidden in Tidy's switch | next |
+| R4b | One header row per screen on a desktop (title beside its switch or links); zero counts hidden in switches | PR #227 |
 | R5 | Settings as grouped lists instead of one box per section | PR #226 |
 | R5b | Settings: fewer sections; Spotify requests, Your data and What's helping behind one "Advanced" | next |
 | R6 | Fold `95-calm.css` back into the partials it overrides, once the owner keeps the look | after review |

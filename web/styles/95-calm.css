@@ -110,3 +110,14 @@
   .uhhead:hover{background:var(--surface-2)}
   /* Explanations under a heading are plain text, not a shaded pill. */
   p.why{background:transparent; padding:0; color:var(--ink-3); display:block}
+
+  /* ---------- R4b: one header row per screen ---------- */
+  /* A switcher with nothing behind it doesn't need a 0 beside it. */
+  .seg>button.zero .n{display:none}
+  /* Desktop: the title and the screen's switch or links share one row. */
+  @media (min-width:821px){
+    main[data-view="tidy"] > h1, main[data-view="discover"] > h1, main[data-view="lists"] > h1{
+      display:inline-block; vertical-align:middle; margin:0 20px 18px 0}
+    main[data-view="tidy"] > h1 + .seg, main[data-view="discover"] > h1 + .seg, main[data-view="lists"] > h1 + .pllinks{
+      display:inline-flex; vertical-align:middle; margin:0 0 18px}
+  }
