@@ -303,6 +303,8 @@ async function firstPaint(lib) {
   // An old link such as #/sources opens the Settings sheet on that section.
   const landed = ROUTER.section; if (landed) openUnderHood(landed);
   window.scrollTo(0, 0);
+  // Library's slow parts, in idle time (screenjobs.js idleWarm).
+  if (typeof idleWarm === 'function') idleWarm();
   // Background, after the first paint — never delays it, and only redraws
   // again if another device actually had feedback this one did not, rather
   // than resetting the screen on every load for nothing.
@@ -359,6 +361,8 @@ function afterFirstPaint() {
     // time, so the Engine screen opens on results, not "Learn my library". Before the
     // similar artists, which place their picks in it.
     await engineAutoLearn().catch(() => false);
+    // Then Library's slow parts, in idle time (screenjobs.js idleWarm).
+    if (typeof idleWarm === 'function') idleWarm();
     // Release Radar starts by itself too, a little later (radar.js radarAuto), unless Stop was
     // pressed on this device. Not awaited: it reads Spotify, the similar artists below read others.
     // After its first read, Tidy › Hard to find checks a batch by itself (DESIGN-PLAN §7.7 A2).

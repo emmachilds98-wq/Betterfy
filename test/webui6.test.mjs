@@ -78,7 +78,7 @@ function newScreen({ gaps = [], splits = [], clusters = [], status = 'ready' } =
   const s = { esc, Set, Map, R: { clusters }, fire: () => {}, render: () => {}, BetterfyGaps: { MIN_GAP: 8 } };
   vm.createContext(s);
   installNew(s, slice);
-  vm.runInContext('(o) => Object.assign(GAPS, o)', s)({ status, gaps, splits, untagged: 0, homeless: 0, for: s.R });
+  vm.runInContext('(o) => Object.assign(GAPS, o, { for: gapsKey() })', s)({ status, gaps, splits, untagged: 0, homeless: 0 });
   return s;
 }
 

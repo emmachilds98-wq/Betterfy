@@ -55,7 +55,7 @@ test('merge twins and split a playlist, then one undo each restores every playli
     const p = LIB.playlists.filter(x => x.tracks.length >= 10)[2];
     if (GAPS.status !== 'ready' || !(GAPS.splits ?? []).some(x => x.playlistId === p.id)) {
       const ids = p.tracks.map(t => t.id);
-      GAPS.status = 'ready'; GAPS.for = R;
+      GAPS.status = 'ready'; GAPS.for = gapsKey();
       GAPS.splits = [{ playlistId: p.id, name: p.name, total: ids.length, nested: false, named: null, parts: [
         { concept: 'x', label: 'First half', rest: false, size: 5, share: 0.5, ids: ids.slice(0, 5) },
         { concept: 'y', label: 'Second half', rest: false, size: ids.length - 5, share: 0.5, ids: ids.slice(5) }] }];
