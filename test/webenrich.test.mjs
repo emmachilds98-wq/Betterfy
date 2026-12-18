@@ -50,7 +50,7 @@ function load({ artists = [], answers = {}, cache = {}, discogs = null } = {}) {
     getListening: async () => ({ weights: new Map() }),
     byListening: entries => entries,
     contributeTags: () => {},
-    buildReports: () => ({}),
+    buildReports: () => ({}), refreshReports: async () => true,
     toast: m => { sandbox.told = m; },
     stage: () => {},
     render: () => {}, store: { get() {}, on() {}, set() {}, touch() {} },
