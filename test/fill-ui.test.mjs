@@ -107,7 +107,7 @@ test('the owner flag shows it below the bar, and says what it measured', async (
 
 test('A3: unmeasured says it checks itself; Check now uses the page measure when there is one', async () => {
   const { c } = ctx();
-  assert.match(LISTS.fillHTML(c, 'PA', c.LIB.playlists[0]), /by itself in the background[^]*>Check now</);
+  assert.match(LISTS.fillHTML(c, 'PA', c.LIB.playlists[0]), /checked itself on your playlists, in the background[^]*>Check now</);
   c.fillAutoRunning = () => true;
   assert.match(LISTS.fillHTML(c, 'PA', c.LIB.playlists[0]), /disabled>Checking…</);
   let ran = 0;

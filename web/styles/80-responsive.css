@@ -70,6 +70,13 @@
     .key{gap:8px 14px; font-size:13px}
     .upnext{grid-template-columns:1fr 1fr; gap:10px}
     .upnext .u .cov{font-size:38px}
+    /* Up next on a phone (lighter File, 2026-12-18): four compact rows, not a strip of big tiles. */
+    .upnext.strip{flex-direction:column; gap:8px; overflow:visible; padding:0; scroll-snap-type:none}
+    .upnext.strip .u{flex:none; display:grid; grid-template-columns:48px minmax(0,1fr); align-items:center; border-radius:var(--r-2)}
+    .upnext.strip .u:nth-child(n+5){display:none}
+    .upnext.strip .u .cov{width:48px; height:48px; font-size:20px}
+    .upnext.strip .u .bd{padding:6px 12px}
+    .upnext.strip .u .h{margin-top:3px}
     .vs{grid-template-columns:1fr 1fr; gap:10px}
     .vs div{padding:15px 16px; border-radius:var(--r-2)}
     .vs .n{font-size:32px}

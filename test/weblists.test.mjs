@@ -58,19 +58,31 @@ test('Library without audio: compact rows, no sound strip, and the renderer is n
   assert.equal(html, load().vLists());
 });
 
-test('Library rows say what needs a decision; the footer is one line with Shuffle everything', () => {
+test('Library rows say what needs a decision; Top songs, Shuffle everything and How it picks are one row of links', () => {
   const html = load().vLists();
   assert.ok(!html.includes('plscore'), 'a healthy playlist (100) shows no score');
   assert.match(html, /data-pl="P2"[^]*?<span class="tag warn">what kind\?<\/span>/);
-  assert.match(html, /<p class="axcov plfoot"><span class="plfoot-b"><button class="b sm" data-go="engine">How it picks<\/button>\s*<button class="b sm" data-act="lshufall">Shuffle everything<\/button><\/span><\/p>/,
-    'one line: Engine and Shuffle everything (the score sentence is the Score card)');
-  assert.ok(!/data-go="sources"|of artists have genre tags|msline/.test(html), 'tag coverage, Genre sources and the rate line are cut (C2)');
+  assert.match(html, /<nav class="pllinks"[^>]*><button class="b sm" type="button" data-go="top">Top songs<\/button>\s*<button class="b sm" type="button" data-act="lshufall">Shuffle everything<\/button><button class="b sm" type="button" data-go="engine">How it picks<\/button><\/nav>/,
+    'one row under the title (lighter Library, 2026-12-18)');
+  assert.ok(html.indexOf('pllinks') < html.indexOf('data-act="plopen"'), 'the links come before the playlists');
+  assert.ok(!/data-go="sources"|of artists have genre tags|msline|plfoot/.test(html), 'tag coverage, Genre sources, the rate line and the footer are cut');
 });
 
-test('"Find tracks that sound like…" sits in Library, above the footer (F1)', () => {
+test('Library folds its suggestions into one closed line, with the sections still in the page', () => {
+  const html = LISTS.suggFoldHTML('<section class="plsugg"><div class="plrows"><button class="plrow plsg" type="button">a</button><div class="plrow">b</div></div></section>');
+  assert.match(html, /^<details class="plfold"><summary data-act="lsuggfold">/);
+  assert.match(html, /<span class="tag">2<\/span>/);
+  assert.match(html, /class="plrow plsg"/);
+  assert.equal(LISTS.suggFoldHTML(''), '', 'nothing to suggest, no line');
+  LISTS.actions.lsuggfold();
+  assert.match(LISTS.suggFoldHTML('<div class="plrow">b</div>'), /^<details class="plfold" open>/, 'stays open once opened');
+  LISTS.actions.lsuggfold();
+});
+
+test('"Find tracks that sound like…" sits in Library, after the playlists (F1)', () => {
   const sb = load();
   const html = LISTS.view({ ...sb, store: { touch() {} }, fire() {}, soundSearchHTML: () => '<div class="card sndsearch" id="sndSearch">S</div>' });
-  assert.ok(html.indexOf('id="sndSearch"') > 0 && html.indexOf('id="sndSearch"') < html.indexOf('plfoot'));
+  assert.ok(html.indexOf('id="sndSearch"') > html.indexOf('data-act="plopen"'));
   assert.doesNotMatch(LISTS.view({ ...sb, store: { touch() {} }, fire() {} }), /sndSearch/, 'nothing without it');
 });
 

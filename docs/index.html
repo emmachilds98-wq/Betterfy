@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-17-0112">
+<meta name="bf-build" content="2026-12-18-1509">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -1023,6 +1023,21 @@ main:focus{outline:none}
   .plsugg .plrows{margin-bottom:0}
   .plsg{border-left:3px solid var(--m2)}
 
+  /* Lighter Library (2026-12-18): small links under the title, and the suggestions in one fold. */
+  .pllinks{display:flex; gap:8px; flex-wrap:wrap; margin:-4px 0 18px}
+  .plfold{margin:0 0 18px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-3)}
+  .plfold>summary{list-style:none; display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 14px;
+                  min-height:52px; cursor:pointer; border-radius:var(--r-3)}
+  .plfold>summary::-webkit-details-marker{display:none}
+  .plfold>summary::after{content:'▾'; margin-left:auto; color:var(--ink-3); transition:transform .15s}
+  .plfold[open]>summary::after{transform:rotate(180deg)}
+  .plfold>summary:hover{background:var(--surface-2)}
+  .plfold>summary:focus-visible{outline:2px solid var(--vc, var(--accent)); outline-offset:-2px}
+  .plfold>summary .ttl{font-weight:600; color:var(--ink)}
+  .plfold>summary .plmeta{flex-basis:100%; order:3}
+  .plfold-body{padding:4px 14px 2px; border-top:1px solid var(--line)}
+  .plfold-body .plsugg{margin:14px 0}
+
   /* The detail sheet. */
   .plsheet .pls-head{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px 10px; flex:none}
   .plsheet .pls-head h2{font-family:var(--display); font-size:var(--fs-h2-lg); font-weight:800; letter-spacing:-.02em; margin:0;
@@ -1393,10 +1408,11 @@ main:focus{outline:none}
   .dfit{color:var(--ink-2)}
   .dacts{display:flex; gap:6px; flex:none}
   .dacts .dadd{max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  /* Phone: one line per pick (2026-12-18). Like stays on the card above; the row keeps "+ playlist". */
   @media (max-width:520px){
-    .drow{flex-wrap:wrap}
-    .dacts{width:100%; padding-left:56px}
-    .dacts .dadd{max-width:none; flex:1}
+    .drow{gap:10px; padding:8px 10px}
+    .dacts [data-act="like"], .dacts .b[disabled]{display:none}
+    .dacts .dadd{max-width:118px}
   }
 
 /* L3: Discover's two-way switch, its toolbar and the card's rows (no inline styles). */
@@ -1410,6 +1426,7 @@ main:focus{outline:none}
   .fitcall.discadd .nm{font-size:16.5px; font-weight:700}
   .discnav{margin-top:16px}
   .discmore{margin-top:10px}
+  .discxtra{margin-top:6px}
   @media (max-width:520px){ .discside{display:flex} .discside>button{flex:1} }
 
   /* ---------- Shuffle: DJ order (core/audio/order.mjs) ----------
@@ -1678,6 +1695,13 @@ main:focus{outline:none}
     .key{gap:8px 14px; font-size:13px}
     .upnext{grid-template-columns:1fr 1fr; gap:10px}
     .upnext .u .cov{font-size:38px}
+    /* Up next on a phone (lighter File, 2026-12-18): four compact rows, not a strip of big tiles. */
+    .upnext.strip{flex-direction:column; gap:8px; overflow:visible; padding:0; scroll-snap-type:none}
+    .upnext.strip .u{flex:none; display:grid; grid-template-columns:48px minmax(0,1fr); align-items:center; border-radius:var(--r-2)}
+    .upnext.strip .u:nth-child(n+5){display:none}
+    .upnext.strip .u .cov{width:48px; height:48px; font-size:20px}
+    .upnext.strip .u .bd{padding:6px 12px}
+    .upnext.strip .u .h{margin-top:3px}
     .vs{grid-template-columns:1fr 1fr; gap:10px}
     .vs div{padding:15px 16px; border-radius:var(--r-2)}
     .vs .n{font-size:32px}
@@ -1985,6 +2009,26 @@ main:focus{outline:none}
     .tp-row .tp-n{width:1.6em}
     .tp-row .thumb{width:36px; height:36px}
   }
+/* On vinyl (web/screens/vinyl.mjs) */
+  .vy-token{margin:4px 0 14px; text-align:left}
+  .vy-token input{min-width:0; flex:1; max-width:280px}
+  .vy-list{margin-top:12px}
+  .vy-list .vy-row{display:flex; align-items:center; gap:12px}
+  .vy-row .thumb{width:44px; height:44px; border-radius:4px; flex:none; object-fit:cover; background:var(--surface-2)}
+  .vy-row .main{min-width:0; flex:1}
+  .vy-row .ttl, .vy-row .sub{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .vy-row > .sub{flex:none; font-size:12px; color:var(--ink-3); white-space:nowrap}
+  .vy-price{display:flex; flex-direction:column; align-items:flex-end; flex:none; line-height:1.2}
+  .vy-price b{font-size:15px}
+  .vy-price .sub{font-size:11px; color:var(--ink-3)}
+  .vy-row .acts{display:flex; gap:6px; flex:none}
+  .vy-row .acts a.b{text-decoration:none}
+  @media (max-width: 560px){
+    .vy-list .vy-row{flex-wrap:wrap; gap:8px 10px}
+    .vy-row .thumb{width:38px; height:38px}
+    .vy-row .main{flex:1 1 calc(100% - 140px)}
+    .vy-row .acts{width:100%; justify-content:flex-end}
+  }
 /* soundChip (WP-D4): one compact row per track, "174 BPM · 8A A minor". */
 .snd{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:.15em .45em;font-family:var(--mono);font-size:.78rem;line-height:1.35;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .snd>span{white-space:nowrap}
@@ -2096,6 +2140,135 @@ main:focus{outline:none}
 .lblask-btns{display:inline-flex;gap:6px;flex-wrap:wrap}
 .lblask-pass{color:var(--ink-3)}
 .lblask-done{color:var(--ink-3)}
+/* ================= Calm: the 2026-12 redesign (docs/REDESIGN-PLAN.md, R1) =================
+   One late partial, so the whole look can be judged, and reverted, as one piece.
+   It changes the shell and the look, not what any screen says or does:
+   - desktop: a left sidebar replaces the top row of pills (the same <aside>; a phone
+     keeps its bottom tab bar), and Settings sits at the foot of it;
+   - smaller page titles with no coloured bar, quieter ledes;
+   - flatter surfaces: lighter borders, no heavy drop shadows, tighter radii;
+   - buttons are soft rectangles, not pills; chips and the switchers stay round.
+   Once the owner settles on it, each section folds back into the partial it overrides. */
+
+  :root{
+    --r:9px; --r-2:12px; --r-3:16px; --r-4:20px;
+    --side:224px; --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --fs-title:24px;
+  }
+
+  /* ---------- quieter type ---------- */
+  h1{font-size:clamp(24px,2.4vw,28px); letter-spacing:-.025em; margin:0 0 6px}
+  h1::before{display:none}
+  h2{font-size:var(--fs-h2-md); margin:28px 0 10px}
+  .lede{font-size:var(--fs-body); color:var(--ink-3); margin:0 0 18px}
+
+  /* ---------- flatter surfaces ---------- */
+  .card{box-shadow:none; border-color:var(--line)}
+  .art{box-shadow:none}
+  .plrows{border-radius:var(--r-3)}
+  .plrow{min-height:52px; padding:10px 14px}
+  .row{border-radius:var(--r-3)}
+
+  /* ---------- buttons: soft rectangles ---------- */
+  button.b, a.b{border-radius:10px; border-color:var(--line-2); background:transparent}
+  button.b.sm, a.b.sm{border-radius:8px; padding:6px 12px}
+  button.b.big{border-radius:12px; padding:14px 22px}
+  button.b.p{box-shadow:none}
+
+  /* ---------- desktop: the sidebar ---------- */
+  @media (min-width:821px){
+    aside{position:fixed; inset:0 auto 0 0; width:var(--side); z-index:22;
+          flex-direction:column; align-items:stretch; gap:4px;
+          padding:calc(var(--sat) + 20px) 12px calc(var(--sab) + 16px) calc(var(--sal) + 12px);
+          border-bottom:0; border-right:1px solid var(--line); background:var(--rail); overflow-y:auto}
+    .brand{margin:0 0 18px 10px; font-size:20px}
+    .navwrap{flex-direction:column; flex:none; gap:2px; overflow:visible}
+    .nav{border:0; border-radius:10px; padding:9px 12px; gap:12px; font-size:14px; font-weight:600; color:var(--ink-2)}
+    aside .nav .ic{display:grid}
+    .nav .ic svg{width:19px; height:19px}
+    .nav:hover{background:var(--surface-2); color:var(--ink)}
+    .nav[aria-current="true"]{background:var(--surface-2); color:var(--ink); font-weight:700}
+    .nav[aria-current="true"] .ic{color:var(--vc)}
+    .nav .c{margin-left:auto; background:transparent; color:var(--ink-3); padding:0}
+    .nav[aria-current="true"] .c{background:transparent; color:var(--ink-2)}
+    /* What it is doing now, then the build, at the foot of the sidebar. */
+    .listenslot{order:9; margin:auto 0 0; max-width:none; border-radius:10px}
+    .listenslot .lpill{width:100%}
+    .railfoot{order:10; display:flex; align-items:center; min-height:40px; padding:10px 0 0 52px}
+    main{margin-left:var(--side); padding:30px 36px 90px; max-width:calc(1080px + var(--side))}
+    main[data-view="inbox"], main[data-view="discover"]{max-width:calc(800px + var(--side))}
+    /* Settings: the gear joins the foot of the sidebar instead of floating over the content. */
+    body:has(#app:not([hidden])) .fabBar{top:auto; right:auto; bottom:calc(var(--sab) + 16px); left:calc(var(--sal) + 14px)}
+    body:has(#app:not([hidden])) .fab{box-shadow:none; background:transparent; border-color:transparent}
+    body:has(#app:not([hidden])) .fab:hover{background:var(--surface-2)}
+    /* The toast and the update bar centre on the content, not the window. */
+    body:has(#app:not([hidden])) .toast{margin-left:calc(var(--side) / 2)}
+  }
+  @media (min-width:1100px){
+    main[data-view="inbox"], main[data-view="discover"]{max-width:calc(1180px + var(--side))}
+  }
+
+  /* ---------- R3: the File and Discover cards ---------- */
+  /* The card is the question; a heading asking it again was one more line to read (a phone already hid it). */
+  #swipeCard h2.cardq{display:none}
+  /* Small print in the body face, not typewriter capitals. Mono stays for figures in tables. */
+  .filecount .likedwhen{font-family:var(--sans); font-size:var(--fs-small); letter-spacing:0; text-transform:none; color:var(--ink-3)}
+  .now .m{font-family:var(--sans); font-size:var(--fs-small); gap:10px}
+  .discvia{font-family:var(--sans); font-size:var(--fs-small); letter-spacing:0; text-transform:none; color:var(--ink-3)}
+  .status .st-listen{color:var(--ink-2)}
+  .counter{font-family:var(--sans); letter-spacing:0}
+  /* Picks: one quiet surface each, no outline until hovered or picked. */
+  .pick{border-color:transparent; border-radius:12px}
+  .pick:hover{border-color:var(--line-2)}
+  .picks{gap:6px; margin-top:18px}
+  .pick .sc{font-family:var(--sans); font-weight:600}
+  /* Up next: plain rows, not a column of cards. */
+  .upnext .u{border-color:transparent; background:transparent; box-shadow:none}
+  .upnext .u:hover{transform:none; box-shadow:none; background:var(--surface-2)}
+  .upnext .u .h{font-family:var(--sans); font-size:var(--fs-micro)}
+  .upnext.strip .u .cov{border-radius:8px}
+  /* Discover's pick rows match. */
+  .drows .plrows{background:transparent; border-color:transparent}
+  .drow{border-bottom-color:transparent; border-radius:10px}
+
+  /* ---------- R4: Library, Tidy, New playlists ---------- */
+  /* Rows: one surface, no coloured stripe down the edge, small print in the body face. */
+  .row{border-radius:var(--r-3); padding:14px 16px}
+  .row::before{display:none}
+  .row .sub.mono{font-family:var(--sans); color:var(--ink-3)}
+  .row .why{background:transparent; padding:0; color:var(--ink-2)}
+  .plsg{border-left:0}
+  .seg>button .n{font-family:var(--sans)}
+  /* The listening line in the sidebar reads like the rest of the sidebar. */
+  .listenslot .lpill{font-family:var(--sans); font-size:12px; background:transparent; box-shadow:none; padding:6px 10px}
+  @media (min-width:821px){ .listenslot .lpill:hover{background:var(--surface-2)} }
+
+  /* ---------- R5: Settings as one grouped list ---------- */
+  .uh{border:1px solid var(--line); border-top:0; border-radius:0; margin:0; background:var(--surface)}
+  .uh:not(.uh ~ .uh){border-top:1px solid var(--line); border-radius:var(--r-3) var(--r-3) 0 0}
+  .uh:not(:has(~ .uh)){border-radius:0 0 var(--r-3) var(--r-3); margin-bottom:16px}
+  .uh.open{background:var(--surface-2)}
+  .uhhead{padding:13px 16px}
+  .uhhead:hover{background:var(--surface-2)}
+  /* Explanations under a heading are plain text, not a shaded pill. */
+  p.why{background:transparent; padding:0; color:var(--ink-3); display:block}
+
+  /* ---------- R4b: one header row per screen ---------- */
+  /* A switcher with nothing behind it doesn't need a 0 beside it. */
+  .seg>button.zero .n{display:none}
+  /* Desktop: the title and the screen's switch or links share one row. */
+  @media (min-width:821px){
+    main[data-view="tidy"] > h1, main[data-view="discover"] > h1, main[data-view="lists"] > h1{
+      display:inline-block; vertical-align:middle; margin:0 20px 18px 0}
+    main[data-view="tidy"] > h1 + .seg, main[data-view="discover"] > h1 + .seg, main[data-view="lists"] > h1 + .pllinks{
+      display:inline-flex; vertical-align:middle; margin:0 0 18px}
+  }
+
+  /* ---------- R5b: Settings' Advanced line ---------- */
+  #uhAdv:empty{display:none}
+  #uhAdv .uhadv{border-top:1px solid var(--line); border-radius:var(--r-3); margin-top:0}
+  .uhadvbody{padding:0 10px 10px}
+  .uhadvbody .uh{border-left:1px solid var(--line); border-right:1px solid var(--line); background:var(--surface)}
 </style>
 </head>
 <body>
@@ -2137,7 +2310,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-17-0112</span>
+    <span class="mono">build 2026-12-18-1509</span>
   </p>
 
   <div class="feat">
@@ -2230,7 +2403,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-17-0112</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1509</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2308,7 +2481,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-17-0112. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-18-1509. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -2355,6 +2528,8 @@ main:focus{outline:none}
           </section>
         </div>
       </div>
+      <!-- Advanced (REDESIGN-PLAN R5b): score, helpers, data and requests, drawn by app/shell.js behind one line. -->
+      <div id="uhAdv"></div>
       <div class="uhdisc">
         <p class="hint">Signs you out of Spotify on this device. Your playlists are not touched.</p>
         <button class="b" id="disconnect" type="button">Disconnect</button>
@@ -7390,7 +7565,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-17-0112`,
+    `Betterfy engine score — build 2026-12-18-1509`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -8795,7 +8970,7 @@ function secDupes(c) {
   const exact = within.filter(x => x.verdict === 'same-recording');
   const clash = within.filter(x => x.verdict !== 'same-recording');
   const sec = (title, list, note, key) => `<h2>${esc(title)} <span class="mono h2n">${list.length}</span></h2>
-    <p class="lede">${note}</p>
+    ${note ? `<p class="lede">${note}</p>` : ''}
     <div class="rows">${list.slice(0, shownOf(key)).map(c => `<div class="row" data-flip data-key="${esc(`dup:${c.playlistId}:${c.options.map(o => o.id).join(',')}`)}">${thumbHTML(c)}<div class="main">
       <div class="ttl">${esc(c.title)} <span class="sub">— ${esc(c.artist ?? '')}</span></div>
       <div class="sub mono">${esc(c.playlist)}</div><div class="why">${esc(c.why)}</div>${cmpTable(c.options)}
@@ -8808,8 +8983,8 @@ function secDupes(c) {
   if (!exact.length && !clash.length) return `${lede}
     ${emptyState('No repeats', 'None of your playlists has the same track in it twice, as the same recording or as a different cut.')}`;
   return `${lede}
-    ${exact.length ? sec('The same recording, twice', exact, 'Same recording on two releases. Removing one loses nothing.', 'dupes-exact') : ''}
-    ${clash.length ? sec('Version clashes', clash, 'Different cuts. What differs is marked.', 'dupes-clash') : ''}`;
+    ${exact.length ? sec('The same recording, twice', exact, 'Removing one loses nothing.', 'dupes-exact') : ''}
+    ${clash.length ? sec('Version clashes', clash, '', 'dupes-clash') : ''}`;
 }
 
 /** Why a cross-filed row is ranked where it is: the reading behind its suspicion. */
@@ -8822,7 +8997,7 @@ function secCross(c) {
   const ib = c.infoBtn ?? (() => '');
   const { R, esc, thumbHTML, shownOf, emptyState, moreButton } = c;
   const a = R.across.filter(x => x.placements.length >= CROSS_MIN);
-  return `<p class="lede">Tracks in several playlists. Usually deliberate, so nothing is removed unless you tap. The likeliest slips come first, with the best-fitting playlist starred.${ib('tidy-cross', 'In two playlists', '<p>Tap a playlist to remove the track from just that one. Nothing is removed unless you tap it.</p>')}</p>
+  return `<p class="lede">Tracks in more than one playlist. Usually on purpose; likeliest slips first, best fit starred.${ib('tidy-cross', 'In two playlists', '<p>Tap a playlist to remove the track from just that one. Nothing is removed unless you tap it.</p>')}</p>
     <div class="rows">${a.slice(0, shownOf('cross')).map(c => `<div class="row" data-flip data-key="${esc(`x:${c.placements[0]?.trackId ?? c.title}`)}">${thumbHTML(c)}<div class="main">
       <div class="ttl">${esc(c.title)} <span class="sub">— ${esc(c.artist ?? '')}</span></div>
       ${c.mixedRecordings ? '<div class="why">Different recordings across these playlists.</div>' : c.mixedReleases ? '<div class="why">Same song, different pressings.</div>' : ''}
@@ -9564,15 +9739,24 @@ __mod["web/screens/settings.mjs"] = (function () {
  *  (the sheet finds them through the [data-uh] wrapper); `fixed` sections are markup in
  *  the page template, wired once, and only shown or hidden. */
 const SECTIONS = [
-  { id: 'engine', title: 'Your score & how it picks', mod: 'engine' },
+  // What most people open (REDESIGN-PLAN R5b, provisional): listening, what it wrote, how it looks, updates.
   { id: 'sources', title: 'Listening', mod: 'sources' },
-  { id: 'helpers', title: 'What’s helping your picks', mod: 'sources' },
-  { id: 'data', title: 'Your data', mod: 'sources' },
-  { id: 'requests', title: 'Spotify requests' },
   { id: 'history', title: 'History', mod: 'history' },
   { id: 'appearance', title: 'Appearance', fixed: true },
   { id: 'about', title: 'About & updates', fixed: true },
+  // The rest is how the picks are made and what is kept: one "Advanced" line, closed until tapped.
+  { id: 'engine', title: 'Your score & how it picks', mod: 'engine', advanced: true },
+  { id: 'helpers', title: 'What’s helping your picks', mod: 'sources', advanced: true },
+  { id: 'data', title: 'Your data', mod: 'sources', advanced: true },
+  { id: 'requests', title: 'Spotify requests', advanced: true },
 ];
+
+/** The "Advanced" line: a toggle for the advanced sections, with what is behind it while closed. */
+function advancedHeadHTML({ open = false } = {}) {
+  const names = SECTIONS.filter(x => x.advanced).map(x => x.title).join(' · ');
+  return `<button class="uhhead uhadvhead" type="button" id="uh-adv-h" data-uhadv aria-expanded="${!!open}" aria-controls="uhAdvBody">
+      <span class="uht"><b>Advanced</b><span class="uhs">${names.replace(/&/g, '&amp;')}</span></span><span class="chev" aria-hidden="true"></span></button>`;
+}
 
 /** Section ids that open by default: the one people come for. */
 const OPEN_BY_DEFAULT = ['sources'];
@@ -9662,7 +9846,7 @@ function sectionHTML({ id, title, summary, open, body = '', mod = null, esc = x 
       <span class="uht"><b>${esc(title)}</b><span class="uhs">${esc(summary)}</span></span><span class="chev" aria-hidden="true"></span>
     </button>${open ? `<div class="uhbody" id="uh-${esc(id)}-b" role="region" aria-labelledby="uh-${esc(id)}-h"${mod ? ` data-uh="${esc(mod)}"` : ''}>${body}</div>` : ''}</div>`;
 }
-return { SECTIONS, OPEN_BY_DEFAULT, plainProblem, listeningSummary, scoreSummary, dataSummary, requestsSummary, requestsHTML, historySummary, appearanceSummary, aboutSummary, sectionSummaries, sectionHTML };
+return { SECTIONS, advancedHeadHTML, OPEN_BY_DEFAULT, plainProblem, listeningSummary, scoreSummary, dataSummary, requestsSummary, requestsHTML, historySummary, appearanceSummary, aboutSummary, sectionSummaries, sectionHTML };
 })();
 /* ---- core/playlists/mergesplit.mjs ---- */
 __mod["core/playlists/mergesplit.mjs"] = (function () {
@@ -10192,8 +10376,7 @@ function nameSheetHTML(c, id, pl) {
   const s = kit ? kit.D.suggestNames(pl.name, kit.factsOf(pl), c.LISTS_SOUND?.profile?.(id) ?? null, kit.style) : null;
   const said = !s ? '' : s.misleading ? `${s.misleading}.`
     : s.vague && s.names.length ? 'Its name doesn’t say what’s in it yet.'
-    : s.fits ? 'Its name already says what’s in it; these add a little more.'
-    : s.names.length ? 'Your name stays first; these add what’s in it.' : '';
+    : '';
   const chips = s?.names?.length ? `<div class="rowbtns plnamechips">${s.names.map(n =>
     `<button class="chip" type="button" data-act="lnamepick" data-pl="${esc(id)}" data-name="${esc(n.name)}" data-why="${esc(n.why)}" title="${esc(n.why)}">${esc(n.name)}</button>`).join('')}</div>` : '';
   return `<section class="pls-sec plnamesec"><h3>Name</h3>
@@ -10201,7 +10384,7 @@ function nameSheetHTML(c, id, pl) {
       <p class="hint plname-why" id="plname-why" aria-live="polite">${pre?.why ? esc(`Why: ${pre.why}.`) : ''}</p>
       <label class="pls-f plname-f"><input id="plname-in" value="${esc(pre?.name ?? pl.name)}" maxlength="100" aria-label="New name for ${esc(pl.name)}"></label>
       <div class="rowbtns"><button class="b sm p" type="button" data-act="lrename" data-pl="${esc(id)}" data-from="input">Rename</button></div>
-      <p class="hint">${s?.names?.length ? 'Suggested from its artists’ tags, release years and, once heard, how it sounds. ' : ''}Renames it in Spotify too; undo from History.</p></section>`;
+      <p class="hint">Renames it in Spotify too; undo from History.</p></section>`;
 }
 
 /** Rename, then say so with an Undo. */
@@ -10296,7 +10479,7 @@ function sheetHTML(c, id) {
     ${weakSheetHTML(c, id)}
     ${fillHTML(c, id, pl)}
     ${pl.tracks.length >= 8 ? `<section class="pls-sec"><h3>Shuffle</h3>
-      <p class="hint">Spaces out the same artist, then writes it as a playlist to play with Spotify’s shuffle off.</p>
+      <p class="hint">Spaces out the same artist. Play it with Spotify’s shuffle off.</p>
       <div class="rowbtns"><button class="b p" data-act="plshuffle" data-pl="${esc(id)}">Shuffle</button>${
         canMix ? `<button class="b" data-act="pldj" data-pl="${esc(id)}">DJ order</button>` : ''}</div></section>` : ''}
     </div>`;
@@ -10312,7 +10495,7 @@ function twoGenresHTML(c, id, split, tagSplit, made, notNow = '') {
     ? `<b>${split.keep.n}</b> sound like ${esc(split.keep.name)}, <b>${split.move.n}</b> like ${esc(split.move.name)}.`
     : `By its artists’ tags: ${tagSplit.parts.map(x => `<b>${x.size}</b> ${x.rest ? 'the rest of ' : ''}${esc(x.label)}`).join(', ')}.`;
   return `<section class="pls-sec"><h3>Two genres?</h3>
-      <p class="hint">${said} Splitting previews each part as a new playlist; nothing leaves this one.</p>
+      <p class="hint">${said} You see each part first; nothing leaves this one.</p>
       ${made ? '<span class="tag ok">Made</span>' : `<div class="rowbtns"><button class="b sm p" data-act="wizsplit" data-pl="${esc(id)}" data-src="${src}">Split into playlists…</button>${notNow}</div>`}</section>`;
 }
 
@@ -10404,8 +10587,7 @@ function fillHTML(c, id, pl) {
   if (!gate.on && !gate.measured) {
     // A3: it checks itself in the background (app/autoscore.js); the button is only for not waiting.
     const busy = FILL_CHECK === 'working' || !!c.fillAutoRunning?.();
-    return `${head}<p class="hint">Liked songs you haven’t filed that fit here. It checks itself on your own playlists first,
-      by itself in the background: it hides a fifth of each one and sees whether it finds those tracks again.</p>
+    return `${head}<p class="hint">Liked songs you haven’t filed that fit here. Shows once it has checked itself on your playlists, in the background.</p>
       ${typeof FILL_CHECK === 'string' && FILL_CHECK !== 'working' ? `<p class="hint">That didn’t work: ${esc(FILL_CHECK)}</p>` : ''}
       <button class="b sm" data-act="fillcheck" ${busy ? 'disabled' : ''}>${busy ? 'Checking…' : 'Check now'}</button></section>`;
   }
@@ -10694,23 +10876,36 @@ function view(c) {
           <span class="plmeta"><span class="mono">${s.n}</span> tracks · ${esc(s.why)}</span></span></button>`).join('')}</div>
     </section>` : '';
   // One line of the Engine's score (owner, 2026-11-18): the Engine itself lives in Settings.
-  // The footer is one line (L2): the score sentence, then where to go from here.
-  // The score sentence lives in the Score card at the top now; the footer keeps the way to the full results.
+  // Lighter Library (2026-12-18): Top songs, Shuffle everything and How it picks are one row of small
+  // links under the title, and every suggestion section folds into one "Suggestions" line above the
+  // playlists, so the playlists are what the screen leads with.
   const knows = rows.some(p => p.target);
-  const footHTML = `<p class="axcov plfoot"><span class="plfoot-b">${knows ? '<button class="b sm" data-go="engine">How it picks</button>' : ''}
-      <button class="b sm" data-act="lshufall">Shuffle everything</button></span></p>`;
-  // Top songs (your own most played, by genre): one line near the top, so it is found without scrolling.
-  const topHTML = `<div class="plrows"><button class="plrow tp-link" type="button" data-go="top"><span class="plmain"><span class="ttl">Your top songs</span>
-      <span class="plmeta">What you play most, and your top 20 in each genre</span></span></button></div>`;
+  const linksHTML = `<nav class="pllinks" aria-label="More in Library"><button class="b sm" type="button" data-go="top">Top songs</button>
+      <button class="b sm" type="button" data-act="lshufall">Shuffle everything</button>${knows ? '<button class="b sm" type="button" data-go="engine">How it picks</button>' : ''}</nav>`;
+  const suggBody = `${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}`;
   return `<h1>Library</h1>
-    <p class="lede">${needN ? `${needN} playlist${needN === 1 ? '' : 's'} could use a look, listed first. ` : ''}Tap a playlist for its health, sound and shuffle.</p>
-    ${scoreCardHTML(c)}${topHTML}${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}
+    ${linksHTML}
+    ${needN ? `<p class="lede">${needN} playlist${needN === 1 ? '' : 's'} could use a look, listed first.</p>` : ''}
+    ${scoreCardHTML(c)}${suggFoldHTML(suggBody)}
     <div class="plrows">${rows.map(p => plRowHTML(c, p, infos.get(p.id), undecidedIds.has(p.id))).join('')}</div>
-    ${c.soundSearchHTML?.() ?? ''}${footHTML}`;
+    ${c.soundSearchHTML?.() ?? ''}`;
+}
+
+/** Library's suggestions, folded into one line (closed unless opened this session). Every section stays in
+ *  the page, so a tap opens it with nothing to load; '' when there is nothing to suggest. */
+let SUGG_OPEN = false;
+function suggFoldHTML(body) {
+  const n = (body.match(/class="plrow[ "]/g) ?? []).length;
+  if (!n) return '';
+  return `<details class="plfold"${SUGG_OPEN ? ' open' : ''}><summary data-act="lsuggfold"><span class="ttl">Suggestions</span>
+      <span class="tag">${n}</span><span class="plmeta">ideas for your playlists, nothing changes until you tap</span></summary>
+      <div class="plfold-body">${body}</div></details>`;
 }
 
 
 const actions = {
+  /** The Suggestions line: remember open or closed for the next render (the browser toggles it). */
+  lsuggfold() { SUGG_OPEN = !SUGG_OPEN; },
   /** The Score card's Copy results: the same text as the Engine screen's. */
   scorecopy(c) { return c.scoreCopy?.(); },
   /** Tap a playlist: its detail sheet. */
@@ -10857,7 +11052,7 @@ function plShuffle(c, id, mode) {
   c.closePlSheet();
   c.go('shuffle');
 }
-return { suggestionsOf, repeatCount, staleDays, twinsOf, playlistHealth, genreTickSuggestions, coldStartOffers, newGenreOffers, sparkHTML, waitingCounts, rowFacts, attentionOrder, ROW_SCORE_BELOW, tidyFor, fileFirst, knowsYouLine, scoreCardHTML, namesListHTML, nameSheetHTML, sheetHTML, twoGenresHTML, weakRows, weakSheetHTML, weakListHTML, FILL_BAR, FILL_SHOW, fillGateOf, fillHTML, wizardOpen, view, actions };
+return { suggestionsOf, repeatCount, staleDays, twinsOf, playlistHealth, genreTickSuggestions, coldStartOffers, newGenreOffers, sparkHTML, waitingCounts, rowFacts, attentionOrder, ROW_SCORE_BELOW, tidyFor, fileFirst, knowsYouLine, scoreCardHTML, namesListHTML, nameSheetHTML, sheetHTML, twoGenresHTML, weakRows, weakSheetHTML, weakListHTML, FILL_BAR, FILL_SHOW, fillGateOf, fillHTML, wizardOpen, view, suggFoldHTML, actions };
 })();
 /* ---- core/ontology/genres.mjs ---- */
 __mod["core/ontology/genres.mjs"] = (function () {
@@ -12290,6 +12485,222 @@ const actions = {
 };
 return { TOP_N, WINDOWS, windowOf, normTitle, normArtist, genreIndex, genresOf, rankByGenre, topInGenre, lfmPlays, playsOf, view, mount, actions };
 })();
+/* ---- web/screens/vinyl.mjs ---- */
+__mod["web/screens/vinyl.mjs"] = (function () {
+/* On vinyl: which of your albums you can buy on vinyl, and the cheapest copy for sale.
+ *
+ * The album list is your own library: every album with songs in your liked songs or
+ * playlists, most songs first (an album you have eight songs from is one you'd want
+ * on a record before one you have a single track from). Spotify knows nothing about
+ * records, so prices come from the Discogs marketplace, through your own Discogs
+ * token (the same one Settings › What's helping your picks keeps). Without a token
+ * the screen still lists your albums with links that search Discogs and eBay for
+ * the vinyl, cheapest first; it just can't put a price on the row.
+ *
+ * A price is the lowest asking price on Discogs across up to three vinyl pressings
+ * of that album, before postage. The Discogs button opens every vinyl copy for sale,
+ * cheapest first, so the real total (with postage to you) is one tap away.
+ *
+ * view() and the helpers below are pure; fetching lives in web/app/vinyl.js. */
+
+const CHECK_BATCH = 25;
+const PRESSINGS = 3;
+const FRESH_MS = 3 * 24 * 3600 * 1000;
+
+const normArtist = s => String(s ?? '').toLowerCase().replace(/^the\s+/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** "Discovery (Deluxe Edition) - Remastered 2011" → "Discovery": the title a record shop would use. */
+function cleanAlbum(s) {
+  return String(s ?? '')
+    .replace(/\s*[([][^)\]]*(deluxe|remaster|edition|expanded|anniversary|bonus|version|reissue|explicit|clean|mono|stereo)[^)\]]*[)\]]/gi, '')
+    .replace(/\s+-\s+.*\b(deluxe|remaster\w*|edition|expanded|anniversary|version|single|ep)\b.*$/gi, '')
+    .replace(/\s+-\s+(single|ep)$/gi, '')
+    .trim();
+}
+const normAlbum = s => cleanAlbum(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const albumKey = (artist, album) => normArtist(artist) + '|' + normAlbum(album);
+
+/**
+ * Every album in the library, once, most of your songs first.
+ * `topIds` (optional): track ids from your own top songs, which push their albums up.
+ */
+function albumsFromLibrary({ liked = [], playlists = [], isMirror = () => false, topIds = null } = {}) {
+  const by = new Map();
+  const add = t => {
+    if (!t?.id || !t.album || !t.artists?.[0]?.name) return;
+    if (t.albumType === 'compilation') return;           // "Now That's What I Call…" has no one artist to search for
+    const artist = t.artists[0].name, k = albumKey(artist, t.album);
+    if (!normAlbum(t.album)) return;
+    let a = by.get(k);
+    if (!a) by.set(k, a = { key: k, artist, artistId: t.artists[0].id ?? null, album: cleanAlbum(t.album) || t.album,
+      type: t.albumType ?? null, year: String(t.released ?? '').slice(0, 4) || null, art: t.art ?? null, ids: new Set(), top: 0 });
+    if (!a.art && t.art) a.art = t.art;
+    if (a.ids.has(t.id)) return;
+    a.ids.add(t.id);
+    if (topIds?.has(t.id)) a.top++;
+  };
+  for (const t of liked) add(t);
+  for (const p of playlists) { if (!p || isMirror(p)) continue; for (const t of p.tracks ?? []) add(t); }
+  return [...by.values()].map(a => ({ ...a, songs: a.ids.size, ids: undefined }))
+    .sort((a, b) => (b.songs + 3 * b.top) - (a.songs + 3 * a.top) || a.artist.localeCompare(b.artist) || a.album.localeCompare(b.album));
+}
+
+/** The Discogs search for one album's vinyl pressings. */
+function searchParams(a, { loose = false } = {}) {
+  return loose
+    ? { q: `${a.artist} ${a.album}`, type: 'release', format: 'Vinyl', per_page: '10' }
+    : { artist: a.artist, release_title: a.album, type: 'release', format: 'Vinyl', per_page: '10' };
+}
+
+/** Of Discogs' search results, the ones that are this album, and up to `n` pressings to price.
+ *  Pressings of the same master as the best match come first. */
+function pickPressings(results = [], a, n = PRESSINGS) {
+  const want = normAlbum(a.album), who = normArtist(a.artist);
+  const fits = results.filter(r => {
+    const [ra, ...rest] = String(r?.title ?? '').split(' - ');
+    const rt = normAlbum(rest.join(' - ') || ra), rn = normArtist(ra);
+    return r?.id && (rt === want || rt.startsWith(want) || want.startsWith(rt)) && (!rest.length || rn.includes(who) || who.includes(rn));
+  });
+  if (!fits.length) return { masterId: null, ids: [] };
+  const masterId = fits.find(r => r.master_id)?.master_id ?? null;
+  const same = masterId ? fits.filter(r => r.master_id === masterId) : fits;
+  const year = same.map(r => Number(r.year)).filter(Boolean).sort((x, y) => x - y)[0] ?? null;
+  return { masterId, ids: [...new Set(same.map(r => r.id))].slice(0, n), year };
+}
+
+/** The cheapest of several /marketplace/stats answers ({ releaseId, stats }). */
+function cheapest(answers = []) {
+  let best = null, forSale = 0;
+  for (const { releaseId, stats } of answers) {
+    const n = Number(stats?.num_for_sale) || 0;
+    forSale += n;
+    const p = stats?.lowest_price;
+    if (!n || !p || !Number.isFinite(Number(p.value))) continue;
+    if (!best || Number(p.value) < best.value) best = { value: Number(p.value), currency: p.currency ?? 'USD', releaseId };
+  }
+  return { best, forSale };
+}
+
+/** Where to buy: Discogs' vinyl copies cheapest first, and eBay sorted by price + postage. */
+function shopLinks(a, r = null, lang = 'en-GB') {
+  const q = encodeURIComponent(`${a.artist} ${a.album} vinyl`);
+  const discogs = r?.masterId
+    ? `https://www.discogs.com/sell/list?master_id=${encodeURIComponent(r.masterId)}&format=Vinyl&sort=price%2Casc`
+    : r?.releaseId
+      ? `https://www.discogs.com/sell/release/${encodeURIComponent(r.releaseId)}?sort=price%2Casc`
+      : `https://www.discogs.com/search/?q=${encodeURIComponent(`${a.artist} ${a.album}`)}&type=all&format_exact=Vinyl`;
+  return { discogs, ebay: `https://${ebayHost(lang)}/sch/i.html?_nkw=${q}&_sop=15` };
+}
+
+/** The eBay site for the listener's language, so prices and postage are local. */
+function ebayHost(lang = '') {
+  const l = String(lang).toLowerCase();
+  if (l === 'en-gb' || l === 'en-ie') return l === 'en-ie' ? 'www.ebay.ie' : 'www.ebay.co.uk';
+  if (l === 'en-au') return 'www.ebay.com.au';
+  if (l === 'en-ca' || l === 'fr-ca') return 'www.ebay.ca';
+  const two = l.slice(0, 2);
+  return { de: 'www.ebay.de', fr: 'www.ebay.fr', it: 'www.ebay.it', es: 'www.ebay.es', nl: 'www.ebay.nl' }[two] ?? 'www.ebay.com';
+}
+
+function money(p, lang) {
+  if (!p) return '';
+  try { return new Intl.NumberFormat(lang || undefined, { style: 'currency', currency: p.currency || 'USD' }).format(p.value); }
+  catch { return `${p.value.toFixed(2)} ${p.currency ?? ''}`.trim(); }
+}
+
+/** The rows to show, for the filter and order picked. */
+function rowsFor(albums, results, { show = 'all', order = 'songs' } = {}) {
+  let rows = albums.map(a => ({ a, r: results?.[a.key] ?? null }));
+  if (show === 'sale') rows = rows.filter(x => x.r?.price);
+  if (show === 'unchecked') rows = rows.filter(x => !x.r);
+  if (order === 'price') rows.sort((x, y) => (x.r?.price?.value ?? Infinity) - (y.r?.price?.value ?? Infinity));
+  return rows;
+}
+
+function counts(albums, results) {
+  let checked = 0, sale = 0, none = 0;
+  for (const a of albums) { const r = results?.[a.key]; if (!r) continue; checked++; if (r.price) sale++; else if (r.status === 'none') none++; }
+  return { total: albums.length, checked, sale, none };
+}
+
+function rowHTML({ a, r }, c) {
+  const { esc } = c, lang = c.lang ?? 'en-GB';
+  const L = shopLinks(a, r, lang);
+  const thumb = a.art ? `<img class="thumb" src="${esc(a.art)}" alt="" loading="lazy" width="44" height="44">` : '<span class="thumb"></span>';
+  let price;
+  if (!r) price = `<span class="sub">Not checked</span>`;
+  else if (r.status === 'err') price = `<span class="sub" title="${esc(r.err ?? '')}">Couldn’t check</span>`;
+  else if (r.price) price = `<span class="vy-price"><b>${esc(money(r.price, lang))}</b><span class="sub">${r.forSale} for sale</span></span>`;
+  else if (r.status === 'found') price = `<span class="sub">On vinyl · none for sale now</span>`;
+  else price = `<span class="sub">No vinyl found</span>`;
+  const meta = [a.artist, `${a.songs} of your song${a.songs === 1 ? '' : 's'}`, r?.year || a.year].filter(Boolean);
+  return `<div class="row vy-row" data-flip data-key="${esc('vy:' + a.key)}">${thumb}
+    <div class="main"><div class="ttl">${esc(a.album)}</div><div class="sub">${esc(meta.join(' · '))}</div></div>
+    ${price}
+    <div class="acts"><a class="b sm${r?.price ? ' p' : ''}" href="${esc(L.discogs)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on Discogs, cheapest first">Discogs</a>
+      <a class="b sm" href="${esc(L.ebay)}" target="_blank" rel="noopener" aria-label="${esc(a.album)} on eBay, cheapest first">eBay</a></div></div>`;
+}
+
+function view(c) {
+  const { S, VINYL, esc, emptyState, LS } = c;
+  const ib = c.infoBtn ?? (() => '');
+  const info = ib('vinyl', 'On vinyl', `<p>Every album you have songs from, most of your songs first. Prices are the lowest asking price on the Discogs marketplace across up to ${PRESSINGS} vinyl pressings, before postage.</p>
+    <p>The Discogs button opens every vinyl copy for sale, cheapest first, where you can see postage to you. eBay opens a search sorted by price plus postage.</p>
+    <p>Prices need your Discogs token (free, from discogs.com › Settings › Developers). Only artist and album names and your token are sent, to Discogs. Answers are kept on this device for three days.</p>`);
+  const head = `<h1>On vinyl</h1><p class="lede">Which of your albums you can buy on vinyl, and the cheapest copy.${info}</p>`;
+  const albums = c.vinylAlbums();
+  if (!albums.length) return head + emptyState('No albums yet', 'Once your library has loaded, your albums show here.', { compact: true });
+  const token = !!LS.getItem('bf_discogs');
+  const res = VINYL.results ?? {};
+  const n = counts(albums, res);
+  const show = S.vinylShow ?? 'all', order = S.vinylOrder ?? 'songs';
+  const tokenBox = token ? '' : `<div class="note vy-token"><p><b>Add a Discogs token to see prices.</b> It’s free: sign in at Discogs, then Settings › Developers › Generate new token. Until then, the buttons search Discogs and eBay for you.</p>
+      <div class="rowbtns"><input id="vinylTok" aria-label="Discogs personal access token" placeholder="Discogs token" autocomplete="off" spellcheck="false" size="30">
+        <button class="b sm p" data-act="vinyltok">Save and check prices</button>
+        <a class="b sm" href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">Get a token</a></div></div>`;
+  const left = n.total - n.checked;
+  const status = VINYL.busy
+    ? `<p class="hint" role="status">Checking ${esc(VINYL.now ?? '')}… ${VINYL.done ?? 0} of ${VINYL.want ?? 0} <button class="b sm" data-act="vinylstop">Stop</button></p>`
+    : VINYL.err ? `<p class="hint" role="status">${esc(VINYL.err)}</p>` : '';
+  const checkBtn = token && !VINYL.busy && left > 0
+    ? `<button class="b sm p" data-act="vinylcheck">Check ${Math.min(CHECK_BATCH, left)} more</button>`
+    : '';
+  const recheck = token && !VINYL.busy && n.checked ? `<button class="b sm" data-act="vinylrecheck">Re-check prices</button>` : '';
+  const segShow = `<div class="seg" role="group" aria-label="Show">${[['all', 'All', n.total], ['sale', 'For sale', n.sale], ['unchecked', 'Not checked', left]].map(([v, l, k]) =>
+    `<button data-act="vinylshow" data-v="${v}" aria-pressed="${show === v}">${l} <span class="n">${k}</span></button>`).join('')}</div>`;
+  const segOrder = `<div class="seg" role="group" aria-label="Order">${[['songs', 'Most of your songs'], ['price', 'Cheapest']].map(([v, l]) =>
+    `<button data-act="vinylorder" data-v="${v}" aria-pressed="${order === v}">${l}</button>`).join('')}</div>`;
+  const summary = token
+    ? `<p class="hint">${n.checked} of ${n.total} albums checked · <b>${n.sale}</b> on vinyl for sale now${n.none ? ` · ${n.none} with no vinyl found` : ''}</p>`
+    : `<p class="hint">${n.total} albums in your library</p>`;
+  const page = S.vinylPage ?? 60;
+  const rows = rowsFor(albums, res, { show, order });
+  const more = rows.length > page ? `<div class="rowbtns"><button class="b sm" data-act="vinylmore">Show ${Math.min(60, rows.length - page)} more</button></div>` : '';
+  return `${head}${tokenBox}${summary}<div class="rowbtns">${checkBtn}${recheck}</div>${status}${segShow}${segOrder}
+    <div class="rows vy-list">${rows.slice(0, page).map(x => rowHTML(x, c)).join('')
+      || emptyState('Nothing here', show === 'sale' ? 'None of the albums checked so far has a vinyl copy for sale. Check more.' : 'Every album has been checked.', { compact: true })}</div>${more}`;
+}
+
+function mount(c) { c.vinylEnsure?.(); }
+
+const actions = {
+  vinylshow(c, el) { c.S.vinylShow = el.dataset.v; c.S.vinylPage = 60; c.render(); },
+  vinylorder(c, el) { c.S.vinylOrder = el.dataset.v; c.render(); },
+  vinylmore(c) { c.S.vinylPage = (c.S.vinylPage ?? 60) + 60; c.render(); },
+  vinylcheck(c) { c.vinylCheck(CHECK_BATCH); },
+  vinylrecheck(c) { c.vinylCheck(CHECK_BATCH, { again: true }); },
+  vinylstop(c) { c.vinylStop(); },
+  vinyltok(c) {
+    const v = (c.$('#vinylTok')?.value ?? '').trim();
+    if (!v) return;
+    c.LS.setItem('bf_discogs', v);
+    c.toast('Discogs token saved.');
+    c.render();
+    c.vinylCheck(CHECK_BATCH);
+  },
+};
+return { CHECK_BATCH, PRESSINGS, FRESH_MS, normArtist, cleanAlbum, normAlbum, albumKey, albumsFromLibrary, searchParams, pickPressings, cheapest, shopLinks, ebayHost, money, rowsFor, counts, view, mount, actions };
+})();
 /* ---- web/screens/discover.mjs ---- */
 __mod["web/screens/discover.mjs"] = (function () {
 const { radarView, radarActions, radarMount, newReleaseCount } = __mod["web/screens/radar.mjs"];
@@ -12335,7 +12746,7 @@ function pickRowsHTML(ctx, d, at) {
       </span></div>`;
   }).join('');
   return `<section class="drows" aria-labelledby="drows-h">
-    <div class="plsugg-head"><h2 id="drows-h">All ${d.length} picks</h2><span class="hint">▶ plays a 30-second preview here</span></div>
+    <div class="plsugg-head"><h2 id="drows-h">All ${d.length} picks</h2><span class="hint">▶ previews</span></div>
     <div class="plrows">${rows}</div></section>`;
 }
 
@@ -12343,7 +12754,7 @@ function pickRowsHTML(ctx, d, at) {
 function fitHow(best) {
   return best?.via === 'seed' ? 'sounds right at home next to its tracks, the playlist this radio is from'
     : best?.via === 'sound' ? 'by how it sounds next to what you filed there'
-    : 'ranked by the same model the file queue uses';
+    : '';
 }
 
 /** "Add to another playlist": every playlist you own, the pick's suggestions first, then the rest A to Z.
@@ -12418,7 +12829,6 @@ function view(ctx) {
   const best = (t.suggest ?? [])[0];
   return head + discSoundLine() + `<div class="counter disccount">
       <span class="discvia">${i+1} of ${d.length}</span>
-      <span>from ${esc(S.discoverFrom)}</span>
     </div>
     <div class="wide2 discwide"><div class="w-main"><div class="deck">
       <div class="card disc">
@@ -12443,7 +12853,7 @@ function view(ctx) {
         ${(t.tags??[]).length ? tagChips(t.tags, t.thinData) : ''}
         ${best ? `<button class="fitcall discadd" data-act="dfile" data-dfile="${esc(best.id)}">
             <span class="mid"><span class="nm">Add to ${esc(best.name)}</span>
-              <span class="ax">${best.axis ? `<b>${esc(best.axis)}</b> playlist · ` : ''}${fitHow(best)}</span>${pickEvidence(best)}</span>
+              <span class="ax">${[best.axis ? `<b>${esc(best.axis)}</b> playlist` : '', fitHow(best)].filter(Boolean).join(' · ')}</span>${pickEvidence(best)}</span>
             ${pickBand(best)}<span class="sc">${fitWord(best.score)}</span>
           </button>` : ''}
         ${(t.suggest??[]).length > 1 ? `<div class="picks">${t.suggest.slice(1,3).map((sg,n)=>
@@ -12460,9 +12870,11 @@ function view(ctx) {
           <button class="b sm" data-act="dnav" data-dnav="-1" ${i===0?'disabled':''}>← Back</button>
           <button class="b sm" data-act="dpass" data-dpass="${esc(t.id)}" title="Not for me: this artist won't be offered again">Not for me</button>
           <button class="b sm" data-act="like" data-like="${esc(t.id)}">Like</button>
-          <a class="b sm" href="https://open.spotify.com/track/${esc(t.id)}" target="_blank" rel="noopener">Open</a>
-          <select data-act="discAnyPl" id="discAnyPl" aria-label="Add to another playlist"><option value="">Add to another playlist…</option>${menu}</select>
         </div>
+        <details class="cardmore discxtra"><summary aria-label="More: open in Spotify, or add to another playlist" title="More">\u22EF</summary>
+          <div class="rowbtns"><a class="b sm" href="https://open.spotify.com/track/${esc(t.id)}" target="_blank" rel="noopener">Open in Spotify</a>
+            <select data-act="discAnyPl" id="discAnyPl" aria-label="Add to another playlist"><option value="">Add to another playlist…</option>${menu}</select></div>
+        </details>
       </div>
     </div></div>
     <div class="w-rail">${pickRowsHTML(ctx, d, i)}</div></div>`;
@@ -12590,7 +13002,7 @@ function gapsSoundSection(c) {
   const eng = engineGenreRows(c);
   if (!S && !eng) return '';
   if (!S) return `<h2 class="newsec">By sound</h2>
-    <p class="why">Groups the Engine found among your unfiled tracks. Only suggestions: nothing is made until you tap.</p>
+    <p class="why">Unfiled tracks that sit together. Nothing is made until you tap.</p>
     <div class="rows newrows">${eng}</div>`;
   const made = name => GAPS.made.has(String(name).toLowerCase());
   const hybrids = S.hybrids.map((h, i) => proposalCard(c, { ...h, kind: 'hybrid', i, done: made(h.name) })).join('');
@@ -12598,8 +13010,7 @@ function gapsSoundSection(c) {
   const picks = S.pick.map((p, i) => proposalCard(c, { ...p, kind: 'pick', i,
     filedTo: p.between.filter((x, k) => GAPS.filed.has(`p${i}:${k}`)).map(x => x.name) })).join('');
   return `<h2 class="newsec">By sound</h2>
-    <p class="why">From listening to your unfiled tracks and comparing them with your own genre playlists. Only
-      suggestions: nothing is made or added until you tap.</p>
+    <p class="why">Unfiled tracks grouped by how they sound. Nothing is made until you tap.</p>
     <div class="rows newrows">${hybrids}${orphans}${eng}${picks}</div>`;
 }
 
@@ -12646,17 +13057,13 @@ function gapsSections(c) {
   // The untagged note went (§7.7 C6, provisional): the backlog groups at the bottom are where those tracks show.
   return { card: '', sections: [
     { title: 'Genres with no playlist', rows: gapRows,
-      why: `Music you've liked or filed somewhere else, in a genre none of your genre playlists is for.
-      Genres nothing covers come first, then ones a broader playlist could take; what you're playing at the
-      moment comes before both.`,
+      why: `Music you have in a genre none of your playlists is for.`,
       none: `every genre you have ${BetterfyGaps.MIN_GAP} or more unfiled tracks of already has a playlist` },
     // Only when there is one: a library without any reads exactly as it did before.
     ...(scatterRows ? [{ title: 'Genres mixed into other playlists', rows: scatterRows,
-      why: `A genre none of your playlists is named for, filed a few tracks at a time into others. Making one
-      copies those tracks into a new playlist; the playlists they are in now stay as they are.` }] : []),
+      why: `A genre spread a few tracks at a time across other playlists. Those stay as they are.` }] : []),
     { title: 'Playlists that are two genres', rows: splitRows,
-      why: `A genre playlist whose tracks split into two genres, each a real share of it. Making one
-      copies those tracks into a new playlist and leaves the original alone.`,
+      why: `A genre playlist that is really two. The original stays as it is.`,
       none: 'none of your genre playlists is two genres at once' },
   ] };
 }
@@ -12854,7 +13261,7 @@ Object.assign(globalThis, __mod["core/review/autoscore.mjs"]);
 Object.assign(globalThis, __mod["core/measure/diary.mjs"]);
 Object.assign(globalThis, __mod["web/ui/sound.mjs"]);
 Object.assign(globalThis, __mod["web/app/patch.mjs"]);
-globalThis.BetterfyScreens = { home: __mod["web/screens/home.mjs"], history: __mod["web/screens/history.mjs"], inbox: __mod["web/screens/inbox.mjs"], engine: __mod["web/screens/engine.mjs"], sources: __mod["web/screens/sources.mjs"], tidy: __mod["web/screens/tidy.mjs"], helpers: __mod["web/screens/helpers.mjs"], settings: __mod["web/screens/settings.mjs"], lists: __mod["web/screens/lists.mjs"], shuffle: __mod["web/screens/shuffle.mjs"], top: __mod["web/screens/top.mjs"], discover: __mod["web/screens/discover.mjs"], new: __mod["web/screens/new.mjs"] };
+globalThis.BetterfyScreens = { home: __mod["web/screens/home.mjs"], history: __mod["web/screens/history.mjs"], inbox: __mod["web/screens/inbox.mjs"], engine: __mod["web/screens/engine.mjs"], sources: __mod["web/screens/sources.mjs"], tidy: __mod["web/screens/tidy.mjs"], helpers: __mod["web/screens/helpers.mjs"], settings: __mod["web/screens/settings.mjs"], lists: __mod["web/screens/lists.mjs"], shuffle: __mod["web/screens/shuffle.mjs"], top: __mod["web/screens/top.mjs"], vinyl: __mod["web/screens/vinyl.mjs"], discover: __mod["web/screens/discover.mjs"], new: __mod["web/screens/new.mjs"] };
 /* =============================================================== */
 
 const $ = s => document.querySelector(s);
@@ -12939,7 +13346,7 @@ const store = (() => {
 /* Which slices repaint which screen. `ui.<screen>` always repaints that screen
  * (and only it); the shared slices are listed here. A screen not listed for a
  * slice ignores it. */
-const STORE_SCREENS = ['inbox', 'tidy', 'new', 'discover', 'shuffle', 'lists', 'engine', 'history', 'sources', 'top'];
+const STORE_SCREENS = ['inbox', 'tidy', 'new', 'discover', 'shuffle', 'lists', 'engine', 'history', 'sources', 'top', 'vinyl'];
 const STORE_WATCH = {
   lib:     STORE_SCREENS,
   reports: STORE_SCREENS,
@@ -13254,7 +13661,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-17-0112';
+const BUILD = '2026-12-18-1509';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13592,7 +13999,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-17-0112', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-18-1509', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -14502,7 +14909,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-17-0112');
+    const w = new Worker('reports-worker.js?v=2026-12-18-1509');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -14591,14 +14998,14 @@ function moreButton(key, total) {
 // screen from Wave F until 2026-11-18, when it went back to Settings (owner's ask)
 // and Library kept one line of its score.
 const TABS = ['inbox','tidy','discover','lists'];
-const VORDER = [...TABS, 'new', 'shuffle', 'top'];
+const VORDER = [...TABS, 'new', 'shuffle', 'top', 'vinyl'];
 // The five colours of the mark, one per screen — see the [data-v=…] rules in
 // the stylesheet, which have to agree with this.
-const VHUE = { inbox:'m0', tidy:'m1', discover:'m3', lists:'m4', new:'m2', shuffle:'m4', top:'m3', engine:'m2' };
+const VHUE = { inbox:'m0', tidy:'m1', discover:'m3', lists:'m4', new:'m2', shuffle:'m4', top:'m3', vinyl:'m2', engine:'m2' };
 const VTITLE = { inbox:'File', tidy:'Tidy', discover:'Discover', lists:'Library',
-                 new:'New playlists', shuffle:'Shuffle', top:'Top songs', engine:'How it picks' };
+                 new:'New playlists', shuffle:'Shuffle', top:'Top songs', vinyl:'On vinyl', engine:'How it picks' };
 // Screens that sit under another tab on the bar.
-const TAB_OF = { new:'lists', shuffle:'lists', top:'lists' };
+const TAB_OF = { new:'lists', shuffle:'lists', top:'lists', vinyl:'lists' };
 const tabOf = v => TAB_OF[v] ?? v;
 // Old screen names and where they went: Home became File; Sources and History
 // became sections of the Settings sheet, and so did Engine. go() and the router use it.
@@ -17225,6 +17632,104 @@ function topPicks() {
 const topWeights = () => (typeof LISTENING_CACHE !== 'undefined' ? LISTENING_CACHE?.weights : null) ?? null;
 /** Plays the device's listening diary has recorded (another part of the app), or none. */
 const topDiary = days => { try { return typeof diaryCounts === 'function' ? diaryCounts({ days }) : null; } catch { return null; } };
+/* ---------- On vinyl: the fetch half (screen: web/screens/vinyl.mjs) ----------
+ * Your albums come from LIB (liked songs and playlists), nothing new from Spotify.
+ * Prices come from Discogs with your own token: one search per album for its vinyl
+ * pressings, then /marketplace/stats for up to three of them. Discogs allows 60
+ * requests a minute with a token, so calls are spaced ~1.1 s apart (as sync-tags.js
+ * does) and a check runs a batch at a time, only when you tap. Answers are kept in
+ * IndexedDB ('vinyl') for three days. Optional and silent for anyone without a token. */
+const VINYL = { results: null, busy: false, stop: false, err: null, now: null, done: 0, want: 0 };
+let VINYL_ALBUMS = { lib: null, n: -1, top: null, list: [] };
+
+function vinylAlbums() {
+  if (!LIB) return [];
+  const V = BetterfyScreens.vinyl;
+  const n = (LIB.liked?.length ?? 0) + (LIB.playlists?.length ?? 0);
+  const topData = typeof TOP !== 'undefined' ? TOP.data : null;
+  if (VINYL_ALBUMS.lib === LIB && VINYL_ALBUMS.n === n && VINYL_ALBUMS.top === topData) return VINYL_ALBUMS.list;
+  const topIds = topData ? new Set(Object.values(topData).flat().map(t => t?.id).filter(Boolean)) : null;
+  const list = V.albumsFromLibrary({ liked: LIB.liked ?? [], playlists: LIB.playlists ?? [],
+    isMirror: p => (typeof isMirrorPlaylist === 'function' ? isMirrorPlaylist(p) : false), topIds });
+  VINYL_ALBUMS = { lib: LIB, n, top: topData, list };
+  return list;
+}
+
+let VINYL_LOADING = null;
+function vinylEnsure() {
+  if (VINYL.results || VINYL_LOADING) return;
+  VINYL_LOADING = idb.get('vinyl').then(c => {
+    const now = Date.now(), fresh = {};
+    for (const [k, r] of Object.entries(c?.v === 1 ? c.results ?? {} : {}))
+      if (r && now - (r.at ?? 0) < BetterfyScreens.vinyl.FRESH_MS && r.status !== 'err') fresh[k] = r;
+    VINYL.results = fresh;
+  }).catch(() => { VINYL.results = {}; }).finally(() => { store.touch('ui.vinyl'); });
+  // Your top songs nudge the albums you play most up the list, if they're cheap to get.
+  if (typeof topEnsure === 'function') topEnsure();
+}
+
+const vinylSave = () => idb.set('vinyl', { v: 1, results: VINYL.results ?? {} }).catch(() => {});
+
+async function discogsGet(path, params, token) {
+  for (let tries = 0; tries < 3; tries++) {
+    const r = await fetch('https://api.discogs.com' + path + (params ? '?' + new URLSearchParams(params) : ''),
+      { headers: { Authorization: 'Discogs token=' + token } });
+    await new Promise(res => setTimeout(res, 1100));
+    if (r.status === 429) { await new Promise(res => setTimeout(res, 30000)); continue; }
+    if (r.status === 401 || r.status === 403) throw Object.assign(new Error('Discogs didn’t accept the token. Check it in Settings › What’s helping your picks.'), { fatal: true });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('Discogs answered ' + r.status);
+    return r.json();
+  }
+  throw new Error('Discogs is busy, try again in a minute.');
+}
+
+async function vinylLookup(a, token) {
+  const V = BetterfyScreens.vinyl;
+  let s = await discogsGet('/database/search', V.searchParams(a), token);
+  let pick = V.pickPressings(s?.results ?? [], a);
+  if (!pick.ids.length) {
+    s = await discogsGet('/database/search', V.searchParams(a, { loose: true }), token);
+    pick = V.pickPressings(s?.results ?? [], a);
+  }
+  if (!pick.ids.length) return { at: Date.now(), status: 'none' };
+  const answers = [];
+  for (const id of pick.ids) {
+    if (VINYL.stop) break;
+    answers.push({ releaseId: id, stats: await discogsGet('/marketplace/stats/' + id, null, token) });
+  }
+  const { best, forSale } = V.cheapest(answers);
+  return { at: Date.now(), status: 'found', masterId: pick.masterId, releaseId: best?.releaseId ?? pick.ids[0],
+    price: best ? { value: best.value, currency: best.currency } : null, forSale, year: pick.year ? String(pick.year) : null };
+}
+
+/** Check the next `n` albums not yet checked (or, with `again`, the oldest answers first). */
+async function vinylCheck(n, { again = false } = {}) {
+  const token = LS.getItem('bf_discogs');
+  if (!token || VINYL.busy) return;
+  if (!VINYL.results) { vinylEnsure(); await VINYL_LOADING; }
+  const albums = vinylAlbums(), res = VINYL.results;
+  const queue = again
+    ? albums.filter(a => res[a.key]).sort((x, y) => res[x.key].at - res[y.key].at).slice(0, n)
+    : albums.filter(a => !res[a.key]).slice(0, n);
+  Object.assign(VINYL, { busy: true, stop: false, err: null, done: 0, want: queue.length });
+  store.touch('ui.vinyl');
+  try {
+    for (const a of queue) {
+      if (VINYL.stop) break;
+      VINYL.now = a.album;
+      store.touch('ui.vinyl');
+      try { res[a.key] = await vinylLookup(a, token); }
+      catch (e) { if (e.fatal) throw e; res[a.key] = { at: Date.now(), status: 'err', err: e.message }; }
+      VINYL.done++;
+      vinylSave();
+      store.touch('ui.vinyl');
+    }
+  } catch (e) { VINYL.err = e.message; }
+  finally { VINYL.busy = false; VINYL.now = null; vinylSave(); store.touch('ui.vinyl'); }
+}
+
+function vinylStop() { VINYL.stop = true; }
 /** Release styles for an artist Last.fm has nothing on at all — never called
  *  otherwise, since a real Last.fm tag always wins outright. */
 /* ---------- giving a tag back ----------
@@ -18200,7 +18705,8 @@ const VIEWS = { inbox:screenView('home'), tidy:screenView('tidy'), discover:scre
                 lists:screenView('lists'),
                 new:() => libBack('new') + screenView('new')(),
                 shuffle:() => libBack('shuffle') + screenView('shuffle')(),
-                top:() => libBack('top') + screenView('top')() };
+                top:() => libBack('top') + screenView('top')(),
+                vinyl:() => libBack('vinyl') + screenView('vinyl')() };
 /**
  * Re-draw the current screen. `dir` is only passed when the screen changed:
  * +1 came from a swipe or tap moving forwards, -1 backwards, and the new
@@ -18676,7 +19182,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-17-0112';
+    s.src = 'engine.js?v=2026-12-18-1509';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -18698,7 +19204,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-17-0112');
+    const w = new Worker('engine-worker.js?v=2026-12-18-1509');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19502,7 +20008,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-17-0112';
+    s.src = 'audio.js?v=2026-12-18-1509';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -19556,7 +20062,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-17-0112', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1509', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -20955,7 +21461,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-17-0112', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1509', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;
@@ -20979,6 +21485,12 @@ try {
   });
 } catch { /* no connection API: the listener is asked instead */ }
 
+/** A stop reason short enough to read: no web addresses (a failed model load names its CDN file), first clause, 80 characters. */
+function shortReason(r) {
+  const t = String(r).replace(/\s*https?:\/\/\S+/g, '').replace(/:\s*Failed to fetch.*$/i, '').trim();
+  return t.length > 80 ? t.slice(0, 79).trimEnd() + '…' : t;
+}
+
 function audioPanelHTML() {
   const set = audioSettings();
   const vm = AUDIO.vm ?? { state: set.on ? 'paused' : 'off', done: 0, total: 0, missed: {}, heard: 0 };
@@ -20997,7 +21509,7 @@ function audioPanelHTML() {
     : vm.reason === 'waiting for Wi-Fi' ? 'Paused: waiting for Wi-Fi.'
     : vm.reason === 'offline' ? 'Paused: offline.'
     : vm.state === 'done' ? 'Up to date for this scope.'
-    : vm.state === 'paused' ? `Stopped${vm.reason && vm.reason !== 'stopped' ? ': ' + esc(vm.reason) : ''}. It carries on where it left off.`
+    : vm.state === 'paused' ? `Stopped${vm.reason && vm.reason !== 'stopped' ? ': ' + esc(shortReason(vm.reason)) : ''}. It carries on where it left off.`
     : 'Ready.';
   const state = !set.on ? ['idle', 'Off'] : running ? ['ok', 'Listening'] : vm.state === 'done' ? ['ok', 'Up to date'] : ['idle', 'Paused'];
   const lib = libTrackCount(), heard = (typeof listenHeard === 'function' ? listenHeard() : 0) || vm.heard || 0;
@@ -21006,7 +21518,7 @@ function audioPanelHTML() {
   return `<div id="audioPanel" class="lp">
     <p class="lp-state"><span class="tag ${state[0]}">${state[1]}</span>
       <span class="lp-heard">${heard ? `Heard ${heard.toLocaleString()}${lib >= heard ? ` of ${lib.toLocaleString()}` : ''} track${(lib >= heard ? lib : heard) === 1 ? '' : 's'} so far.` : 'Nothing heard yet.'}</span></p>
-    <p class="srcline">Places tracks by how they sound against your own playlists, not only by tags. It is on unless you untick it.${infoBtn('listen', 'Listening', `<p>Betterfy listens to a 20-second sample of each track (two short windows of Deezer’s
+    <p class="srcline">Places tracks by how they sound against your own playlists, not only by tags.${infoBtn('listen', 'Listening', `<p>Betterfy listens to a 20-second sample of each track (two short windows of Deezer’s
       30-second preview, found by the track’s ISRC) and remembers what it sounds like. The audio is never stored, only a
       ~2.5 KB summary on this device. Switching it on downloads the listening model once (about 37 MB),
       then about 330 KB per track. “What I’m playing + unfiled” also hears up to 20 tracks from each genre
@@ -21724,6 +22236,9 @@ Object.assign(SCREEN_CTX, {
 // Top songs (web/screens/top.mjs): your own top tracks by genre; the fetch is app/topsongs.js.
 SCREEN_CTX.top = () => ({ S, LS, TOP, esc, $, emptyState, thumbHTML, toast, render, playFrom, gapsCreate,
   topEnsure, topLfm, topIndex, topPicks, topWeights, diaryCounts: topDiary });
+// On vinyl (web/screens/vinyl.mjs): your albums on vinyl and the cheapest copy; the fetch is app/vinyl.js.
+SCREEN_CTX.vinyl = () => ({ S, LS, VINYL, esc, $, emptyState, toast, render, vinylAlbums, vinylEnsure, vinylCheck, vinylStop,
+  lang: globalThis.navigator?.language || 'en-GB' });
 SCREEN_CTX.shuffle = () => ({ S, LIB, LS, esc, emptyState, isMirrorPlaylist, dedupe, spacedShuffle, shuffleStats, rnd, artistOf,
   mixHeardIn, shuffleMix, shuffleOrder, flowReady, flowNear, rediscoverKick, MIX_MODES, MIX_PAGE, paged, sp, plCall, chunk, logAction, toast, render, syncAllSongsPlaylist,
   get skeleton() { return typeof skeleton === 'function' ? skeleton : undefined; },
@@ -21806,6 +22321,8 @@ const DATA_KEYS = [
   { where:'local', key:'bf_mergesplit', name:'Merge and split offers', group:'Your library', why:'Which merge and split offers (twin playlists, playlists that are two genres) were shown, dismissed or made, and when. Counts only, kept here and never sent.' },
   { where:'local', key:'bf_onb_done', name:'First steps done', group:'Your library', why:'That you have finished the first-run steps on File.' },
 
+  { where:'idb', key:'vinyl', name:'On vinyl: prices', group:'Your library', why:'For each album you checked on On vinyl: whether Discogs has it on vinyl, the cheapest asking price and how many are for sale, kept for three days.' },
+
   // --- release radar (Discover) ---
   { where:'idb', key:'radar:artist:', prefix:true, name:'Radar: per artist', group:'Release radar', why:'Per artist in your library: when the radar last asked Spotify about their releases and the date of their newest, so it only asks again when one is due.' },
   { where:'idb', key:'radar:release:', prefix:true, name:'Radar: releases found', group:'Release radar', why:'Each release the radar found by an artist in your library (name, date, cover link, track list where it was read), with whether you own it and whether it is a reissue.' },
@@ -21872,7 +22389,7 @@ const DATA_SERVICES = [
   { name:'Wikidata', what:'Spotify artist ids, in batches, to find genres and MusicBrainz ids. No key.' },
   { name:'ListenBrainz', what:'MusicBrainz artist ids, for similar artists. No key.' },
   { name:'Deezer', what:'Track ISRCs, to find related artists and, when Listening is on, the 30-second previews it listens to on this device. No key.' },
-  { name:'Discogs', what:'Artist names and your token, only if you saved a Discogs token.' },
+  { name:'Discogs', what:'Artist names and your token, only if you saved a Discogs token. Album names too, when you check prices on On vinyl.' },
   { name:'Firestore (shared tags)', what:'An artist\'s Spotify id and tags, when you fetched tags the shipped table lacks. Nothing about you.' },
   { name:'Firestore (sync)', what:'Only if you link devices: your feedback, tag corrections, playlist types and sound-group names, under a random group id.' },
   { name:'Google reCAPTCHA', what:'Only when the shared tag table has App Check switched on: the reCAPTCHA check that proves a tag contribution comes from this page.' },
@@ -22179,7 +22696,8 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 });
 /* ---------- the shell: four tabs and the Settings sheet (docs/archive/BUILD-5-PLAN.md §4.1, UI-D) ----------
  * File, Tidy, Discover and Library are the tabs. Everything else is the Settings
- * sheet, one list of collapsible sections (web/screens/settings.mjs has the order,
+ * sheet, one list of collapsible sections (web/screens/settings.mjs has the order; since
+ * REDESIGN-PLAN R5b the score, helpers, data and requests sit behind one "Advanced" line in #uhAdv;
  * the words and the markup): Your score & how it picks, Listening, What's helping
  * your picks, Your data, History, Appearance, About & updates, then Disconnect.
  * Each shows a one-line status while closed. The first five are drawn here from the
@@ -22323,14 +22841,22 @@ function uhBody(id) {
   }
 }
 
-function underHoodHTML() {
+function underHoodHTML(adv = false) {
   const sums = uhSummaries(), M = SCREEN_MODS.settings;
-  return M.SECTIONS.filter(x => !x.fixed).map(x => {
+  return M.SECTIONS.filter(x => !x.fixed && !!x.advanced === adv).map(x => {
     const open = uhIsOpen(x.id);
     let body = '';
     if (open) { try { body = uhBody(x.id); } catch (e) { body = `<p class="hint">Couldn’t draw this: ${esc(e.message)}</p>`; } }
     return M.sectionHTML({ id: x.id, title: x.title, summary: sums[x.id], open, body, mod: x.mod, esc });
   }).join('');
+}
+
+/** The "Advanced" line and, while it is open, the sections behind it (REDESIGN-PLAN R5b). */
+function underHoodAdvHTML() {
+  const M = SCREEN_MODS.settings;
+  if (!M.advancedHeadHTML) return '';
+  return `<div class="uh uhadv${S.uhAdv ? ' open' : ''}">${M.advancedHeadHTML({ open: !!S.uhAdv })}
+    ${S.uhAdv ? `<div class="uhadvbody" id="uhAdvBody">${underHoodHTML(true)}</div>` : ''}</div>`;
 }
 
 /** Refresh only the closed lines, in place: listening ticks every few seconds and must not repaint a section. */
@@ -22361,8 +22887,9 @@ function underHoodRefresh() {
   const host = $('#uhBody');
   if (!host || !settingsOpen()) return;
   const scroller = host.closest('.settings-body'), top = scroller?.scrollTop ?? 0;
-  const focusId = document.activeElement?.closest?.('#uhBody') ? document.activeElement.id : '';
+  const focusId = document.activeElement?.closest?.('#uhBody, #uhAdv') ? document.activeElement.id : '';
   host.innerHTML = underHoodHTML();
+  const adv = $('#uhAdv'); if (adv) adv.innerHTML = underHoodAdvHTML();
   uhSyncFixed();
   if (scroller) scroller.scrollTop = top;
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
@@ -22380,7 +22907,8 @@ async function underHoodOpen() {
 
 /** Open the Settings sheet on one of its sections (or just open it with none). */
 function openUnderHood(section) {
-  if (section && SCREEN_MODS.settings?.SECTIONS.some(x => x.id === section)) { uhSet().add(section); S.uhOpen = section; S.uhJump = true; }
+  const sec = section && SCREEN_MODS.settings?.SECTIONS.find(x => x.id === section);
+  if (sec) { uhSet().add(section); S.uhOpen = section; S.uhJump = true; if (sec.advanced) S.uhAdv = true; }
   if (settingsOpen()) underHoodOpen(); else openSettings(true);
 }
 
@@ -22389,6 +22917,12 @@ document.addEventListener('click', guard(async e => {
   if (sc) {   // "See results": the Score card inside the open score section
     const h = [...document.querySelectorAll('[data-uh="engine"] h2')].find(x => /any better/i.test(x.textContent));
     h?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    return;
+  }
+  if (e.target.closest?.('[data-uhadv]')) {   // the Advanced line
+    S.uhAdv = !S.uhAdv;
+    await underHoodOpen();
+    document.getElementById('uh-adv-h')?.focus({ preventScroll: true });
     return;
   }
   const t = e.target.closest?.('[data-uhtoggle]');
@@ -22675,13 +23209,16 @@ document.addEventListener('keydown', e => {
   if (e.key.toLowerCase()==='u') fire(SCREEN_MODS.inbox.actions.unlikekey(screenCtx('inbox')));
 });
 
+/** A repeat's versions side by side (lighter Tidy, 2026-12-18): Length and Album always, Release and Date only
+ *  when they differ, and no ISRC column (the row's own line says when only the recording id differs). */
 function cmpTable(o) {
   const d = f => new Set(o.map(x=>x[f])).size > 1;
-  const [dD,dT,dR,dI] = ['dur','albumType','released','isrc'].map(d);
-  return `<table class="cmp"><thead><tr><th>Length</th><th>Release</th><th>Date</th><th>ISRC</th><th>Album</th></tr></thead><tbody>
-    ${o.map(x=>`<tr><td class="mono ${dD?'differs':''}">${esc(x.dur)}</td><td class="${dT?'differs':''}">${esc(x.albumType??'—')}</td>
-    <td class="mono ${dR?'differs':''}">${esc((x.released??'').slice(0,10))}</td><td class="mono ${dI?'differs':''}">${esc(x.isrc??'—')}</td>
-    <td>${esc(x.album)}</td></tr>`).join('')}</tbody></table>`;
+  const cols = [['Length', x => esc(x.dur), 'mono', d('dur')],
+    ...(d('albumType') ? [['Release', x => esc(x.albumType??'—'), '', true]] : []),
+    ...(d('released') ? [['Date', x => esc((x.released??'').slice(0,10)), 'mono', true]] : []),
+    ['Album', x => esc(x.album), '', false]];
+  return `<table class="cmp"><thead><tr>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead><tbody>
+    ${o.map(x=>`<tr>${cols.map(([,v,cls,diff])=>`<td class="${[cls, diff?'differs':''].filter(Boolean).join(' ')}">${v(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
 /* Keyboard paths beyond File (BUILD-6 A1 / D7). inbox-actions.js keeps File's own keys and

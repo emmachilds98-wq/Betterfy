@@ -22,10 +22,11 @@
   .dfit{color:var(--ink-2)}
   .dacts{display:flex; gap:6px; flex:none}
   .dacts .dadd{max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  /* Phone: one line per pick (2026-12-18). Like stays on the card above; the row keeps "+ playlist". */
   @media (max-width:520px){
-    .drow{flex-wrap:wrap}
-    .dacts{width:100%; padding-left:56px}
-    .dacts .dadd{max-width:none; flex:1}
+    .drow{gap:10px; padding:8px 10px}
+    .dacts [data-act="like"], .dacts .b[disabled]{display:none}
+    .dacts .dadd{max-width:118px}
   }
 
 /* L3: Discover's two-way switch, its toolbar and the card's rows (no inline styles). */
@@ -39,4 +40,5 @@
   .fitcall.discadd .nm{font-size:16.5px; font-weight:700}
   .discnav{margin-top:16px}
   .discmore{margin-top:10px}
+  .discxtra{margin-top:6px}
   @media (max-width:520px){ .discside{display:flex} .discside>button{flex:1} }

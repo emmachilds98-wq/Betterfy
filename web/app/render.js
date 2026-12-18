@@ -8,7 +8,8 @@ const VIEWS = { inbox:screenView('home'), tidy:screenView('tidy'), discover:scre
                 lists:screenView('lists'),
                 new:() => libBack('new') + screenView('new')(),
                 shuffle:() => libBack('shuffle') + screenView('shuffle')(),
-                top:() => libBack('top') + screenView('top')() };
+                top:() => libBack('top') + screenView('top')(),
+                vinyl:() => libBack('vinyl') + screenView('vinyl')() };
 /**
  * Re-draw the current screen. `dir` is only passed when the screen changed:
  * +1 came from a swipe or tap moving forwards, -1 backwards, and the new

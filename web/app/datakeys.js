@@ -62,6 +62,8 @@ const DATA_KEYS = [
   { where:'local', key:'bf_mergesplit', name:'Merge and split offers', group:'Your library', why:'Which merge and split offers (twin playlists, playlists that are two genres) were shown, dismissed or made, and when. Counts only, kept here and never sent.' },
   { where:'local', key:'bf_onb_done', name:'First steps done', group:'Your library', why:'That you have finished the first-run steps on File.' },
 
+  { where:'idb', key:'vinyl', name:'On vinyl: prices', group:'Your library', why:'For each album you checked on On vinyl: whether Discogs has it on vinyl, the cheapest asking price and how many are for sale, kept for three days.' },
+
   // --- release radar (Discover) ---
   { where:'idb', key:'radar:artist:', prefix:true, name:'Radar: per artist', group:'Release radar', why:'Per artist in your library: when the radar last asked Spotify about their releases and the date of their newest, so it only asks again when one is due.' },
   { where:'idb', key:'radar:release:', prefix:true, name:'Radar: releases found', group:'Release radar', why:'Each release the radar found by an artist in your library (name, date, cover link, track list where it was read), with whether you own it and whether it is a reissue.' },
@@ -128,7 +130,7 @@ const DATA_SERVICES = [
   { name:'Wikidata', what:'Spotify artist ids, in batches, to find genres and MusicBrainz ids. No key.' },
   { name:'ListenBrainz', what:'MusicBrainz artist ids, for similar artists. No key.' },
   { name:'Deezer', what:'Track ISRCs, to find related artists and, when Listening is on, the 30-second previews it listens to on this device. No key.' },
-  { name:'Discogs', what:'Artist names and your token, only if you saved a Discogs token.' },
+  { name:'Discogs', what:'Artist names and your token, only if you saved a Discogs token. Album names too, when you check prices on On vinyl.' },
   { name:'Firestore (shared tags)', what:'An artist\'s Spotify id and tags, when you fetched tags the shipped table lacks. Nothing about you.' },
   { name:'Firestore (sync)', what:'Only if you link devices: your feedback, tag corrections, playlist types and sound-group names, under a random group id.' },
   { name:'Google reCAPTCHA', what:'Only when the shared tag table has App Check switched on: the reCAPTCHA check that proves a tag contribution comes from this page.' },
