@@ -38,6 +38,7 @@ const DATA_KEYS = [
   { where:'idb', key:'spc_index', name:'Kept searches: when', group:'Your library', why:'When each kept Spotify search was made, so old ones are asked again and the oldest are dropped past 400.' },
   { where:'idb', key:'top_tracks', name:'Your top songs', group:'Your library', why:'Your top tracks from Spotify for the last 4 weeks, 6 months and year, for Top songs, kept for four hours.' },
   { where:'local', key:'bf_lfm_user', name:'Your Last.fm user name', group:'Your library', why:'Your Last.fm user name, if you added one on Top songs, to show play counts. Sent only to Last.fm.' },
+  { where:'local', key:'bf_auto_sure', name:'File sure ones by themselves', group:'How it picks', why:'Whether File files the sure ones by itself when it opens. Off unless you turn it on.' },
   { where:'idb', key:'listening_raw', name:'What you play (top artists, recent)', group:'Your library', why:'Your top artists and recently played tracks from Spotify, used to put what you actually play first.' },
   { where:'idb', key:'followed_tracks', name:'Playlists you follow', group:'Your library', why:'The artists in up to 25 playlists you follow but do not own (read once a day, never written to), so Discover knows a little more about your taste.' },
   { where:'idb', key:'listening_diary', name:'Listening diary', group:'Your library', why:'Every play Spotify listed as recently played while the app was open, with its time, so play counts build up over weeks (Spotify itself only keeps your last 50). Kept here and never sent.' },
