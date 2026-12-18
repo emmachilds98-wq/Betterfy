@@ -44,6 +44,9 @@ is the same map for an agent.
   matching, further analysis and the upgrade plan, built on the owner's real
   Score numbers. Uses BUILD-7's rules and thread format.
 
+- `docs/REDESIGN-PLAN.md` — the 2026-12-18 "Calm" redesign (sidebar, flatter look,
+  fewer words), packages R0–R6; its look lives in `web/styles/95-calm.css` until R6.
+
 - `docs/DESIGN-PLAN.md` — the design and layout plan (2026-11-18, review 2):
   principles, screen-by-screen findings, packages L0–L5, L7 and L8 with gates, and
   thread briefs. Run it alongside build 7.
