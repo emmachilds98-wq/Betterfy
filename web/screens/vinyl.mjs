@@ -4,10 +4,10 @@
  * The album list is your own library: every album with songs in your liked songs or
  * playlists, most songs first (an album you have eight songs from is one you'd want
  * on a record before one you have a single track from). Spotify knows nothing about
- * records, so prices come from the Discogs marketplace, through your own Discogs
- * token (the same one Settings › What's helping your picks keeps). Without a token
- * the screen still lists your albums with links that search Discogs and eBay for
- * the vinyl, cheapest first; it just can't put a price on the row.
+ * records, so prices come from the Discogs marketplace. Everyone gets them through
+ * Betterfy's own Discogs app (a small proxy that keeps the app's key server-side,
+ * worker/discogs-prices/); anyone who added a personal Discogs token in Settings ›
+ * What's helping your picks uses that instead, and their own rate limit.
  *
  * A price is the lowest asking price on Discogs across up to three vinyl pressings
  * of that album, before postage. The Discogs button opens every vinyl copy for sale,
@@ -93,6 +93,17 @@ export function cheapest(answers = []) {
   return { best, forSale };
 }
 
+/** The currency to ask Discogs for, from the listener's language ("en-GB" → GBP).
+ *  Discogs answers in USD when asked for nothing, or for a currency it doesn't sell in. */
+const EURO = new Set(['AT', 'BE', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK']);
+export function currencyFor(lang = '') {
+  const [two, region = ''] = String(lang).split('-'), r = region.toUpperCase();
+  if (EURO.has(r)) return 'EUR';
+  const byRegion = { GB: 'GBP', US: 'USD', CA: 'CAD', AU: 'AUD', NZ: 'NZD', JP: 'JPY', CH: 'CHF', MX: 'MXN', BR: 'BRL', SE: 'SEK', ZA: 'ZAR' }[r];
+  if (byRegion) return byRegion;
+  return { de: 'EUR', fr: 'EUR', it: 'EUR', es: 'EUR', nl: 'EUR', pt: 'EUR', fi: 'EUR', ja: 'JPY', sv: 'SEK' }[String(two).toLowerCase()] ?? 'USD';
+}
+
 /** Where to buy: Discogs' vinyl copies cheapest first, and eBay sorted by price + postage. */
 export function shopLinks(a, r = null, lang = 'en-GB') {
   const q = encodeURIComponent(`${a.artist} ${a.album} vinyl`);
@@ -154,41 +165,34 @@ function rowHTML({ a, r }, c) {
 }
 
 export function view(c) {
-  const { S, VINYL, esc, emptyState, LS } = c;
+  const { S, VINYL, esc, emptyState } = c;
   const ib = c.infoBtn ?? (() => '');
   const info = ib('vinyl', 'On vinyl', `<p>Every album you have songs from, most of your songs first. Prices are the lowest asking price on the Discogs marketplace across up to ${PRESSINGS} vinyl pressings, before postage.</p>
     <p>The Discogs button opens every vinyl copy for sale, cheapest first, where you can see postage to you. eBay opens a search sorted by price plus postage.</p>
-    <p>Prices need your Discogs token (free, from discogs.com › Settings › Developers). Only artist and album names and your token are sent, to Discogs. Answers are kept on this device for three days.</p>`);
+    <p>Only artist and album names are sent: to Discogs through Betterfy’s price service, or straight to Discogs with your own token if you added one in Settings. Answers are kept on this device for three days.</p>`);
   const head = `<h1>On vinyl</h1><p class="lede">Which of your albums you can buy on vinyl, and the cheapest copy.${info}</p>`;
   const albums = c.vinylAlbums();
   if (!albums.length) return head + emptyState('No albums yet', 'Once your library has loaded, your albums show here.', { compact: true });
-  const token = !!LS.getItem('bf_discogs');
   const res = VINYL.results ?? {};
   const n = counts(albums, res);
   const show = S.vinylShow ?? 'all', order = S.vinylOrder ?? 'songs';
-  const tokenBox = token ? '' : `<div class="note vy-token"><p><b>Add a Discogs token to see prices.</b> It’s free: sign in at Discogs, then Settings › Developers › Generate new token. Until then, the buttons search Discogs and eBay for you.</p>
-      <div class="rowbtns"><input id="vinylTok" aria-label="Discogs personal access token" placeholder="Discogs token" autocomplete="off" spellcheck="false" size="30">
-        <button class="b sm p" data-act="vinyltok">Save and check prices</button>
-        <a class="b sm" href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">Get a token</a></div></div>`;
   const left = n.total - n.checked;
   const status = VINYL.busy
     ? `<p class="hint" role="status">Checking ${esc(VINYL.now ?? '')}… ${VINYL.done ?? 0} of ${VINYL.want ?? 0} <button class="b sm" data-act="vinylstop">Stop</button></p>`
     : VINYL.err ? `<p class="hint" role="status">${esc(VINYL.err)}</p>` : '';
-  const checkBtn = token && !VINYL.busy && left > 0
+  const checkBtn = !VINYL.busy && left > 0
     ? `<button class="b sm p" data-act="vinylcheck">Check ${Math.min(CHECK_BATCH, left)} more</button>`
     : '';
-  const recheck = token && !VINYL.busy && n.checked ? `<button class="b sm" data-act="vinylrecheck">Re-check prices</button>` : '';
+  const recheck = !VINYL.busy && n.checked ? `<button class="b sm" data-act="vinylrecheck">Re-check prices</button>` : '';
   const segShow = `<div class="seg" role="group" aria-label="Show">${[['all', 'All', n.total], ['sale', 'For sale', n.sale], ['unchecked', 'Not checked', left]].map(([v, l, k]) =>
     `<button data-act="vinylshow" data-v="${v}" aria-pressed="${show === v}">${l} <span class="n">${k}</span></button>`).join('')}</div>`;
   const segOrder = `<div class="seg" role="group" aria-label="Order">${[['songs', 'Most of your songs'], ['price', 'Cheapest']].map(([v, l]) =>
     `<button data-act="vinylorder" data-v="${v}" aria-pressed="${order === v}">${l}</button>`).join('')}</div>`;
-  const summary = token
-    ? `<p class="hint">${n.checked} of ${n.total} albums checked · <b>${n.sale}</b> on vinyl for sale now${n.none ? ` · ${n.none} with no vinyl found` : ''}</p>`
-    : `<p class="hint">${n.total} albums in your library</p>`;
+  const summary = `<p class="hint">${n.checked} of ${n.total} albums checked · <b>${n.sale}</b> on vinyl for sale now${n.none ? ` · ${n.none} with no vinyl found` : ''}</p>`;
   const page = S.vinylPage ?? 60;
   const rows = rowsFor(albums, res, { show, order });
   const more = rows.length > page ? `<div class="rowbtns"><button class="b sm" data-act="vinylmore">Show ${Math.min(60, rows.length - page)} more</button></div>` : '';
-  return `${head}${tokenBox}${summary}<div class="rowbtns">${checkBtn}${recheck}</div>${status}${segShow}${segOrder}
+  return `${head}${summary}<div class="rowbtns">${checkBtn}${recheck}</div>${status}${segShow}${segOrder}
     <div class="rows vy-list">${rows.slice(0, page).map(x => rowHTML(x, c)).join('')
       || emptyState('Nothing here', show === 'sale' ? 'None of the albums checked so far has a vinyl copy for sale. Check more.' : 'Every album has been checked.', { compact: true })}</div>${more}`;
 }
@@ -202,12 +206,4 @@ export const actions = {
   vinylcheck(c) { c.vinylCheck(CHECK_BATCH); },
   vinylrecheck(c) { c.vinylCheck(CHECK_BATCH, { again: true }); },
   vinylstop(c) { c.vinylStop(); },
-  vinyltok(c) {
-    const v = (c.$('#vinylTok')?.value ?? '').trim();
-    if (!v) return;
-    c.LS.setItem('bf_discogs', v);
-    c.toast('Discogs token saved.');
-    c.render();
-    c.vinylCheck(CHECK_BATCH);
-  },
 };

@@ -1,0 +1,11 @@
+# Deploy: npx wrangler deploy   (from this folder)
+# Secrets live only in Cloudflare, set once with:
+#   npx wrangler secret put DISCOGS_KEY
+#   npx wrangler secret put DISCOGS_SECRET
+name = "betterfy-discogs"
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://emmachilds98-wq.github.io"
