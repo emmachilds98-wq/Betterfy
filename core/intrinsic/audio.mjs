@@ -184,6 +184,88 @@ export function profileWithout(profile, trackId, index) {
   return { centroid: unit(sum), members: ids.size, sum, ids };
 }
 
+/**
+ * Several sounds in one playlist (BUILD-8 B1, SOUND-ENGINE B2): a big mixed
+ * playlist like Alt/Indie can hold two or three sounds, and its one average
+ * sits between them, near none. `centres` finds those sounds among its heard
+ * members and scores a track against the nearest one as well as the average.
+ *
+ *   minMembers  only playlists with at least this many heard members are split
+ *   maxK        at most this many sounds
+ *   minCluster  every sound needs at least this many members
+ *   minSil      mean silhouette (cosine) the split must reach, or it stays one sound
+ *   mix         score = (1 - mix) * average + mix * nearest sound
+ *   cap         at most this many members are compared pairwise (evenly picked by id)
+ *
+ * Off unless a Score run chose it (gate.mjs centresChoice), like `near`.
+ */
+export const CENTRES_DEFAULT = Object.freeze({ minMembers: 16, maxK: 4, minCluster: 4, minSil: 0.1, mix: 0.5, cap: 200 });
+
+/**
+ * Spherical k-means on unit embeddings, k = 2..maxK, k chosen by mean
+ * silhouette. Deterministic: members are taken in id order, the first seed is
+ * the member nearest the average and each next seed the member farthest from
+ * the seeds so far. Returns `{ k, sil, centres, sizes }` for the best split
+ * that clears `minSil` and `minCluster`, or null when the playlist is one sound.
+ */
+export function soundClusters(ids, index, opts = {}) {
+  const o = { ...CENTRES_DEFAULT, ...opts };
+  let list = [...ids].filter(id => index.get(id)?.emb).sort();
+  if (list.length < o.minMembers || list.length < 2 * o.minCluster) return null;
+  if (list.length > o.cap) { const step = list.length / o.cap; list = Array.from({ length: o.cap }, (_, i) => list[Math.floor(i * step)]); }
+  const X = list.map(id => index.get(id).emb), n = X.length;
+  const S = Array.from({ length: n }, () => new Float32Array(n));
+  for (let i = 0; i < n; i++) { S[i][i] = 1; for (let j = i + 1; j < n; j++) { const d = dot(X[i], X[j]); S[i][j] = d; S[j][i] = d; } }
+  const dim = X[0].length;
+  const mean = new Float64Array(dim);
+  for (const x of X) for (let i = 0; i < dim; i++) mean[i] += x[i];
+  const mu = unit(mean);
+  if (!mu) return null;
+  let best = null;
+  for (let k = 2; k <= o.maxK; k++) {
+    if (n < k * o.minCluster) break;
+    // Farthest-point seeds, by member index.
+    const seeds = [X.reduce((b, x, i) => (dot(x, mu) > dot(X[b], mu) ? i : b), 0)];
+    while (seeds.length < k) {
+      let far = -1, farD = Infinity;
+      for (let i = 0; i < n; i++) { if (seeds.includes(i)) continue; const near = Math.max(...seeds.map(s => S[i][s])); if (near < farD) { farD = near; far = i; } }
+      seeds.push(far);
+    }
+    let centres = seeds.map(i => X[i]);
+    let label = new Int32Array(n);
+    for (let it = 0; it < 10; it++) {
+      let moved = false;
+      for (let i = 0; i < n; i++) {
+        let b = 0, bd = -Infinity;
+        for (let c = 0; c < k; c++) { const d = dot(X[i], centres[c]); if (d > bd) { bd = d; b = c; } }
+        if (label[i] !== b || it === 0) { moved = moved || label[i] !== b; label[i] = b; }
+      }
+      const sums = Array.from({ length: k }, () => new Float64Array(dim));
+      for (let i = 0; i < n; i++) { const s = sums[label[i]]; for (let d = 0; d < dim; d++) s[d] += X[i][d]; }
+      const next = sums.map((s, c) => unit(s) ?? centres[c]);
+      centres = next;
+      if (!moved && it > 0) break;
+    }
+    const sizes = Array.from({ length: k }, (_, c) => label.reduce((a, l) => a + (l === c), 0));
+    if (Math.min(...sizes) < o.minCluster) continue;
+    // Mean silhouette with cosine distance 1 - sim, from the pairwise matrix.
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      const sum = new Float64Array(k);
+      for (let j = 0; j < n; j++) if (j !== i) sum[label[j]] += 1 - S[i][j];
+      const own = label[i], a = sizes[own] > 1 ? sum[own] / (sizes[own] - 1) : 0;
+      let b = Infinity;
+      for (let c = 0; c < k; c++) if (c !== own) b = Math.min(b, sum[c] / sizes[c]);
+      const m = Math.max(a, b);
+      total += m > 0 ? (b - a) / m : 0;
+    }
+    const sil = total / n;
+    if (!best || sil > best.sil) best = { k, sil, centres, sizes };
+  }
+  if (!best || best.sil < o.minSil) return null;
+  return { k: best.k, sil: +best.sil.toFixed(4), centres: best.centres, sizes: best.sizes };
+}
+
 /** A destination-like thing → its member ids. Space destinations carry `trackIds`. */
 function memberIdsOf(d) {
   if (d?.trackIds) return d.trackIds;
@@ -208,7 +290,7 @@ function memberIdsOf(d) {
  * @returns {{ index: Map, profiles: Map<string, object>, size: number, version: string, minMembers: number }}
  *          `size` counts destinations with enough analysed members to judge.
  */
-export function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null } = {}) {
+export function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null } = {}) {
   const profiles = new Map();
   let size = 0;
   if (index?.size) {
@@ -218,12 +300,18 @@ export function buildAudioProfiles(destinations, index, { skip = null, minMember
       if (!d?.id) continue;
       const prof = audioProfileOf(memberIdsOf(d) ?? [], index, { skip });
       if (!prof) continue;
+      // Several sounds (B1): found once per build, only for big enough playlists.
+      if (centres && prof.centroid) {
+        const cl = soundClusters(prof.ids, index, centres);
+        if (cl) prof.centres = cl;
+      }
       profiles.set(d.id, prof);
       if (prof.members >= minMembers && prof.centroid) size++;
     }
   }
   return { index: index ?? new Map(), profiles, size, version: AUDIO_COMPONENT_VERSION, minMembers,
-           ...(near && near.mix > 0 ? { near: { k: near.k, mix: near.mix } } : {}) };
+           ...(near && near.mix > 0 ? { near: { k: near.k, mix: near.mix } } : {}),
+           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}) };
 }
 
 /**
@@ -290,7 +378,14 @@ export function audioScores(track, space, { leaveOneOut = false, minMembers = nu
   for (const [destId, base] of audio.profiles) {
     const prof = leaveOneOut ? profileWithout(base, id, audio.index) : base;
     if (!(prof?.centroid && prof.members >= floor)) { out.set(destId, null); continue; }
-    const c = dot(row.emb, prof.centroid);
+    let c = dot(row.emb, prof.centroid);
+    // Several sounds (B1): the nearest of them counts too. Not on the
+    // leave-one-out path, whose sounds would still hold the track itself.
+    if (audio.centres && prof.centres && !leaveOneOut) {
+      let m = -Infinity;
+      for (const ctr of prof.centres.centres) { const v = dot(row.emb, ctr); if (v > m) m = v; }
+      c = (1 - audio.centres.mix) * c + audio.centres.mix * m;
+    }
     if (!near) { out.set(destId, +c.toFixed(6)); continue; }
     const sims = [];
     for (const mid of prof.ids) if (mid !== id) { const v = sim(mid); if (v != null) sims.push(v); }

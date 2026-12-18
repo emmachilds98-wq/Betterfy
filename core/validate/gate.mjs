@@ -124,7 +124,7 @@ export function earChoice(acc, opts = {}) {
   const first = w?.gate ?? (w ? audioGate(acc) : null);
   const keep = (reason, text, vsFirst = {}) => ({ ear: 'effnet', gate: first, reason, text, vsFirst, bar });
   // 'near' is the first ear scored another way, not an ear: nearChoice reads it.
-  const arms = w?.arms ? Object.entries(w.arms).filter(([ear]) => ear !== 'near') : [];
+  const arms = w?.arms ? Object.entries(w.arms).filter(([ear]) => ear !== 'near' && ear !== 'centres') : [];
   if (!arms.length) return keep('NO_ARMS', 'Only the first ear was scored.');
 
   const vsFirst = {};
@@ -173,4 +173,35 @@ export function nearChoice(acc, opts = {}) {
   const use = a.gate.pass === true && lift + EPS >= bar.minLift && nf >= -EPS;
   return { ...out, use, reason: use ? 'NEAR_USED' : 'NEAR_NOT_USED',
            text: `Comparing with each playlist's nearest tracks: ${pts(lift)} overall, ${pts(nf)} on never-filed artists — ${use ? 'used' : 'not used'}.` };
+}
+
+/**
+ * Several sounds per playlist (BUILD-8 B1): may the first ear score a track
+ * against the nearest sound of a big mixed playlist, not only its average?
+ * Read from the `centres` arm of one Score run. The bar was set before the
+ * owner's numbers (BUILD-8 B1: +5 recall where it applies, no loss elsewhere):
+ *   1. the arm passes the same gate against no sound at all,
+ *   2. at least `minTracks` held-out tracks sit in a playlist it split,
+ *   3. top-1 on those tracks at least `minLift` above the first ear on the same tracks,
+ *   4. no more than `maxLoss` lost overall or on never-filed artists.
+ * Returns `{ use, reason, text, lift, overall, neverFiled, tracks, splits, bar }`.
+ */
+export const CENTRES_GATE = Object.freeze({ minLift: 0.05, minTracks: 20, maxLoss: 0.005 });
+
+export function centresChoice(acc, opts = {}) {
+  const bar = { ...CENTRES_GATE, ...opts };
+  const w = acc?.withAudio ?? null, a = w?.arms?.centres ?? null;
+  if (!a) return { use: false, reason: 'NO_ARM', text: 'Several sounds per playlist were not scored.', bar };
+  const splits = a.splits ?? [];
+  const tracks = a.split?.scored ?? 0;
+  const lift = (a.split?.top1 ?? 0) - (a.splitBase?.top1 ?? 0);
+  const overall = (a.top1 ?? 0) - (w.top1 ?? 0);
+  const nf = (a.neverFiled?.top1 ?? 0) - (w.neverFiled?.top1 ?? 0);
+  const out = { lift: +lift.toFixed(4), overall: +overall.toFixed(4), neverFiled: +nf.toFixed(4), tracks, splits, bar };
+  if (!splits.length) return { ...out, use: false, reason: 'NO_SPLITS', text: 'No playlist holds several distinct sounds.' };
+  if (a.gate?.pass == null || tracks < bar.minTracks)
+    return { ...out, use: false, reason: 'UNDECIDED', text: `Several sounds per playlist: only ${tracks} held-out tracks in a split playlist, ${bar.minTracks} needed to judge.` };
+  const use = a.gate.pass === true && lift + EPS >= bar.minLift && overall >= -bar.maxLoss - EPS && nf >= -bar.maxLoss - EPS;
+  return { ...out, use, reason: use ? 'CENTRES_USED' : 'CENTRES_NOT_USED',
+           text: `Scoring mixed playlists by their nearest sound: ${pts(lift)} on ${tracks} tracks in them, ${pts(overall)} overall — ${use ? 'used' : 'not used'}.` };
 }
