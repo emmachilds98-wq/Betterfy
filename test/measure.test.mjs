@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { measureHistory, measureLines, QUEUE_HEAD, MIN_N, HEAD_GAP } from '../core/measure/history.mjs';
+import { measureHistory, measureLines, QUEUE_HEAD, MIN_N, HEAD_GAP, HIT_WINDOW } from '../core/measure/history.mjs';
 
 const t0 = Date.parse('2026-11-01T00:00:00Z');
 let tick = 0;
@@ -86,7 +86,7 @@ test('discover keep rate covers adds and likes from discovery, minus undone', ()
 
 test('lines say "not enough data yet" below each minimum and numbers above', () => {
   const few = measureLines(measureHistory([]));
-  assert.equal(few.length, 6);
+  assert.equal(few.length, 7);
   assert.ok(few.every(l => /not enough data yet/.test(l)));
   assert.match(few[0], new RegExp(`0 of ${MIN_N.queue}`));
   const log = Array.from({ length: 10 }, (_, i) => filing({ queuePos: i < 7 ? i : 40, deck: 100, band: 'sure', trackIds: ['k' + i] }));
@@ -139,4 +139,35 @@ test('D2: queue order can fail: a head skipped as often as the tail does not bea
 test('A5: a count below its minimum says how many more it needs', () => {
   const lines = measureLines(measureHistory([]));
   assert.ok(lines.some(l => /\(0 of 10, 10 more to measure this\)/.test(l)));
+});
+
+test('live hit rate: one decision per card, best rank, undone and unranked left out', () => {
+  const log = [];
+  // 15 cards filed at File's first pick, 4 at its second, 2 not offered.
+  for (let i = 0; i < 15; i++) log.push(filing({ queuePos: 0, trackIds: ['a' + i], pickRank: 0 }));
+  for (let i = 0; i < 4; i++) log.push(filing({ queuePos: 0, trackIds: ['b' + i], pickRank: 1 }));
+  for (let i = 0; i < 2; i++) log.push(filing({ queuePos: 0, trackIds: ['c' + i], pickRank: -1 }));
+  // One card into two playlists: second pick and first pick, counted once as first.
+  log.push(filing({ queuePos: 3, trackIds: ['d'], playlistId: 'p2', pickRank: 1 }));
+  log.push(filing({ queuePos: 3, trackIds: ['d'], playlistId: 'p3', pickRank: 0 }));
+  // Undone, and logged before pickRank existed: neither counts.
+  log.push(filing({ queuePos: 0, trackIds: ['u'], pickRank: 0, undoneAt: at() }));
+  log.push(filing({ queuePos: 0, trackIds: ['old'] }));
+  const m = measureHistory(log);
+  assert.equal(m.picks.n, 22);
+  assert.equal(m.picks.first, 16);
+  assert.equal(m.picks.shown, 20);
+  const line = measureLines(m).find(l => /Live hit rate/.test(l));
+  assert.match(line, /73% of your last 22 filed tracks; one of its picks on 91%/);
+  // Below the minimum it says how far there is to go.
+  const few = measureLines(measureHistory(log.slice(0, 5))).find(l => /Live hit rate/.test(l));
+  assert.match(few, /not enough data yet \(5 of 20/);
+});
+
+test('live hit rate reads only the latest 100 cards', () => {
+  const log = [];
+  for (let i = 0; i < 50; i++) log.push(filing({ queuePos: 0, trackIds: ['w' + i], pickRank: -1 }));
+  for (let i = 0; i < 100; i++) log.push(filing({ queuePos: 0, trackIds: ['r' + i], pickRank: 0 }));
+  const m = measureHistory(log);
+  assert.equal(m.picks.n, HIT_WINDOW); assert.equal(m.picks.firstRate, 1);
 });

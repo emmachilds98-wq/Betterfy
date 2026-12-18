@@ -292,6 +292,8 @@ export function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBloc
     onlineLine(v.online, pc),
     situationLine(v, pc),
     tempoRangeLine(v.tempoRange, pc),
+    // BUILD-8 A3; the engine bundle holds it (importing it here would inline the engine into the page).
+    globalThis.BetterfyCurve?.curveLine(v.curve, pc) ?? null,
     ...(log && measureLines ? measureLines(log) : []),
     ...(hearingLines ? hearingLines() : []),
     `Took ${(v.ms / 1000).toFixed(1)}s ${v.where === 'worker' ? 'in the background' : 'on the page'}`,
