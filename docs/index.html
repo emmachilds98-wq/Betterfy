@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-18-1519">
+<meta name="bf-build" content="2026-12-18-1609">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -1093,6 +1093,7 @@ main:focus{outline:none}
   .plname-f input{flex:1; min-width:0}
   .plname-why:empty{display:none}
   .plname-to{color:var(--ink); font-weight:600}
+  .pldesc-f textarea{flex:1; min-width:0; resize:vertical; font:inherit; font-size:13.5px; line-height:1.45; padding:10px 13px; border:1px solid var(--line-2); border-radius:var(--r); background:var(--surface-2); color:var(--ink)}
 /* Playlists (axes table) and Sources — UI-3, docs/archive/UI-BUILD-PLAN.md §6. */
   [data-v="sources"]{--vc:var(--m1); --vc-ink:var(--m1-ink)}
 
@@ -2310,7 +2311,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-18-1519</span>
+    <span class="mono">build 2026-12-18-1609</span>
   </p>
 
   <div class="feat">
@@ -2403,7 +2404,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1519</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1609</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2481,7 +2482,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-18-1519. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-18-1609. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -6374,9 +6375,10 @@ function view({ S, esc, isUndone, emptyState, infoBtn }) {
   const undone = `<span class="sub">Undone</span>`;
   const one = x => `<div class="row" data-flip data-key="${esc(`h:${x.at}:${x.op}:${x.playlistId ?? ''}`)}"><div class="main">
       <div class="ttl">${x.op === 'rename' ? `Renamed <span class="sub">${esc(x.from ?? '')} → ${esc(x.to ?? x.playlistName ?? '')}</span>`
+        : x.op === 'describe' ? `Described <span class="sub">${esc(x.playlistName ?? '')}: ${esc(x.to ?? '')}</span>`
         : `${esc(x.op)} <span class="sub">${esc(x.playlistName ?? '')}</span>`}</div>
-      <div class="sub mono">${esc(x.at.replace('T',' ').slice(0,19))}${x.op === 'rename' ? '' : ` · ${(x.trackIds??[]).length} track(s)`}${x.reason && x.op !== 'rename' ?' · '+esc(x.reason):''}</div>
-    </div><div class="acts">${['remove','add','unlike','like','rename'].includes(x.op) ? (isUndone(x, h) ? undone : `<button class="b sm" data-act="undo" data-undo="${esc(x.at)}">Undo</button>`) : ''}</div></div>`;
+      <div class="sub mono">${esc(x.at.replace('T',' ').slice(0,19))}${['rename', 'describe'].includes(x.op) ? '' : ` · ${(x.trackIds??[]).length} track(s)`}${x.reason && !['rename', 'describe'].includes(x.op) ?' · '+esc(x.reason):''}</div>
+    </div><div class="acts">${['remove','add','unlike','like','rename','describe'].includes(x.op) ? (isUndone(x, h) ? undone : `<button class="b sm" data-act="undo" data-undo="${esc(x.at)}">Undo</button>`) : ''}</div></div>`;
   const grouped = g => {
     const newest = g[0], oldest = g[g.length - 1];
     const mv = g.find(x => x.move)?.move;
@@ -7639,7 +7641,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-18-1519`,
+    `Betterfy engine score — build 2026-12-18-1609`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -10478,6 +10480,36 @@ function nameSheetHTML(c, id, pl) {
       <p class="hint">Renames it in Spotify too; undo from History.</p></section>`;
 }
 
+/** The sheet's Description section: a description written from what is in it, to edit, then set in Spotify. */
+function descSheetHTML(c, id, pl) {
+  const { esc } = c;
+  if (c.isMirrorPlaylist?.(pl)) return '';
+  const kit = nameKit(c);
+  const d = kit?.D?.descriptionFor?.(kit.factsOf(pl), c.LISTS_SOUND?.profile?.(id) ?? null);
+  if (!d) return '';
+  return `<section class="pls-sec pldescsec"><h3>Description</h3>
+      <p class="hint">Written from what’s in it${d.why ? `: ${esc(d.why)}` : ''}.</p>
+      <label class="pls-f pldesc-f"><textarea id="pldesc-in" rows="2" maxlength="300" aria-label="Description for ${esc(pl.name)}">${esc(d.text)}</textarea></label>
+      <div class="rowbtns"><button class="b sm" type="button" data-act="ldescribe" data-pl="${esc(id)}">Set description</button></div>
+      <p class="hint">Replaces its description in Spotify; undo from History.</p></section>`;
+}
+
+/** Set the description, then say so with an Undo. */
+async function describeNow(c, id, text, el) {
+  const to = String(text ?? '').trim();
+  if (!to) return c.toast('A description needs some words.');
+  if (el) el.disabled = true;
+  try {
+    const at = await c.describePlaylist(id, to);
+    if (el) el.disabled = false;
+    if (!at) return c.toast('That is its description already.');
+    c.toast('Description set in Spotify.', async () => { await c.undoAction(at); c.render(); });
+  } catch (err) {
+    if (el) el.disabled = false;
+    c.toast('Setting the description failed: ' + (err?.message ?? err));
+  }
+}
+
 /** Rename, then say so with an Undo. */
 async function renameNow(c, id, name, el) {
   const to = String(name ?? '').trim();
@@ -10565,7 +10597,7 @@ function sheetHTML(c, id) {
       <label class="pls-f"><input type="checkbox" data-act="target" data-tg="${esc(id)}" ${p.target ? 'checked' : ''} ${few ? 'disabled title="too few tracks to learn from"' : ''}>
         Suggest new tracks for it</label></section>
     ${prof ? `<section class="pls-sec"><h3>Sound</h3>${prof}</section>` : ''}
-    ${nameSheetHTML(c, id, pl)}
+    ${nameSheetHTML(c, id, pl)}${descSheetHTML(c, id, pl)}
     ${twoGenresHTML(c, id, split, tagSplit, !!(split ? made || ms.made[splitKey] : ms.made[splitKey]), notNow(splitKey))}
     ${weakSheetHTML(c, id)}
     ${fillHTML(c, id, pl)}
@@ -11073,6 +11105,8 @@ const actions = {
     const name = el.dataset.from === 'input' ? c.$?.('#plname-in')?.value : el.dataset.name;
     return renameNow(c, el.dataset.pl, name, el);
   },
+  /** The sheet's "Set description": what the field says. */
+  ldescribe(c, el) { return describeNow(c, el.dataset.pl, c.$?.('#pldesc-in')?.value, el); },
   /** A "Names that could say more" row: its playlist's sheet, with the suggestion in the name field, selected,
    *  to change before saving. Nothing is renamed until Rename. */
   lnameedit(c, el) {
@@ -11143,7 +11177,7 @@ function plShuffle(c, id, mode) {
   c.closePlSheet();
   c.go('shuffle');
 }
-return { suggestionsOf, repeatCount, staleDays, twinsOf, playlistHealth, genreTickSuggestions, coldStartOffers, newGenreOffers, sparkHTML, waitingCounts, rowFacts, attentionOrder, ROW_SCORE_BELOW, tidyFor, fileFirst, knowsYouLine, scoreCardHTML, namesListHTML, nameSheetHTML, sheetHTML, twoGenresHTML, weakRows, weakSheetHTML, weakListHTML, FILL_BAR, FILL_SHOW, fillGateOf, fillHTML, wizardOpen, view, suggFoldHTML, actions };
+return { suggestionsOf, repeatCount, staleDays, twinsOf, playlistHealth, genreTickSuggestions, coldStartOffers, newGenreOffers, sparkHTML, waitingCounts, rowFacts, attentionOrder, ROW_SCORE_BELOW, tidyFor, fileFirst, knowsYouLine, scoreCardHTML, namesListHTML, nameSheetHTML, descSheetHTML, sheetHTML, twoGenresHTML, weakRows, weakSheetHTML, weakListHTML, FILL_BAR, FILL_SHOW, fillGateOf, fillHTML, wizardOpen, view, suggFoldHTML, actions };
 })();
 /* ---- core/ontology/genres.mjs ---- */
 __mod["core/ontology/genres.mjs"] = (function () {
@@ -13753,7 +13787,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-18-1519';
+const BUILD = '2026-12-18-1609';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -14091,7 +14125,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-18-1519', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-18-1609', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -15013,7 +15047,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-18-1519');
+    const w = new Worker('reports-worker.js?v=2026-12-18-1609');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -15227,6 +15261,8 @@ async function undoStep(e) {
     await libraryCall('DELETE', e.trackIds);
   } else if (e.op === 'rename') {
     await setPlaylistName(e.playlistId, e.from);
+  } else if (e.op === 'describe') {
+    await sp(`/playlists/${e.playlistId}`, { method:'PUT', body:JSON.stringify({ description: e.from ?? '' }) });
   } else throw new Error(`Cannot undo "${e.op}"`);
 }
 
@@ -15244,6 +15280,22 @@ async function renamePlaylist(id, name, { reason = 'renamed' } = {}) {
   if (to === from) return null;
   await setPlaylistName(id, to);
   return logAction({ op:'rename', playlistId:id, playlistName:to, from, to, trackIds:[], reason });
+}
+/**
+ * Set one of your playlists' Spotify description (the sheet's "Description"
+ * section). The one it had is read first, so Undo in History puts it back.
+ * Returns the History entry's `at`, or null when it did not change.
+ */
+async function describePlaylist(id, text, { reason = 'described' } = {}) {
+  const to = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const p = LIB?.playlists?.find(x => x.id === id);
+  if (!p) throw new Error('Not one of your playlists');
+  if (!to) throw new Error('A description needs some words');
+  let from = '';
+  try { from = (await sp(`/playlists/${id}?fields=description`))?.description ?? ''; } catch { /* undo then clears it */ }
+  if (to === from) return null;
+  await sp(`/playlists/${id}`, { method:'PUT', body:JSON.stringify({ description: to }) });
+  return logAction({ op:'describe', playlistId:id, playlistName:p.name, from, to, trackIds:[], reason });
 }
 /** PUT /playlists/{id} with a new name, then the same name here: the held library and the playlist's settings. */
 async function setPlaylistName(id, name) {
@@ -19333,7 +19385,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-18-1519';
+    s.src = 'engine.js?v=2026-12-18-1609';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -19355,7 +19407,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-18-1519');
+    const w = new Worker('engine-worker.js?v=2026-12-18-1609');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -20165,7 +20217,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-18-1519';
+    s.src = 'audio.js?v=2026-12-18-1609';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -20219,7 +20271,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1519', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1609', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -21621,7 +21673,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1519', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1609', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;
@@ -22337,6 +22389,7 @@ SCREEN_CTX.lists = () => ({
   // Names that say what a playlist holds (core/playlists/describe.mjs, in the lazy engine), and the rename itself.
   get BetterfyDescribe() { return globalThis.BetterfyDescribe; },
   renamePlaylist: (id, name, o) => renamePlaylist(id, name, o),
+  describePlaylist: (id, text, o) => describePlaylist(id, text, o),
   // A3: the same measure the background tick takes (app/autoscore.js), and whether it is running now.
   fillMeasure: typeof fillMeasureNow === 'function' ? fillMeasureNow : undefined,
   fillAutoRunning: () => typeof AUTOFILL !== 'undefined' && AUTOFILL.running,

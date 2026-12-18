@@ -287,3 +287,44 @@ export function namesToImprove(playlists, factsOf, { soundOf = () => null, style
   }
   return out.sort((a, b) => (a.vague === b.vague ? b.n - a.n : a.vague ? -1 : 1));
 }
+
+/* ---------- a description, from what is in it ---------- */
+
+/** Spotify keeps up to 300 characters of a playlist's description. */
+export const DESCRIPTION_MAX = 300;
+
+/**
+ * A plain sentence or two saying what a playlist holds, for its Spotify
+ * description: "Mostly Liquid Drum & Bass from the 2010s. Chill, 172–176 BPM.
+ * 48 tracks." Read from the same facts as the names (its artists' tags, release
+ * years, and the sound profile once heard), so it works for any account.
+ * Null when too little of it is tagged or heard to say anything true.
+ *
+ * Nothing here writes: the sheet shows it in a field to edit, and setting it is
+ * one tap, logged in History and undone from there.
+ *
+ * @param {ReturnType<describeTracks>} facts
+ * @param {{ styles?, bpm?, energy? }|null} sound
+ * @returns {{ text:string, why:string }|null}
+ */
+export function descriptionFor(facts, sound = null) {
+  const enough = (facts?.tagged ?? 0) >= MIN_TAGGED || (sound?.styles?.length ?? 0) > 0;
+  if (!enough) return null;
+  const core = corePhrase(facts, sound);
+  const q = qualifier(facts, sound);
+  if (!core && !q) return null;
+  let lead;
+  if (core?.bySound) lead = `Sounds like ${core.text}`;
+  else if (core) {
+    const top = (facts.genres ?? []).find(x => !UMBRELLA.has(x.concept));
+    lead = core.concepts.length === 1 && top?.concept === core.concepts[0] && top.share < 0.7 ? `Mostly ${core.text}` : core.text;
+  } else lead = 'A mix';
+  // A decade goes in the first sentence; a mood or energy word, and the tempo, in the second.
+  const decade = facts?.decade ? ` from the ${facts.decade.start}s` : '';
+  const feel = facts?.decade ? (MOOD_WORDS[facts?.mood?.concept] ?? null) : q?.text ?? null;
+  const second = [feel, tempoPhrase(sound)].filter(Boolean).join(', ');
+  const n = facts?.n ?? 0;
+  const text = [`${lead}${decade}.`, second ? `${second}.` : '', n ? `${n.toLocaleString('en')} track${n === 1 ? '' : 's'}.` : '']
+    .filter(Boolean).join(' ').slice(0, DESCRIPTION_MAX).trim();
+  return { text, why: [core?.why, q?.why].filter(Boolean).join('; ') };
+}
