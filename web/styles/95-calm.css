@@ -121,3 +121,9 @@
     main[data-view="tidy"] > h1 + .seg, main[data-view="discover"] > h1 + .seg, main[data-view="lists"] > h1 + .pllinks{
       display:inline-flex; vertical-align:middle; margin:0 0 18px}
   }
+
+  /* ---------- R5b: Settings' Advanced line ---------- */
+  #uhAdv:empty{display:none}
+  #uhAdv .uhadv{border-top:1px solid var(--line); border-radius:var(--r-3); margin-top:0}
+  .uhadvbody{padding:0 10px 10px}
+  .uhadvbody .uh{border-left:1px solid var(--line); border-right:1px solid var(--line); background:var(--surface)}

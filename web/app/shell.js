@@ -1,6 +1,7 @@
 /* ---------- the shell: four tabs and the Settings sheet (docs/archive/BUILD-5-PLAN.md §4.1, UI-D) ----------
  * File, Tidy, Discover and Library are the tabs. Everything else is the Settings
- * sheet, one list of collapsible sections (web/screens/settings.mjs has the order,
+ * sheet, one list of collapsible sections (web/screens/settings.mjs has the order; since
+ * REDESIGN-PLAN R5b the score, helpers, data and requests sit behind one "Advanced" line in #uhAdv;
  * the words and the markup): Your score & how it picks, Listening, What's helping
  * your picks, Your data, History, Appearance, About & updates, then Disconnect.
  * Each shows a one-line status while closed. The first five are drawn here from the
@@ -144,14 +145,22 @@ function uhBody(id) {
   }
 }
 
-function underHoodHTML() {
+function underHoodHTML(adv = false) {
   const sums = uhSummaries(), M = SCREEN_MODS.settings;
-  return M.SECTIONS.filter(x => !x.fixed).map(x => {
+  return M.SECTIONS.filter(x => !x.fixed && !!x.advanced === adv).map(x => {
     const open = uhIsOpen(x.id);
     let body = '';
     if (open) { try { body = uhBody(x.id); } catch (e) { body = `<p class="hint">Couldn’t draw this: ${esc(e.message)}</p>`; } }
     return M.sectionHTML({ id: x.id, title: x.title, summary: sums[x.id], open, body, mod: x.mod, esc });
   }).join('');
+}
+
+/** The "Advanced" line and, while it is open, the sections behind it (REDESIGN-PLAN R5b). */
+function underHoodAdvHTML() {
+  const M = SCREEN_MODS.settings;
+  if (!M.advancedHeadHTML) return '';
+  return `<div class="uh uhadv${S.uhAdv ? ' open' : ''}">${M.advancedHeadHTML({ open: !!S.uhAdv })}
+    ${S.uhAdv ? `<div class="uhadvbody" id="uhAdvBody">${underHoodHTML(true)}</div>` : ''}</div>`;
 }
 
 /** Refresh only the closed lines, in place: listening ticks every few seconds and must not repaint a section. */
@@ -182,8 +191,9 @@ function underHoodRefresh() {
   const host = $('#uhBody');
   if (!host || !settingsOpen()) return;
   const scroller = host.closest('.settings-body'), top = scroller?.scrollTop ?? 0;
-  const focusId = document.activeElement?.closest?.('#uhBody') ? document.activeElement.id : '';
+  const focusId = document.activeElement?.closest?.('#uhBody, #uhAdv') ? document.activeElement.id : '';
   host.innerHTML = underHoodHTML();
+  const adv = $('#uhAdv'); if (adv) adv.innerHTML = underHoodAdvHTML();
   uhSyncFixed();
   if (scroller) scroller.scrollTop = top;
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
@@ -201,7 +211,8 @@ async function underHoodOpen() {
 
 /** Open the Settings sheet on one of its sections (or just open it with none). */
 function openUnderHood(section) {
-  if (section && SCREEN_MODS.settings?.SECTIONS.some(x => x.id === section)) { uhSet().add(section); S.uhOpen = section; S.uhJump = true; }
+  const sec = section && SCREEN_MODS.settings?.SECTIONS.find(x => x.id === section);
+  if (sec) { uhSet().add(section); S.uhOpen = section; S.uhJump = true; if (sec.advanced) S.uhAdv = true; }
   if (settingsOpen()) underHoodOpen(); else openSettings(true);
 }
 
@@ -210,6 +221,12 @@ document.addEventListener('click', guard(async e => {
   if (sc) {   // "See results": the Score card inside the open score section
     const h = [...document.querySelectorAll('[data-uh="engine"] h2')].find(x => /any better/i.test(x.textContent));
     h?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    return;
+  }
+  if (e.target.closest?.('[data-uhadv]')) {   // the Advanced line
+    S.uhAdv = !S.uhAdv;
+    await underHoodOpen();
+    document.getElementById('uh-adv-h')?.focus({ preventScroll: true });
     return;
   }
   const t = e.target.closest?.('[data-uhtoggle]');
