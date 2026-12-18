@@ -41,7 +41,7 @@ export function pickRowsHTML(ctx, d, at) {
       </span></div>`;
   }).join('');
   return `<section class="drows" aria-labelledby="drows-h">
-    <div class="plsugg-head"><h2 id="drows-h">All ${d.length} picks</h2><span class="hint">▶ plays a 30-second preview here</span></div>
+    <div class="plsugg-head"><h2 id="drows-h">All ${d.length} picks</h2><span class="hint">▶ previews</span></div>
     <div class="plrows">${rows}</div></section>`;
 }
 
@@ -49,7 +49,7 @@ export function pickRowsHTML(ctx, d, at) {
 export function fitHow(best) {
   return best?.via === 'seed' ? 'sounds right at home next to its tracks, the playlist this radio is from'
     : best?.via === 'sound' ? 'by how it sounds next to what you filed there'
-    : 'ranked by the same model the file queue uses';
+    : '';
 }
 
 /** "Add to another playlist": every playlist you own, the pick's suggestions first, then the rest A to Z.
@@ -124,7 +124,6 @@ export function view(ctx) {
   const best = (t.suggest ?? [])[0];
   return head + discSoundLine() + `<div class="counter disccount">
       <span class="discvia">${i+1} of ${d.length}</span>
-      <span>from ${esc(S.discoverFrom)}</span>
     </div>
     <div class="wide2 discwide"><div class="w-main"><div class="deck">
       <div class="card disc">
@@ -149,7 +148,7 @@ export function view(ctx) {
         ${(t.tags??[]).length ? tagChips(t.tags, t.thinData) : ''}
         ${best ? `<button class="fitcall discadd" data-act="dfile" data-dfile="${esc(best.id)}">
             <span class="mid"><span class="nm">Add to ${esc(best.name)}</span>
-              <span class="ax">${best.axis ? `<b>${esc(best.axis)}</b> playlist · ` : ''}${fitHow(best)}</span>${pickEvidence(best)}</span>
+              <span class="ax">${[best.axis ? `<b>${esc(best.axis)}</b> playlist` : '', fitHow(best)].filter(Boolean).join(' · ')}</span>${pickEvidence(best)}</span>
             ${pickBand(best)}<span class="sc">${fitWord(best.score)}</span>
           </button>` : ''}
         ${(t.suggest??[]).length > 1 ? `<div class="picks">${t.suggest.slice(1,3).map((sg,n)=>
@@ -166,9 +165,11 @@ export function view(ctx) {
           <button class="b sm" data-act="dnav" data-dnav="-1" ${i===0?'disabled':''}>← Back</button>
           <button class="b sm" data-act="dpass" data-dpass="${esc(t.id)}" title="Not for me: this artist won't be offered again">Not for me</button>
           <button class="b sm" data-act="like" data-like="${esc(t.id)}">Like</button>
-          <a class="b sm" href="https://open.spotify.com/track/${esc(t.id)}" target="_blank" rel="noopener">Open</a>
-          <select data-act="discAnyPl" id="discAnyPl" aria-label="Add to another playlist"><option value="">Add to another playlist…</option>${menu}</select>
         </div>
+        <details class="cardmore discxtra"><summary aria-label="More: open in Spotify, or add to another playlist" title="More">\u22EF</summary>
+          <div class="rowbtns"><a class="b sm" href="https://open.spotify.com/track/${esc(t.id)}" target="_blank" rel="noopener">Open in Spotify</a>
+            <select data-act="discAnyPl" id="discAnyPl" aria-label="Add to another playlist"><option value="">Add to another playlist…</option>${menu}</select></div>
+        </details>
       </div>
     </div></div>
     <div class="w-rail">${pickRowsHTML(ctx, d, i)}</div></div>`;

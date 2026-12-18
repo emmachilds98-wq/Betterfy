@@ -9,14 +9,15 @@ import { SECTIONS, OPEN_BY_DEFAULT, sectionSummaries, sectionHTML, listeningSumm
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 test('the sections run in one fixed order, Listening is the one open by default, Disconnect is last', () => {
-  assert.deepEqual(SECTIONS.map(s => s.id), ['engine', 'sources', 'helpers', 'data', 'requests', 'history', 'appearance', 'about']);
+  assert.deepEqual(SECTIONS.map(s => s.id), ['sources', 'history', 'appearance', 'about', 'engine', 'helpers', 'data', 'requests']);
+  assert.deepEqual(SECTIONS.filter(s => s.advanced).map(s => s.id), ['engine', 'helpers', 'data', 'requests'], 'behind one Advanced line (REDESIGN-PLAN R5b)');
   assert.deepEqual(OPEN_BY_DEFAULT, ['sources']);
-  assert.equal(SECTIONS[0].title, 'Your score & how it picks');
+  assert.equal(SECTIONS[0].title, 'Listening');
   // The routes #/sources, #/engine and #/history land on a section of the same name.
   for (const id of ['sources', 'engine', 'history']) assert.ok(SECTIONS.some(s => s.id === id), id);
   const tpl = readFileSync(new URL('../docs/app.template.html', import.meta.url), 'utf8');
   const at = id => tpl.indexOf(`id="${id}"`);
-  assert.ok(at('uhBody') < at('uh-appearance-h') && at('uh-appearance-h') < at('uh-about-h') && at('uh-about-h') < at('disconnect'), 'Disconnect comes last');
+  assert.ok(at('uhBody') < at('uh-appearance-h') && at('uh-appearance-h') < at('uh-about-h') && at('uh-about-h') < at('uhAdv') && at('uhAdv') < at('disconnect'), 'Advanced after About, Disconnect last');
   assert.doesNotMatch(tpl.slice(tpl.indexOf('class="settings-body"')), /style="/, 'no inline styles in the sheet');
   for (const id of ['btnUpdate', 'settingsResync', 'resetTheme', 'modeGroup', 'swatches', 'compactToggle', 'rememberToggle'])
     assert.ok(at(id) > 0, `${id} is still there`);

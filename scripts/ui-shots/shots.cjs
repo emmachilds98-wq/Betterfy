@@ -85,7 +85,7 @@ async function shoot(b, FORM, THEME) {
   const cdp = FORM === 'phone' ? await ctx.newCDPSession(pg) : null;
   const touchBack = () => cdp?.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   // The four tabs, then Library's two sub-screens (Engine is a Settings section).
-  const views = ['inbox','tidy','discover','lists','new','shuffle','top'];
+  const views = ['inbox','tidy','discover','lists','new','shuffle','top','vinyl'];
   for (const v of views) {
     await pg.evaluate(v => { try { go(v); } catch (e) { console.log(e); } }, v);
     await pg.waitForTimeout(700);
@@ -97,6 +97,19 @@ async function shoot(b, FORM, THEME) {
   await pg.waitForTimeout(500);
   await pg.screenshot({ path: path.join(OUT, `${FORM}-${THEME}-top-genre.png`), fullPage: true });
   await pg.evaluate(() => { S.topGenre = null; });
+  await touchBack();
+  // On vinyl with a token and prices (Discogs is never asked: the answers are put in place).
+  await pg.evaluate(() => {
+    localStorage.setItem('bf_discogs', 'demo');
+    const res = {};
+    vinylAlbums().slice(0, 12).forEach((a, i) => { res[a.key] = i % 4 === 3 ? { at: Date.now(), status: 'none' }
+      : i % 5 === 4 ? { at: Date.now(), status: 'found', masterId: 100 + i, price: null, forSale: 0 }
+      : { at: Date.now(), status: 'found', masterId: 100 + i, price: { value: 12 + i * 3.25, currency: 'GBP' }, forSale: 2 + i }; });
+    VINYL.results = res; go('vinyl'); render();
+  });
+  await pg.waitForTimeout(500);
+  await pg.screenshot({ path: path.join(OUT, `${FORM}-${THEME}-vinyl-prices.png`), fullPage: true });
+  await pg.evaluate(() => { localStorage.removeItem('bf_discogs'); VINYL.results = {}; });
   await touchBack();
   // Discover with picks (Wave F): the card, then every pick as a playable row. The fake
   // library stands in for a run's results, so no Deezer or Last.fm is asked.

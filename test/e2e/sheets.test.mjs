@@ -60,15 +60,19 @@ test('Settings is one list of collapsible sections in a fixed order, Listening o
   await page.waitForSelector('#settingsPanel.open');
   await page.waitForSelector('#uh-sources-h');
   const heads = () => page.$$eval('#settingsPanel .uhhead', els => els.map(e => ({ id: e.dataset.uhtoggle, open: e.getAttribute('aria-expanded') === 'true', line: e.querySelector('.uhs').textContent.trim() })));
-  const order = ['engine', 'sources', 'helpers', 'data', 'requests', 'history', 'appearance', 'about'];
+  const order = ['sources', 'history', 'appearance', 'about', 'engine', 'helpers', 'data', 'requests'];
   let hs = await heads();
+  assert.deepEqual(hs.map(h => h.id), order.slice(0, 4).concat([undefined]), 'the advanced four sit behind one closed Advanced line');
+  await page.click('#uh-adv-h');
+  await page.waitForSelector('#uh-engine-h');
+  hs = (await heads()).filter(h => h.id);
   assert.deepEqual(hs.map(h => h.id), order);
   assert.deepEqual(hs.filter(h => h.open).map(h => h.id), ['sources'], 'only the most used one is open to begin with');
   for (const h of hs) assert.ok(h.line.length > 3 && !/undefined|NaN|ARMS_|UNDECIDED/.test(h.line), `${h.id} says where it stands while closed: "${h.line}"`);
   assert.match(hs.find(h => h.id === 'sources').line, /^(On|Off)/);
   assert.match(hs.find(h => h.id === 'helpers').line, /\d+ of \d+ on/);
   // Disconnect is after every section.
-  assert.ok(await page.evaluate(() => !!(document.querySelector('#uh-about-h').compareDocumentPosition(document.querySelector('#disconnect')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+  assert.ok(await page.evaluate(() => !!(document.querySelector('#uh-requests-h').compareDocumentPosition(document.querySelector('#disconnect')) & Node.DOCUMENT_POSITION_FOLLOWING)));
   // Each section expands and shows a body, then collapses again.
   for (const id of order) {
     if (id === 'sources') await page.click('#uh-sources-h');   // close the open one first

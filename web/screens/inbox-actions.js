@@ -35,12 +35,15 @@ document.addEventListener('keydown', e => {
   if (e.key.toLowerCase()==='u') fire(SCREEN_MODS.inbox.actions.unlikekey(screenCtx('inbox')));
 });
 
+/** A repeat's versions side by side (lighter Tidy, 2026-12-18): Length and Album always, Release and Date only
+ *  when they differ, and no ISRC column (the row's own line says when only the recording id differs). */
 function cmpTable(o) {
   const d = f => new Set(o.map(x=>x[f])).size > 1;
-  const [dD,dT,dR,dI] = ['dur','albumType','released','isrc'].map(d);
-  return `<table class="cmp"><thead><tr><th>Length</th><th>Release</th><th>Date</th><th>ISRC</th><th>Album</th></tr></thead><tbody>
-    ${o.map(x=>`<tr><td class="mono ${dD?'differs':''}">${esc(x.dur)}</td><td class="${dT?'differs':''}">${esc(x.albumType??'—')}</td>
-    <td class="mono ${dR?'differs':''}">${esc((x.released??'').slice(0,10))}</td><td class="mono ${dI?'differs':''}">${esc(x.isrc??'—')}</td>
-    <td>${esc(x.album)}</td></tr>`).join('')}</tbody></table>`;
+  const cols = [['Length', x => esc(x.dur), 'mono', d('dur')],
+    ...(d('albumType') ? [['Release', x => esc(x.albumType??'—'), '', true]] : []),
+    ...(d('released') ? [['Date', x => esc((x.released??'').slice(0,10)), 'mono', true]] : []),
+    ['Album', x => esc(x.album), '', false]];
+  return `<table class="cmp"><thead><tr>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead><tbody>
+    ${o.map(x=>`<tr>${cols.map(([,v,cls,diff])=>`<td class="${[cls, diff?'differs':''].filter(Boolean).join(' ')}">${v(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
