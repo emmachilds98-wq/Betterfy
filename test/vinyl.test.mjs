@@ -74,11 +74,12 @@ test('rows: filter to for sale, order by cheapest', () => {
   assert.deepEqual(V.counts(albums, res), { total: 3, checked: 3, sale: 2, none: 1 });
 });
 
-test('the view: a token ask without a token, prices and links with one', () => {
+test('the view: everyone can check prices, no token needed; prices and links once checked', () => {
   const albums = V.albumsFromLibrary({ liked: [T('t1', burial, 'Untrue', { art: 'https://i/x.jpg' })] });
   const base = { S: {}, esc: s => String(s ?? ''), emptyState: (t, b) => `<e>${t}</e>`, vinylAlbums: () => albums, lang: 'en-GB' };
   const noTok = V.view({ ...base, VINYL: { results: {} }, LS: { getItem: () => null } });
-  assert.match(noTok, /Add a Discogs token/);
+  assert.doesNotMatch(noTok, /Add a Discogs token/);
+  assert.match(noTok, /data-act="vinylcheck"/);
   assert.match(noTok, /ebay\.co\.uk/);
   const k = albums[0].key;
   const withTok = V.view({ ...base, LS: { getItem: () => 'tok' },
@@ -87,4 +88,13 @@ test('the view: a token ask without a token, prices and links with one', () => {
   assert.match(withTok, /£18\.50/);
   assert.match(withTok, /6 for sale/);
   assert.match(withTok, /master_id=10/);
+});
+
+test('the currency to ask Discogs for follows the listener\'s language', () => {
+  assert.equal(V.currencyFor('en-GB'), 'GBP');
+  assert.equal(V.currencyFor('en-IE'), 'EUR');
+  assert.equal(V.currencyFor('de'), 'EUR');
+  assert.equal(V.currencyFor('en-AU'), 'AUD');
+  assert.equal(V.currencyFor('en-US'), 'USD');
+  assert.equal(V.currencyFor(''), 'USD');
 });

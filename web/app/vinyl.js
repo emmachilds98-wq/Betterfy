@@ -1,10 +1,14 @@
 /* ---------- On vinyl: the fetch half (screen: web/screens/vinyl.mjs) ----------
  * Your albums come from LIB (liked songs and playlists), nothing new from Spotify.
- * Prices come from Discogs with your own token: one search per album for its vinyl
- * pressings, then /marketplace/stats for up to three of them. Discogs allows 60
- * requests a minute with a token, so calls are spaced ~1.1 s apart (as sync-tags.js
- * does) and a check runs a batch at a time, only when you tap. Answers are kept in
- * IndexedDB ('vinyl') for three days. Optional and silent for anyone without a token. */
+ * Prices come from Discogs: one search per album for its vinyl pressings, then
+ * /marketplace/stats for up to three of them. Everyone goes through Betterfy's price
+ * proxy (worker/discogs-prices/ on Netlify, which holds the Discogs app key server-side and
+ * caches answers for all listeners); a personal token from Settings, if you added
+ * one, goes straight to Discogs instead. Discogs allows 60 requests a minute, so
+ * calls that reach it are spaced ~1.1 s apart (as sync-tags.js does) and a check runs
+ * a batch at a time, only when you tap. Answers are kept in IndexedDB ('vinyl') for
+ * three days. */
+const DISCOGS_PROXY = 'https://betterfy-discogs.netlify.app';
 const VINYL = { results: null, busy: false, stop: false, err: null, now: null, done: 0, want: 0 };
 let VINYL_ALBUMS = { lib: null, n: -1, top: null, list: [] };
 
@@ -36,13 +40,25 @@ function vinylEnsure() {
 
 const vinylSave = () => idb.set('vinyl', { v: 1, results: VINYL.results ?? {} }).catch(() => {});
 
+/** One Discogs call, straight with your token or through the proxy without one. */
+function discogsURL(path, params, token) {
+  if (token) return 'https://api.discogs.com' + path + (params ? '?' + new URLSearchParams(params) : '');
+  if (path === '/database/search') {
+    const { q, artist, release_title } = params ?? {};
+    return DISCOGS_PROXY + '/search?' + new URLSearchParams(q ? { q } : { artist, release_title });
+  }
+  const id = path.match(/^\/marketplace\/stats\/(\d+)$/)?.[1];
+  return DISCOGS_PROXY + '/stats/' + id + '?curr=' + BetterfyScreens.vinyl.currencyFor(navigator.language);
+}
+
 async function discogsGet(path, params, token) {
   for (let tries = 0; tries < 3; tries++) {
-    const r = await fetch('https://api.discogs.com' + path + (params ? '?' + new URLSearchParams(params) : ''),
-      { headers: { Authorization: 'Discogs token=' + token } });
-    await new Promise(res => setTimeout(res, 1100));
-    if (r.status === 429) { await new Promise(res => setTimeout(res, 30000)); continue; }
-    if (r.status === 401 || r.status === 403) throw Object.assign(new Error('Discogs didn’t accept the token. Check it in Settings › What’s helping your picks.'), { fatal: true });
+    const r = await fetch(discogsURL(path, params, token), token ? { headers: { Authorization: 'Discogs token=' + token } } : undefined);
+    // Answers the proxy already had cost Discogs nothing, so only real calls wait out the rate limit.
+    if (r.headers.get('X-Cache') !== 'hit') await new Promise(res => setTimeout(res, 1100));
+    if (r.status === 429) { await new Promise(res => setTimeout(res, 1000 * (Number(r.headers.get('Retry-After')) || 30))); continue; }
+    if (token && (r.status === 401 || r.status === 403)) throw Object.assign(new Error('Discogs didn’t accept the token. Check it in Settings › What’s helping your picks.'), { fatal: true });
+    if (!token && (r.status === 403 || r.status === 503)) throw Object.assign(new Error('Vinyl prices aren’t available right now. The buttons still search Discogs and eBay.'), { fatal: true });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error('Discogs answered ' + r.status);
     return r.json();
@@ -71,8 +87,8 @@ async function vinylLookup(a, token) {
 
 /** Check the next `n` albums not yet checked (or, with `again`, the oldest answers first). */
 async function vinylCheck(n, { again = false } = {}) {
-  const token = LS.getItem('bf_discogs');
-  if (!token || VINYL.busy) return;
+  const token = LS.getItem('bf_discogs') || null;
+  if (VINYL.busy) return;
   if (!VINYL.results) { vinylEnsure(); await VINYL_LOADING; }
   const albums = vinylAlbums(), res = VINYL.results;
   const queue = again

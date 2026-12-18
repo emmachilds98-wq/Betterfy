@@ -1,0 +1,6 @@
+# Netlify site for the Discogs price proxy. Base directory: worker/discogs-prices
+# Environment variables (set in Netlify, never here): DISCOGS_KEY, DISCOGS_SECRET (secret),
+# ALLOWED_ORIGINS = https://emmachilds98-wq.github.io
+[build]
+  publish = "public"
+  functions = "netlify/functions"
