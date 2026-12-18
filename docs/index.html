@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-18-1210">
+<meta name="bf-build" content="2026-12-18-1217">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -1695,6 +1695,13 @@ main:focus{outline:none}
     .key{gap:8px 14px; font-size:13px}
     .upnext{grid-template-columns:1fr 1fr; gap:10px}
     .upnext .u .cov{font-size:38px}
+    /* Up next on a phone (lighter File, 2026-12-18): four compact rows, not a strip of big tiles. */
+    .upnext.strip{flex-direction:column; gap:8px; overflow:visible; padding:0; scroll-snap-type:none}
+    .upnext.strip .u{flex:none; display:grid; grid-template-columns:48px minmax(0,1fr); align-items:center; border-radius:var(--r-2)}
+    .upnext.strip .u:nth-child(n+5){display:none}
+    .upnext.strip .u .cov{width:48px; height:48px; font-size:20px}
+    .upnext.strip .u .bd{padding:6px 12px}
+    .upnext.strip .u .h{margin-top:3px}
     .vs{grid-template-columns:1fr 1fr; gap:10px}
     .vs div{padding:15px 16px; border-radius:var(--r-2)}
     .vs .n{font-size:32px}
@@ -2174,7 +2181,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-18-1210</span>
+    <span class="mono">build 2026-12-18-1217</span>
   </p>
 
   <div class="feat">
@@ -2267,7 +2274,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1210</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1217</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2345,7 +2352,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-18-1210. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-18-1217. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -7396,7 +7403,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-18-1210`,
+    `Betterfy engine score — build 2026-12-18-1217`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -8799,7 +8806,7 @@ function secDupes(c) {
   const exact = within.filter(x => x.verdict === 'same-recording');
   const clash = within.filter(x => x.verdict !== 'same-recording');
   const sec = (title, list, note, key) => `<h2>${esc(title)} <span class="mono h2n">${list.length}</span></h2>
-    <p class="lede">${note}</p>
+    ${note ? `<p class="lede">${note}</p>` : ''}
     <div class="rows">${list.slice(0, shownOf(key)).map(c => `<div class="row" data-flip data-key="${esc(`dup:${c.playlistId}:${c.options.map(o => o.id).join(',')}`)}">${thumbHTML(c)}<div class="main">
       <div class="ttl">${esc(c.title)} <span class="sub">— ${esc(c.artist ?? '')}</span></div>
       <div class="sub mono">${esc(c.playlist)}</div><div class="why">${esc(c.why)}</div>${cmpTable(c.options)}
@@ -8812,8 +8819,8 @@ function secDupes(c) {
   if (!exact.length && !clash.length) return `${lede}
     ${emptyState('No repeats', 'None of your playlists has the same track in it twice, as the same recording or as a different cut.')}`;
   return `${lede}
-    ${exact.length ? sec('The same recording, twice', exact, 'Same recording on two releases. Removing one loses nothing.', 'dupes-exact') : ''}
-    ${clash.length ? sec('Version clashes', clash, 'Different cuts. What differs is marked.', 'dupes-clash') : ''}`;
+    ${exact.length ? sec('The same recording, twice', exact, 'Removing one loses nothing.', 'dupes-exact') : ''}
+    ${clash.length ? sec('Version clashes', clash, '', 'dupes-clash') : ''}`;
 }
 
 /** Why a cross-filed row is ranked where it is: the reading behind its suspicion. */
@@ -8826,7 +8833,7 @@ function secCross(c) {
   const ib = c.infoBtn ?? (() => '');
   const { R, esc, thumbHTML, shownOf, emptyState, moreButton } = c;
   const a = R.across.filter(x => x.placements.length >= CROSS_MIN);
-  return `<p class="lede">Tracks in several playlists. Usually deliberate, so nothing is removed unless you tap. The likeliest slips come first, with the best-fitting playlist starred.${ib('tidy-cross', 'In two playlists', '<p>Tap a playlist to remove the track from just that one. Nothing is removed unless you tap it.</p>')}</p>
+  return `<p class="lede">Tracks in more than one playlist. Usually on purpose; likeliest slips first, best fit starred.${ib('tidy-cross', 'In two playlists', '<p>Tap a playlist to remove the track from just that one. Nothing is removed unless you tap it.</p>')}</p>
     <div class="rows">${a.slice(0, shownOf('cross')).map(c => `<div class="row" data-flip data-key="${esc(`x:${c.placements[0]?.trackId ?? c.title}`)}">${thumbHTML(c)}<div class="main">
       <div class="ttl">${esc(c.title)} <span class="sub">— ${esc(c.artist ?? '')}</span></div>
       ${c.mixedRecordings ? '<div class="why">Different recordings across these playlists.</div>' : c.mixedReleases ? '<div class="why">Same song, different pressings.</div>' : ''}
@@ -13481,7 +13488,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-18-1210';
+const BUILD = '2026-12-18-1217';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13819,7 +13826,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-18-1210', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-18-1217', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -14729,7 +14736,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-18-1210');
+    const w = new Worker('reports-worker.js?v=2026-12-18-1217');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19002,7 +19009,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-18-1210';
+    s.src = 'engine.js?v=2026-12-18-1217';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -19024,7 +19031,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-18-1210');
+    const w = new Worker('engine-worker.js?v=2026-12-18-1217');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19826,7 +19833,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-18-1210';
+    s.src = 'audio.js?v=2026-12-18-1217';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -19880,7 +19887,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1210', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1217', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -21279,7 +21286,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1210', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1217', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;
@@ -23010,13 +23017,16 @@ document.addEventListener('keydown', e => {
   if (e.key.toLowerCase()==='u') fire(SCREEN_MODS.inbox.actions.unlikekey(screenCtx('inbox')));
 });
 
+/** A repeat's versions side by side (lighter Tidy, 2026-12-18): Length and Album always, Release and Date only
+ *  when they differ, and no ISRC column (the row's own line says when only the recording id differs). */
 function cmpTable(o) {
   const d = f => new Set(o.map(x=>x[f])).size > 1;
-  const [dD,dT,dR,dI] = ['dur','albumType','released','isrc'].map(d);
-  return `<table class="cmp"><thead><tr><th>Length</th><th>Release</th><th>Date</th><th>ISRC</th><th>Album</th></tr></thead><tbody>
-    ${o.map(x=>`<tr><td class="mono ${dD?'differs':''}">${esc(x.dur)}</td><td class="${dT?'differs':''}">${esc(x.albumType??'—')}</td>
-    <td class="mono ${dR?'differs':''}">${esc((x.released??'').slice(0,10))}</td><td class="mono ${dI?'differs':''}">${esc(x.isrc??'—')}</td>
-    <td>${esc(x.album)}</td></tr>`).join('')}</tbody></table>`;
+  const cols = [['Length', x => esc(x.dur), 'mono', d('dur')],
+    ...(d('albumType') ? [['Release', x => esc(x.albumType??'—'), '', true]] : []),
+    ...(d('released') ? [['Date', x => esc((x.released??'').slice(0,10)), 'mono', true]] : []),
+    ['Album', x => esc(x.album), '', false]];
+  return `<table class="cmp"><thead><tr>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead><tbody>
+    ${o.map(x=>`<tr>${cols.map(([,v,cls,diff])=>`<td class="${[cls, diff?'differs':''].filter(Boolean).join(' ')}">${v(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
 /* Keyboard paths beyond File (BUILD-6 A1 / D7). inbox-actions.js keeps File's own keys and
