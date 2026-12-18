@@ -17,7 +17,7 @@
 // first ear's worker.
 import { fillMaest, needsMaest } from '../../core/audio/maest.mjs';
 import { earCurrent, withEar } from '../../core/audio/record.mjs';
-import { NEAR_DEFAULT, CENTRES_DEFAULT } from '../../core/intrinsic/audio.mjs';
+import { NEAR_DEFAULT, CENTRES_DEFAULT, ARTIST_POOL_DEFAULT } from '../../core/intrinsic/audio.mjs';
 import { withTimeout, TRACK_TIMEOUT_MS, MODEL_TIMEOUT_MS } from '../../core/audio/timeout.mjs';
 
 export const MAEST_PER_RUN = 50;
@@ -190,14 +190,15 @@ export function chosenEar(choice, records) {
 export function scoreArms(records) {
   let any = false;
   for (const r of records?.values?.() ?? records ?? []) {
-    if (earCurrent(r, 'maest')) return ['maest', 'both', 'near', 'centres'];
+    if (earCurrent(r, 'maest')) return ['maest', 'both', 'near', 'centres', 'artist'];
     any = true;
   }
   // 'near' (ENGINE-REVIEW layer 1): the first ear scored against each
   // playlist's nearest heard tracks too. gate.mjs nearChoice decides it.
   // 'centres' (BUILD-8 B1): big mixed playlists scored by their nearest sound too.
   // gate.mjs centresChoice decides it.
-  return any ? ['near', 'centres'] : null;
+  // 'artist' (BUILD-8 N1): each artist's heard tracks pooled. gate.mjs artistChoice decides it.
+  return any ? ['near', 'centres', 'artist'] : null;
 }
 
 /** The nearest-members setting the Score arm uses (core/intrinsic/audio.mjs NEAR_DEFAULT). */
@@ -218,6 +219,14 @@ export const CENTRES_SETTING = CENTRES_DEFAULT;
 /** May the File engine score big mixed playlists by their nearest sound? Only when a Score run chose it. */
 export function centresInUse(choice, ear = 'effnet') {
   return ear === 'effnet' && choice?.centres === true;
+}
+
+/** The pooled-artist setting the Score arm uses (core/intrinsic/audio.mjs ARTIST_POOL_DEFAULT). */
+export const ARTIST_POOL_SETTING = ARTIST_POOL_DEFAULT;
+
+/** May the File engine mix in each artist's pooled sound? Only when a Score run chose it. */
+export function artistInUse(choice, ear = 'effnet') {
+  return ear === 'effnet' && choice?.artist === true;
 }
 
 /** The Score card's line for nearest tracks, or '' when the run had no such arm. */

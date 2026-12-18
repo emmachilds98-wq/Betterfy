@@ -63,11 +63,11 @@ test('page: a passed Score choice for the second ear hands the engine that ear',
 test('page: the Score run gets the ear arms only when some records have a second ear, and never an ear', () => {
   const T = sandbox({ choice: { ear: 'maest', gate: { pass: true } } });
   const plain = [rec('b', false)];
-  assert.deepEqual([...T.engineAudioScore(plain).arms], ['near', 'centres'], 'only nearest tracks and several sounds without a second ear');
+  assert.deepEqual([...T.engineAudioScore(plain).arms], ['near', 'centres', 'artist'], 'only nearest tracks and several sounds without a second ear');
   const { arms, ...rest } = T.engineAudioScore(plain);
   assert.equal(JSON.stringify(rest), JSON.stringify(T.engineAudioIn(plain)));
   const s = T.engineAudioScore([rec('a', true), rec('b', false)]);
-  assert.deepEqual([...s.arms], ['maest', 'both', 'near', 'centres']);
+  assert.deepEqual([...s.arms], ['maest', 'both', 'near', 'centres', 'artist']);
   assert.equal(s.ear, undefined, 'the Score run always scores the first ear as its first arm');
 });
 

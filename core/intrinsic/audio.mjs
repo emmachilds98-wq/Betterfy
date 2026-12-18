@@ -266,6 +266,48 @@ export function soundClusters(ids, index, opts = {}) {
   return { k: best.k, sil: +best.sil.toFixed(4), centres: best.centres, sizes: best.sizes };
 }
 
+/**
+ * An artist's pooled sound (BUILD-8 N1): one track of a mixed artist is noisy,
+ * several average out. With `artistPool`, a track whose artist has at least
+ * `min` heard tracks in the library (any of them, filed or not: only their
+ * sound is used, never where they are filed) is scored as
+ * (1 - mix) × its own cosine + mix × the artist's mean sound's cosine.
+ * `byArtist` maps artist id → that artist's track ids, from the library.
+ * Off unless a Score run chose it (gate.mjs artistChoice).
+ */
+export const ARTIST_POOL_DEFAULT = Object.freeze({ min: 3, mix: 0.5 });
+
+/** artist id → track ids, from every track in a library (playlists and liked). */
+export function tracksByArtist(lib) {
+  const out = new Map();
+  const seen = new Set();
+  for (const t of [...(lib?.playlists ?? []).flatMap(p => p.tracks ?? []), ...(lib?.liked ?? []), ...(lib?.all ?? [])]) {
+    if (!t?.id || seen.has(t.id)) continue;
+    seen.add(t.id);
+    for (const a of t.artists ?? []) if (a?.id) (out.get(a.id) ?? out.set(a.id, []).get(a.id)).push(t.id);
+  }
+  return out;
+}
+
+/** The pooled sound of the first of a track's artists with enough heard tracks, or null. Cached on `pool`. */
+function artistSound(track, index, pool) {
+  for (const a of track?.artists ?? []) {
+    if (!a?.id) continue;
+    if (pool.cache.has(a.id)) { const v = pool.cache.get(a.id); if (v) return v; continue; }
+    const ids = pool.byArtist.get(a.id) ?? [];
+    const rows = ids.map(id => index.get(id)).filter(r => r?.emb);
+    let v = null;
+    if (rows.length >= pool.min) {
+      const sum = new Float64Array(rows[0].emb.length);
+      for (const r of rows) for (let i = 0; i < sum.length; i++) sum[i] += r.emb[i];
+      v = unit(sum);
+    }
+    pool.cache.set(a.id, v);
+    if (v) return v;
+  }
+  return null;
+}
+
 /** A destination-like thing → its member ids. Space destinations carry `trackIds`. */
 function memberIdsOf(d) {
   if (d?.trackIds) return d.trackIds;
@@ -290,7 +332,7 @@ function memberIdsOf(d) {
  * @returns {{ index: Map, profiles: Map<string, object>, size: number, version: string, minMembers: number }}
  *          `size` counts destinations with enough analysed members to judge.
  */
-export function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null } = {}) {
+export function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null, artistPool = null } = {}) {
   const profiles = new Map();
   let size = 0;
   if (index?.size) {
@@ -311,7 +353,11 @@ export function buildAudioProfiles(destinations, index, { skip = null, minMember
   }
   return { index: index ?? new Map(), profiles, size, version: AUDIO_COMPONENT_VERSION, minMembers,
            ...(near && near.mix > 0 ? { near: { k: near.k, mix: near.mix } } : {}),
-           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}) };
+           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}),
+           ...(artistPool && artistPool.mix > 0 && artistPool.byArtist
+             ? { artistPool: { mix: artistPool.mix, min: artistPool.min ?? ARTIST_POOL_DEFAULT.min,
+                               byArtist: artistPool.byArtist instanceof Map ? artistPool.byArtist : new Map(Object.entries(artistPool.byArtist)),
+                               cache: new Map() } } : {}) };
 }
 
 /**
@@ -375,6 +421,8 @@ export function audioScores(track, space, { leaveOneOut = false, minMembers = nu
     return simOf.get(mid);
   };
   const out = new Map();
+  // N1: the artist's pooled sound, when it has enough heard tracks.
+  const pooled = audio.artistPool && typeof track === 'object' ? artistSound(track, audio.index, audio.artistPool) : null;
   for (const [destId, base] of audio.profiles) {
     const prof = leaveOneOut ? profileWithout(base, id, audio.index) : base;
     if (!(prof?.centroid && prof.members >= floor)) { out.set(destId, null); continue; }
@@ -386,6 +434,7 @@ export function audioScores(track, space, { leaveOneOut = false, minMembers = nu
       for (const ctr of prof.centres.centres) { const v = dot(row.emb, ctr); if (v > m) m = v; }
       c = (1 - audio.centres.mix) * c + audio.centres.mix * m;
     }
+    if (pooled) c = (1 - audio.artistPool.mix) * c + audio.artistPool.mix * dot(pooled, prof.centroid);
     if (!near) { out.set(destId, +c.toFixed(6)); continue; }
     const sims = [];
     for (const mid of prof.ids) if (mid !== id) { const v = sim(mid); if (v != null) sims.push(v); }

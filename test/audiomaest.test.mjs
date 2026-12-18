@@ -437,8 +437,8 @@ test('chosenEar: only a passed Score verdict for a second ear, with records that
   assert.equal(chosenEar({ ear: 'maest', gate: { pass: null } }, recs), 'effnet');
   assert.equal(chosenEar({ ear: 'effnet', gate: { pass: true } }, recs), 'effnet');
   assert.equal(chosenEar(null, recs), 'effnet', 'switching Deep listen on changes nothing by itself');
-  assert.deepEqual(scoreArms(recs), ['maest', 'both', 'near', 'centres']);
-  assert.deepEqual(scoreArms(none), ['near', 'centres'], 'nearest tracks and several sounds are scored on the first ear alone');
+  assert.deepEqual(scoreArms(recs), ['maest', 'both', 'near', 'centres', 'artist']);
+  assert.deepEqual(scoreArms(none), ['near', 'centres', 'artist'], 'nearest tracks and several sounds are scored on the first ear alone');
   assert.equal(scoreArms([]), null);
   assert.equal(scoreArms(null), null);
 });

@@ -187,6 +187,7 @@ export function audioCard(v, p, esc, maestScoreText) {
     ${w.arms?.maest && maestScoreText ? `<p class="why eng-mt8" id="maestScore">${esc(maestScoreText(w))}</p>` : ''}
     ${w.nearChoice?.text ? `<p class="why eng-mt8" id="nearScore">${esc(w.nearChoice.text)}</p>` : ''}
     ${w.centresChoice?.text ? `<p class="why eng-mt8" id="centresScore">${esc(w.centresChoice.text)}</p>` : ''}
+    ${w.artistChoice?.text ? `<p class="why eng-mt8" id="artistScore">${esc(w.artistChoice.text)}</p>` : ''}
     ${identifyHTML(v.identify, p, esc)}
   </div>`;
 }
@@ -525,6 +526,9 @@ function audioLines(v, pc, maestScoreText, nameOf = () => null) {
     ...(w.arms?.maest && maestScoreText ? [maestScoreText(w, pc)] : []),
     ...(w.nearChoice?.text ? [w.nearChoice.text] : []),
     ...(w.centresChoice?.text ? [w.centresChoice.text] : []),
+    ...(w.artistChoice?.text ? [w.artistChoice.text] : []),
+    ...(w.arms?.artist?.pooledNeverFiled != null && v.mine.neverFiled?.scored
+      ? [`Never-filed artists with 3+ heard tracks to pool: ${w.arms.artist.pooledNeverFiled} of ${v.mine.neverFiled.scored} tracks`] : []),
     ...(splitsLine(w, nameOf) ? [splitsLine(w, nameOf)] : []),
     ...(v.identify?.scored ? [
       `Naming genres by sound (${v.identify.scored} filed tracks): genre ${pc(v.identify.genre)}, sub-genre ${pc(v.identify.specific)}; `

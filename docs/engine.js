@@ -3227,6 +3227,48 @@ function soundClusters(ids, index, opts = {}) {
   return { k: best.k, sil: +best.sil.toFixed(4), centres: best.centres, sizes: best.sizes };
 }
 
+/**
+ * An artist's pooled sound (BUILD-8 N1): one track of a mixed artist is noisy,
+ * several average out. With `artistPool`, a track whose artist has at least
+ * `min` heard tracks in the library (any of them, filed or not: only their
+ * sound is used, never where they are filed) is scored as
+ * (1 - mix) × its own cosine + mix × the artist's mean sound's cosine.
+ * `byArtist` maps artist id → that artist's track ids, from the library.
+ * Off unless a Score run chose it (gate.mjs artistChoice).
+ */
+const ARTIST_POOL_DEFAULT = Object.freeze({ min: 3, mix: 0.5 });
+
+/** artist id → track ids, from every track in a library (playlists and liked). */
+function tracksByArtist(lib) {
+  const out = new Map();
+  const seen = new Set();
+  for (const t of [...(lib?.playlists ?? []).flatMap(p => p.tracks ?? []), ...(lib?.liked ?? []), ...(lib?.all ?? [])]) {
+    if (!t?.id || seen.has(t.id)) continue;
+    seen.add(t.id);
+    for (const a of t.artists ?? []) if (a?.id) (out.get(a.id) ?? out.set(a.id, []).get(a.id)).push(t.id);
+  }
+  return out;
+}
+
+/** The pooled sound of the first of a track's artists with enough heard tracks, or null. Cached on `pool`. */
+function artistSound(track, index, pool) {
+  for (const a of track?.artists ?? []) {
+    if (!a?.id) continue;
+    if (pool.cache.has(a.id)) { const v = pool.cache.get(a.id); if (v) return v; continue; }
+    const ids = pool.byArtist.get(a.id) ?? [];
+    const rows = ids.map(id => index.get(id)).filter(r => r?.emb);
+    let v = null;
+    if (rows.length >= pool.min) {
+      const sum = new Float64Array(rows[0].emb.length);
+      for (const r of rows) for (let i = 0; i < sum.length; i++) sum[i] += r.emb[i];
+      v = unit(sum);
+    }
+    pool.cache.set(a.id, v);
+    if (v) return v;
+  }
+  return null;
+}
+
 /** A destination-like thing → its member ids. Space destinations carry `trackIds`. */
 function memberIdsOf(d) {
   if (d?.trackIds) return d.trackIds;
@@ -3251,7 +3293,7 @@ function memberIdsOf(d) {
  * @returns {{ index: Map, profiles: Map<string, object>, size: number, version: string, minMembers: number }}
  *          `size` counts destinations with enough analysed members to judge.
  */
-function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null } = {}) {
+function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null, artistPool = null } = {}) {
   const profiles = new Map();
   let size = 0;
   if (index?.size) {
@@ -3272,7 +3314,11 @@ function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN
   }
   return { index: index ?? new Map(), profiles, size, version: AUDIO_COMPONENT_VERSION, minMembers,
            ...(near && near.mix > 0 ? { near: { k: near.k, mix: near.mix } } : {}),
-           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}) };
+           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}),
+           ...(artistPool && artistPool.mix > 0 && artistPool.byArtist
+             ? { artistPool: { mix: artistPool.mix, min: artistPool.min ?? ARTIST_POOL_DEFAULT.min,
+                               byArtist: artistPool.byArtist instanceof Map ? artistPool.byArtist : new Map(Object.entries(artistPool.byArtist)),
+                               cache: new Map() } } : {}) };
 }
 
 /**
@@ -3336,6 +3382,8 @@ function audioScores(track, space, { leaveOneOut = false, minMembers = null } = 
     return simOf.get(mid);
   };
   const out = new Map();
+  // N1: the artist's pooled sound, when it has enough heard tracks.
+  const pooled = audio.artistPool && typeof track === 'object' ? artistSound(track, audio.index, audio.artistPool) : null;
   for (const [destId, base] of audio.profiles) {
     const prof = leaveOneOut ? profileWithout(base, id, audio.index) : base;
     if (!(prof?.centroid && prof.members >= floor)) { out.set(destId, null); continue; }
@@ -3347,6 +3395,7 @@ function audioScores(track, space, { leaveOneOut = false, minMembers = null } = 
       for (const ctr of prof.centres.centres) { const v = dot(row.emb, ctr); if (v > m) m = v; }
       c = (1 - audio.centres.mix) * c + audio.centres.mix * m;
     }
+    if (pooled) c = (1 - audio.artistPool.mix) * c + audio.artistPool.mix * dot(pooled, prof.centroid);
     if (!near) { out.set(destId, +c.toFixed(6)); continue; }
     const sims = [];
     for (const mid of prof.ids) if (mid !== id) { const v = sim(mid); if (v != null) sims.push(v); }
@@ -3354,7 +3403,7 @@ function audioScores(track, space, { leaveOneOut = false, minMembers = null } = 
   }
   return out;
 }
-return { AUDIO_COMPONENT_VERSION, EARS, MIN_AUDIO_MEMBERS, audioIndex, audioProfileOf, profileWithout, CENTRES_DEFAULT, soundClusters, buildAudioProfiles, nearMix, NEAR_DEFAULT, audioScores };
+return { AUDIO_COMPONENT_VERSION, EARS, MIN_AUDIO_MEMBERS, audioIndex, audioProfileOf, profileWithout, CENTRES_DEFAULT, soundClusters, ARTIST_POOL_DEFAULT, tracksByArtist, buildAudioProfiles, nearMix, NEAR_DEFAULT, audioScores };
 })();
 /* ---- core/intrinsic/audio-feedback.mjs ---- */
 __mod["core/intrinsic/audio-feedback.mjs"] = (function () {
@@ -4753,7 +4802,7 @@ const { mirrorPredicate } = __mod["core/playlists/mirror.mjs"];
 const { explain } = __mod["core/intrinsic/explain.mjs"];
 const { bonusIndex, bonusProfileOf, bonusScores } = __mod["core/intrinsic/bonus-rekordbox.mjs"];
 const { bridgeIndex, artistHomes, bridgeScores } = __mod["core/intrinsic/bridge.mjs"];
-const { audioIndex, buildAudioProfiles, audioScores } = __mod["core/intrinsic/audio.mjs"];
+const { audioIndex, buildAudioProfiles, audioScores, tracksByArtist } = __mod["core/intrinsic/audio.mjs"];
 const { trainLearner } = __mod["core/intrinsic/audio-learn.mjs"];
 const { tempoOf, tempoRelation, MIX_MIN_CONF } = __mod["core/audio/match.mjs"];
 const { profileTempoRange, tempoPenalty } = __mod["core/intrinsic/tempo.mjs"];
@@ -4776,6 +4825,9 @@ const { profileTempoRange, tempoPenalty } = __mod["core/intrinsic/tempo.mjs"];
 
 
 
+
+// Re-exported for the page (BetterfyIntrinsic.tracksByArtist), which builds the
+// artist map once for an artist's pooled sound (BUILD-8 N1).
 
 
 
@@ -5042,7 +5094,9 @@ function audioLayer(audio, destinations, skip) {
   // `near` (nearest members, ENGINE-REVIEW layer 1): only once a Score run picked it.
   const layer = buildAudioProfiles(destinations, index, { skip, ...(opts.near ? { near: opts.near } : {}),
     // `centres` (several sounds per playlist, BUILD-8 B1): only once a Score run picked it.
-    ...(opts.centres ? { centres: opts.centres } : {}) });
+    ...(opts.centres ? { centres: opts.centres } : {}),
+    // `artistPool` (an artist's pooled sound, BUILD-8 N1): only once a Score run picked it.
+    ...(opts.artistPool ? { artistPool: opts.artistPool } : {}) });
   // Which ear the index holds (WP-C1), so hearMore adds rows from the same
   // ear. Only set for a second ear: a first-ear layer is key for key as before.
   if (opts.ear && opts.ear !== 'effnet') layer.ear = opts.ear;
@@ -5536,7 +5590,7 @@ function placements(track, space, { limit = 5, exclude = null, why = false,
     version: SPACE_VERSION,
   };
 }
-return { SPACE_VERSION, WEIGHTS, SOUND_FIRST_WEIGHTS, MIN_DEFINITION_TRACKS, BANDS, THRESHOLDS, buildSpace, withAudioLayer, learnFiled, ONLINE, learnRejected, learnUndone, rejectPenalty, hearMore, MIN_TEMPO_MEMBERS, relativeSound, combine, graphNormalised, componentParts, placements };
+return { tracksByArtist, SPACE_VERSION, WEIGHTS, SOUND_FIRST_WEIGHTS, MIN_DEFINITION_TRACKS, BANDS, THRESHOLDS, buildSpace, withAudioLayer, learnFiled, ONLINE, learnRejected, learnUndone, rejectPenalty, hearMore, MIN_TEMPO_MEMBERS, relativeSound, combine, graphNormalised, componentParts, placements };
 })();
 /* ---- core/intrinsic/coldstart.mjs ---- */
 __mod["core/intrinsic/coldstart.mjs"] = (function () {
@@ -6981,7 +7035,7 @@ function earChoice(acc, opts = {}) {
   const first = w?.gate ?? (w ? audioGate(acc) : null);
   const keep = (reason, text, vsFirst = {}) => ({ ear: 'effnet', gate: first, reason, text, vsFirst, bar });
   // 'near' is the first ear scored another way, not an ear: nearChoice reads it.
-  const arms = w?.arms ? Object.entries(w.arms).filter(([ear]) => ear !== 'near' && ear !== 'centres') : [];
+  const arms = w?.arms ? Object.entries(w.arms).filter(([ear]) => ear !== 'near' && ear !== 'centres' && ear !== 'artist') : [];
   if (!arms.length) return keep('NO_ARMS', 'Only the first ear was scored.');
 
   const vsFirst = {};
@@ -7062,7 +7116,30 @@ function centresChoice(acc, opts = {}) {
   return { ...out, use, reason: use ? 'CENTRES_USED' : 'CENTRES_NOT_USED',
            text: `Scoring mixed playlists by their nearest sound: ${pts(lift)} on ${tracks} tracks in them, ${pts(overall)} overall — ${use ? 'used' : 'not used'}.` };
 }
-return { GATE_VERSION, GATE, audioGate, audioInUse, audioCalibration, EAR_GATE, earChoice, NEAR_GATE, nearChoice, CENTRES_GATE, centresChoice };
+
+/**
+ * An artist's pooled sound (BUILD-8 N1): may a track's sound score mix in the
+ * mean sound of its artist's heard tracks? Read from the `artist` arm of one
+ * Score run, against the first ear on the same tracks. Bar, set before the
+ * owner's numbers (BUILD-8 N1): +3 points top-1 on never-filed artists, no loss
+ * overall, and the arm passes the same gate against no sound.
+ * Returns `{ use, reason, text, lift, overall, bar }`.
+ */
+const ARTIST_GATE = Object.freeze({ minLift: 0.03, maxLoss: 0.005 });
+
+function artistChoice(acc, opts = {}) {
+  const bar = { ...ARTIST_GATE, ...opts };
+  const w = acc?.withAudio ?? null, a = w?.arms?.artist ?? null;
+  if (!a) return { use: false, reason: 'NO_ARM', text: "An artist's pooled sound was not scored.", bar };
+  const lift = (a.neverFiled?.top1 ?? 0) - (w.neverFiled?.top1 ?? 0);
+  const overall = (a.top1 ?? 0) - (w.top1 ?? 0);
+  const out = { lift: +lift.toFixed(4), overall: +overall.toFixed(4), bar };
+  if (a.gate?.pass == null) return { ...out, use: false, reason: 'UNDECIDED', text: "Too few tracks heard to judge an artist's pooled sound yet." };
+  const use = a.gate.pass === true && lift + EPS >= bar.minLift && overall >= -bar.maxLoss - EPS;
+  return { ...out, use, reason: use ? 'ARTIST_USED' : 'ARTIST_NOT_USED',
+           text: `Hearing each artist's tracks together: ${pts(lift)} on never-filed artists, ${pts(overall)} overall — ${use ? 'used' : 'not used'}.` };
+}
+return { GATE_VERSION, GATE, audioGate, audioInUse, audioCalibration, EAR_GATE, earChoice, NEAR_GATE, nearChoice, CENTRES_GATE, centresChoice, ARTIST_GATE, artistChoice };
 })();
 /* ---- core/validate/loo.mjs ---- */
 __mod["core/validate/loo.mjs"] = (function () {
@@ -7070,8 +7147,8 @@ const { buildSpace, placements, withAudioLayer, componentParts, BANDS, WEIGHTS }
 const { mirrorPredicate } = __mod["core/playlists/mirror.mjs"];
 const { scoresOf } = __mod["core/intrinsic/calibrate.mjs"];
 const { sourceTops } = __mod["core/intrinsic/agree.mjs"];
-const { audioIndex, NEAR_DEFAULT, CENTRES_DEFAULT } = __mod["core/intrinsic/audio.mjs"];
-const { audioGate, earChoice, nearChoice, centresChoice } = __mod["core/validate/gate.mjs"];
+const { audioIndex, NEAR_DEFAULT, CENTRES_DEFAULT, ARTIST_POOL_DEFAULT, tracksByArtist } = __mod["core/intrinsic/audio.mjs"];
+const { audioGate, earChoice, nearChoice, centresChoice, artistChoice } = __mod["core/validate/gate.mjs"];
 // Held-out placement accuracy — the account grades the engine.
 //
 // This is the reason the intrinsic approach is worth building. Every other
@@ -7288,7 +7365,7 @@ function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
   // the component weights on without rebuilding anything. Never on the canary.
   const partRows = fitParts && !leaky ? [] : null;
   // WP-C1: the other ears, each tallied exactly like `sound`.
-  const arms = sound ? armsOf(audio, audioOpts, collect) : [];
+  const arms = sound ? armsOf(audio, audioOpts, collect, lib) : [];
 
   const stats = {
     scored: 0, top1: 0, top3: 0, declined: 0, declinedWouldHaveBeenRight: 0,
@@ -7387,6 +7464,12 @@ function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
           if (ra[0]?.parts && ('audio' in ra[0].parts || 'learned' in ra[0].parts)) a.t.judged++;
           if (ra[0]?.playlistId !== ranked[0]?.playlistId) a.t.changed++;
           a.t.all.scored++; if (a1) a.t.all.top1++; if (a3) a.t.all.top3++;
+          // N1 coverage: never-filed tracks whose artist has enough heard tracks to pool.
+          if (a.t.pooledNeverFiled != null && fresh) {
+            const pool = a.opts.artistPool, idx = a.opts.index;
+            if ((track.artists ?? []).some(x => x?.id && (pool.byArtist.get(x.id) ?? []).filter(id => idx.has(id)).length >= (pool.min ?? 3)))
+              a.t.pooledNeverFiled++;
+          }
           // B1: the tracks filed in a playlist that was split into sounds, against
           // the first ear on the same tracks, which is the bar the gate reads.
           if (a.t.split && [...want].some(pid => sp.audio?.profiles?.get(pid)?.centres)) {
@@ -7496,7 +7579,8 @@ function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
                     heard: a.t.heard, heardNeverFiled: a.t.heardNeverFiled, judged: a.t.judged, changed: a.t.changed,
                     analysed: a.opts.index.size, ...(a.t.rows ? { rows: a.t.rows } : {}),
                     ...(a.t.split ? { split: tallyOut(a.t.split), splitBase: tallyOut(a.t.splitBase),
-                                      splits: [...a.t.splits.values()].sort((x, y) => y.k - x.k || y.members - x.members) } : {}) };
+                                      splits: [...a.t.splits.values()].sort((x, y) => y.k - x.k || y.members - x.members) } : {}),
+                    ...(a.t.pooledNeverFiled != null ? { pooledNeverFiled: a.t.pooledNeverFiled } : {}) };
       // Each arm's own verdict against no sound at all, on the same run.
       arm.gate = audioGate({ ...result, withAudio: arm });
       withAudio.arms[a.ear] = arm;
@@ -7507,15 +7591,17 @@ function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
     if (withAudio.arms.near) withAudio.nearChoice = nearChoice(result);
     // And whether big mixed playlists may be scored by their nearest sound (B1).
     if (withAudio.arms.centres) withAudio.centresChoice = centresChoice(result);
+    // And whether an artist's pooled sound may join a track's own (N1).
+    if (withAudio.arms.artist) withAudio.artistChoice = artistChoice(result);
   }
   return result;
 }
 
 /** `audio.arms` → [{ ear, opts, t }] with an index per ear, built once like the first ear's. */
-function armsOf(audio, base, collect) {
+function armsOf(audio, base, collect, lib = null) {
   let list = audio && typeof audio === 'object' && Array.isArray(audio.arms) ? audio.arms : [];
   if (!list.length) return [];
-  if (!audio.records) list = list.filter(ear => ear === 'near' || ear === 'centres');
+  if (!audio.records) list = list.filter(ear => ear === 'near' || ear === 'centres' || ear === 'artist');
   // 'near' is not an ear: the first ear's index, scored with its nearest
   // members mixed in (core/intrinsic/audio.mjs nearMix). gate.mjs nearChoice reads it.
   // 'centres' (BUILD-8 B1) is not an ear either: the first ear with each big
@@ -7524,9 +7610,12 @@ function armsOf(audio, base, collect) {
     ear,
     opts: ear === 'near' ? { ...base, near: audio.near ?? NEAR_DEFAULT }
       : ear === 'centres' ? { ...base, centres: audio.centres ?? CENTRES_DEFAULT }
+      // 'artist' (BUILD-8 N1): the first ear with each artist's pooled sound. gate.mjs artistChoice reads it.
+      : ear === 'artist' ? { ...base, artistPool: { ...(audio.artistPool ?? ARTIST_POOL_DEFAULT), byArtist: tracksByArtist(lib) } }
       : { ...base, index: audioIndex(audio.records, { mel: audio.mel, ear }) },
     t: { all: tally(), neverFiled: tally(), heard: 0, heardNeverFiled: 0, judged: 0, changed: 0, rows: collect ? [] : null,
-         ...(ear === 'centres' ? { split: tally(), splitBase: tally(), splits: new Map() } : {}) },
+         ...(ear === 'centres' ? { split: tally(), splitBase: tally(), splits: new Map() } : {}),
+         ...(ear === 'artist' ? { pooledNeverFiled: 0 } : {}) },
   }));
 }
 
