@@ -62,7 +62,7 @@ test('Library rows say what needs a decision; Top songs, Shuffle everything and 
   const html = load().vLists();
   assert.ok(!html.includes('plscore'), 'a healthy playlist (100) shows no score');
   assert.match(html, /data-pl="P2"[^]*?<span class="tag warn">what kind\?<\/span>/);
-  assert.match(html, /<nav class="pllinks"[^>]*><button class="b sm" type="button" data-go="top">Top songs<\/button>\s*<button class="b sm" type="button" data-act="lshufall">Shuffle everything<\/button><button class="b sm" type="button" data-go="engine">How it picks<\/button><\/nav>/,
+  assert.match(html, /<nav class="pllinks"[^>]*><button class="b sm" type="button" data-go="top">Top songs<\/button>\s*<button class="b sm" type="button" data-go="vinyl">On vinyl<\/button>\s*<button class="b sm" type="button" data-act="lshufall">Shuffle everything<\/button><button class="b sm" type="button" data-go="engine">How it picks<\/button><\/nav>/,
     'one row under the title (lighter Library, 2026-12-18)');
   assert.ok(html.indexOf('pllinks') < html.indexOf('data-act="plopen"'), 'the links come before the playlists');
   assert.ok(!/data-go="sources"|of artists have genre tags|msline|plfoot/.test(html), 'tag coverage, Genre sources, the rate line and the footer are cut');

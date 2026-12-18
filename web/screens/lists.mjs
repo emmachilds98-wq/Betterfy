@@ -801,6 +801,7 @@ export function view(c) {
   // playlists, so the playlists are what the screen leads with.
   const knows = rows.some(p => p.target);
   const linksHTML = `<nav class="pllinks" aria-label="More in Library"><button class="b sm" type="button" data-go="top">Top songs</button>
+      <button class="b sm" type="button" data-go="vinyl">On vinyl</button>
       <button class="b sm" type="button" data-act="lshufall">Shuffle everything</button>${knows ? '<button class="b sm" type="button" data-go="engine">How it picks</button>' : ''}</nav>`;
   const suggBody = `${ticksHTML}${twinsHTML}${weakListHTML(c)}${namesListHTML(c)}${suggHTML}`;
   return `<h1>Library</h1>
