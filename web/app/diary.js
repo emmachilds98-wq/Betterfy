@@ -49,7 +49,7 @@ async function diaryRefresh({ force = false } = {}) {
 }
 
 const diarySince = days => (days ? Date.now() - days * DIARY_DAY_MS : null);
-function diaryCounts({ days = null } = {}) { return DIARY ? playCounts(DIARY, { sinceMs: diarySince(days) }) : new Map(); }
+function diaryCounts({ days = null, sinceMs = null } = {}) { return DIARY ? playCounts(DIARY, { sinceMs: sinceMs ?? diarySince(days) }) : new Map(); }
 function diaryTop({ days = null, n = 20 } = {}) { return DIARY ? topPlayed(DIARY, { sinceMs: diarySince(days), n }) : []; }
 function diaryPlaylistCounts({ days = null } = {}) { return DIARY ? playlistCounts(DIARY, { sinceMs: diarySince(days) }) : new Map(); }
 /** Listening weights from the last `days` of the diary (diaryRecentWeights), or null while it holds too few plays. */

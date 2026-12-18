@@ -162,8 +162,11 @@ Object.assign(SCREEN_CTX, {
 // --- /home/inbox ---
 // --- shuffle/discover ---
 // Top songs (web/screens/top.mjs): your own top tracks by genre; the fetch is app/topsongs.js.
-SCREEN_CTX.top = () => ({ S, LS, TOP, esc, $, emptyState, thumbHTML, toast, render, playFrom, gapsCreate,
-  topEnsure, topLfm, topIndex, topPicks, topWeights, diaryCounts: topDiary });
+SCREEN_CTX.top = () => ({ S, LS, TOP, POD, esc, $, emptyState, thumbHTML, toast, render, playFrom, gapsCreate,
+  topEnsure, topLfm, topIndex, topPicks, topWeights, diaryCounts: topDiary,
+  podEnsure, podScope, reconnect: () => beginAuth(),
+  streamsEnsure, streamsImport, streamsClear, streamsInfo: streamsInfoNow, streamsSince: streamsSinceNow,
+  lang: globalThis.navigator?.language || undefined });
 // On vinyl (web/screens/vinyl.mjs): your albums on vinyl and the cheapest copy; the fetch is app/vinyl.js.
 SCREEN_CTX.vinyl = () => ({ S, LS, VINYL, esc, $, emptyState, toast, render, vinylAlbums, vinylEnsure, vinylCheck, vinylStop,
   lang: globalThis.navigator?.language || 'en-GB' });

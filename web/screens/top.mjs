@@ -1,5 +1,6 @@
 // @bundle screens top 55
-/* Top songs: the songs you play most, and your top 20 in each of your genres.
+/* Top songs: the songs you play most, and your top 20 in each of your genres;
+ * and Top podcasts: the 20 shows you listen to most, by minutes.
  *
  * The ranking is your own: Spotify's /me/top/tracks, which orders the songs this
  * account has played most over three windows (about 4 weeks, 6 months and a
@@ -9,9 +10,11 @@
  *     File would put it (its first pick on a genre playlist); failing that,
  *     where most of that artist's songs are filed. Genre names are your own
  *     genre playlists' names, never a label from outside.
- *   - plays are shown only where a real count exists: the listening diary kept
- *     on this device, else Last.fm if you scrobble there and gave a user name.
- *     Neither is needed; without them the list is the ranking alone.
+ *   - plays are shown only where a real count exists: your Spotify data
+ *     download if you added it (exact; core/measure/streams.mjs), else the
+ *     listening diary kept on this device, else Last.fm if you scrobble there
+ *     and gave a user name. None is needed; without them the list is the
+ *     ranking alone.
  *
  * A genre with fewer than 20 of your top songs is topped up with songs filed in
  * that genre by the artists you play most, marked as such.
@@ -130,9 +133,37 @@ export function lfmPlays(tracks = []) {
   return m;
 }
 
-/** Plays for one track: the device's diary (track id -> plays) first, then Last.fm, else null. */
-export function playsOf(t, { diary = null, lfm = null } = {}) {
-  const d = diary?.get?.(t?.id);
+/**
+ * Your Spotify data download's song rows (core/measure/streams.mjs) as a
+ * lookup: track id, and 'k:' + artist|title, -> { n: plays, ms }. A play is 30
+ * seconds or more, as Spotify counts one; minutes count every second played.
+ */
+export function exportSongPlays(rows = []) {
+  const m = new Map();
+  const add = (k, ms) => { const x = m.get(k) ?? m.set(k, { n: 0, ms: 0 }).get(k); x.ms += ms; if (ms >= PLAY_MS) x.n++; };
+  for (const r of rows) {
+    if (r?.k !== 't' || !(r.ms > 0)) continue;
+    if (r.id) add(r.id, r.ms);
+    if (r.by && r.name) add('k:' + songKey(r.by, r.name), r.ms);
+  }
+  return m;
+}
+const PLAY_MS = 30000;
+
+/**
+ * Plays for one track, from the best source there is, else null:
+ *   export  your Spotify data download (exact), plus any plays the diary kept
+ *           since the download ends (`diary` is then only those later plays)
+ *   diary   plays the device's listening diary recorded (track id -> plays)
+ *   lastfm  Last.fm scrobbles, for someone who added a user name
+ */
+export function playsOf(t, { exp = null, diary = null, lfm = null } = {}) {
+  const d = diary?.get?.(t?.id) ?? 0;
+  if (exp?.size) {
+    let hit = exp.get(t?.id);
+    if (!hit) for (const a of t?.artists ?? []) if ((hit = exp.get('k:' + songKey(a?.name, t?.name)))) break;
+    if (hit && hit.n + d > 0) return { n: hit.n + d, ms: hit.ms, from: 'export' };
+  }
   if (d > 0) return { n: d, from: 'diary' };
   if (lfm?.size) for (const a of t?.artists ?? []) {
     const n = lfm.get(songKey(a?.name, t?.name));
@@ -141,7 +172,80 @@ export function playsOf(t, { diary = null, lfm = null } = {}) {
   return null;
 }
 
+/** "42 min", "9 h 40 min", "312 h". */
+export function fmtMinutes(ms) {
+  const min = Math.round((ms ?? 0) / 60000);
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return h >= 100 || !m ? `${h} h` : `${h} h ${m} min`;
+}
+
+/* ---------- Top podcasts ----------
+ * Spotify has no top shows and leaves podcasts out of recently-played, so the
+ * ranking is built from what it does give every account: for each show you
+ * follow, each episode's resume point (how far you got, or that you finished
+ * it; the user-read-playback-position permission). Minutes are the finished
+ * episodes' lengths plus how far you got in the rest, for episodes released in
+ * the window: a close floor, since a replay counts once and the date is the
+ * episode's, not the day you played it. Your Spotify data download, when you
+ * add it, replaces this with exact minutes by the day you listened. */
+export const POD_N = 20;
+
+/** An episode's release_date ('2026', '2026-03' or '2026-03-01') as ms, or NaN. */
+export function releaseMs(date) {
+  const m = /^(\d{4})(?:-(\d\d))?(?:-(\d\d))?$/.exec(String(date ?? ''));
+  return m ? Date.UTC(+m[1], (+m[2] || 1) - 1, +m[3] || 1) : NaN;
+}
+
+/** How much of an episode you have heard, in ms, from its resume_point (0 without one). */
+export function heardMs(ep) {
+  const rp = ep?.resume_point, dur = +ep?.duration_ms || 0;
+  if (!rp) return 0;
+  if (rp.fully_played) return dur;
+  return Math.max(0, Math.min(+rp.resume_position_ms || 0, dur || Infinity));
+}
+
+/**
+ * Shows ranked by minutes heard in episodes released since `sinceMs`.
+ * `shows`: [{ id, name, by, art, eps: [{ id, name, at, dur, heard }] }].
+ * Returns [{ show, ms, eps, done }] with ms > 0, most first, at most `n`.
+ */
+export function rankPodcasts(shows = [], { sinceMs = null, n = POD_N } = {}) {
+  const out = [];
+  for (const s of shows) {
+    let ms = 0, eps = 0, done = 0;
+    for (const e of s?.eps ?? []) {
+      if (sinceMs != null && !(e.at >= sinceMs)) continue;
+      if (!(e.heard > 0)) continue;
+      ms += e.heard; eps++; if (e.dur && e.heard >= e.dur) done++;
+    }
+    if (ms > 0) out.push({ show: s, ms, eps, done });
+  }
+  return out.sort((a, b) => b.ms - a.ms || a.show.name.localeCompare(b.show.name)).slice(0, n);
+}
+
+const normShow = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/**
+ * Shows ranked by exact minutes from your Spotify data download's episode
+ * rows (already cut to the window). Cover and link come from `shows` (the ones
+ * you follow) when the name matches. Returns the same shape as rankPodcasts,
+ * with `plays` (episodes played 30 seconds or more).
+ */
+export function rankPodcastsFromStreams(rows = [], shows = [], { n = POD_N } = {}) {
+  const known = new Map((shows ?? []).map(s => [normShow(s.name), s]));
+  const by = new Map();
+  for (const r of rows) {
+    if (r?.k !== 'e' || !(r.ms > 0) || !r.by) continue;
+    const k = normShow(r.by);
+    const x = by.get(k) ?? by.set(k, { name: r.by, ms: 0, eps: new Set(), plays: 0 }).get(k);
+    x.ms += r.ms; x.eps.add(r.id || r.name); if (r.ms >= PLAY_MS) x.plays++;
+  }
+  return [...by].map(([k, x]) => ({ show: known.get(k) ?? { id: null, name: x.name, by: '', art: null }, ms: x.ms, eps: x.eps.size, plays: x.plays }))
+    .sort((a, b) => b.ms - a.ms || a.show.name.localeCompare(b.show.name)).slice(0, n);
+}
+
 const artistLine = t => (t?.artists ?? []).map(a => a?.name).filter(Boolean).join(', ');
+const PLAYS_FROM = { export: 'from your Spotify data download, plus plays recorded on this device since', diary: 'plays recorded on this device', lastfm: 'plays scrobbled to Last.fm' };
 const HOW = { pick: 'genre guessed from where File would put it', artist: 'genre guessed from where this artist is filed' };
 
 function rowHTML(r, i, c, counts) {
@@ -156,22 +260,104 @@ function rowHTML(r, i, c, counts) {
     <span class="tp-n mono">${r.fill ? '+' : i + 1}</span>${thumb}
     <div class="main"><div class="ttl">${esc(t.name ?? '')}</div>
       <div class="sub"${g && g.how !== 'filed' && !c.S.topGenre ? ` title="${esc(HOW[g.how])}"` : ''}>${esc(meta.join(' · '))}</div></div>
-    ${p ? `<span class="tp-plays mono" title="${p.from === 'diary' ? 'plays recorded on this device' : 'plays scrobbled to Last.fm'}">${p.n.toLocaleString()} play${p.n === 1 ? '' : 's'}</span>` : ''}
+    ${p ? `<span class="tp-plays mono" title="${PLAYS_FROM[p.from]}">${p.n.toLocaleString()} play${p.n === 1 ? '' : 's'}${p.ms ? ` · ${fmtMinutes(p.ms)}` : ''}</span>` : ''}
     <div class="acts"><button class="b sm" data-act="topplay" data-id="${esc(t.id)}" aria-label="Play ${esc(t.name ?? '')}">▶</button>
       <a class="b sm" href="https://open.spotify.com/track/${encodeURIComponent(t.id)}" target="_blank" rel="noopener">Spotify</a></div></div>`;
 }
 
-export function view(c) {
-  const { S, TOP, esc, emptyState, LS } = c;
+function podRowHTML(r, i, c) {
+  const { esc, thumbHTML } = c;
+  const s = r.show;
+  const thumb = thumbHTML ? thumbHTML({ id: s.id ?? s.name, title: s.name, art: s.art }) : '';
+  const eps = `${r.eps} episode${r.eps === 1 ? '' : 's'}`;
+  const meta = [s.by, eps].filter(Boolean).join(' · ');
+  return `<div class="row tp-row" data-flip data-key="${esc('tpp:' + (s.id ?? s.name))}">
+    <span class="tp-n mono">${i + 1}</span>${thumb}
+    <div class="main"><div class="ttl">${esc(s.name ?? '')}</div><div class="sub">${esc(meta)}</div></div>
+    <span class="tp-plays mono">${fmtMinutes(r.ms)}</span>
+    <div class="acts">${s.id ? `<a class="b sm" href="https://open.spotify.com/show/${encodeURIComponent(s.id)}" target="_blank" rel="noopener">Spotify</a>` : ''}</div></div>`;
+}
+
+/** The Spotify data download: how to get it, the file picker, and what is held. */
+function streamsHTML(c) {
+  const { esc } = c;
+  const sum = c.streamsInfo?.() ?? null, has = sum && (sum.songs || sum.episodes);
+  const day = ms => new Date(ms).toLocaleDateString(c.lang ?? undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const held = has ? `<p class="hint">Holding ${sum.songs.toLocaleString()} song and ${sum.episodes.toLocaleString()} podcast plays, ${esc(day(sum.oldest))} to ${esc(day(sum.newest))}. Plays after that come from this device.</p>` : '';
+  const busy = c.TOP.streamsBusy ? '<p class="hint">Reading your files…</p>' : '';
+  const err = c.TOP.streamsErr ? `<p class="hint">${esc(c.TOP.streamsErr)}</p>` : '';
+  return `<details class="tp-lfm tp-streams"><summary>Exact plays and minutes from your Spotify data${has ? ' · added' : ''}</summary>
+      <p class="hint">Spotify only gives exact numbers in the data download it sends you. Ask for it at <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noopener">spotify.com/account/privacy</a>: "Account data" takes about 5 days and covers the last year; "Extended streaming history" takes up to 30 days and covers everything. When the email comes, pick the zip file here (or the .json files in it).</p>
+      <p class="hint">The files are read on this device. Only song, show and episode names, times and lengths are kept, and nothing is sent anywhere.</p>
+      <div class="rowbtns"><label class="b sm p tp-file">Pick files<input id="topStreamsFile" type="file" accept=".zip,.json,application/zip,application/json" multiple hidden></label>${has ? '<button class="b sm" data-act="topstreamsoff">Remove</button>' : ''}</div>
+      ${busy}${err}${held}</details>`;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const kindOf = S => (S.topKind === 'podcasts' ? 'podcasts' : 'songs');
+/** Podcasts open on a year (minutes "for the year"); songs on 4 weeks, as before. */
+const rangeOf = S => S.topRange ?? (kindOf(S) === 'podcasts' ? 'long_term' : 'short_term');
+
+function headHTML(c, kind, range) {
+  const { esc } = c;
   const ib = c.infoBtn ?? (() => '');
-  const range = S.topRange ?? 'short_term', win = windowOf(range);
+  const kinds = `<div class="seg tp-kind" role="group" aria-label="Songs or podcasts">${[['songs', 'Songs'], ['podcasts', 'Podcasts']].map(([k, l]) =>
+    `<button data-act="topkind" data-kind="${k}" aria-pressed="${k === kind}">${l}</button>`).join('')}</div>`;
   const seg = `<div class="seg tp-win" role="group" aria-label="Time window">${WINDOWS.map(w =>
     `<button data-act="toprange" data-range="${w.range}" aria-pressed="${w.range === range}">${w.label}</button>`).join('')}</div>`;
-  const info = ib('top', 'Top songs', `<p>Your own ranking: the songs this account has played most, from Spotify, over about 4 weeks, 6 months or a year. Spotify gives the order but not the number of plays, and it gives up to about 100 songs per window.</p>
+  const info = kind === 'songs'
+    ? ib('top', 'Top songs', `<p>Your own ranking: the songs this account has played most, from Spotify, over about 4 weeks, 6 months or a year. Spotify gives the order but not the number of plays, and it gives up to about 100 songs per window.</p>
     <p>A song's genre is the genre playlist you filed it in. A song you haven't filed gets a guess, from where File would put it or where that artist's songs are filed, marked "(guess)".</p>
     <p>A genre with fewer than 20 of your top songs is topped up with songs filed in it by the artists you play most, marked +.</p>
-    <p>Play counts show when this device has recorded your plays, or when you add your Last.fm user name below and scrobble there.</p>`);
-  const head = `<h1>Top songs</h1><p class="lede">The songs you play most, then your top ${TOP_N} in any genre.${info}</p>${seg}`;
+    <p>Play counts come from your Spotify data download if you add it below (exact), else from the plays this device has recorded since you started using Betterfy, else from Last.fm if you scrobble there.</p>`)
+    : ib('toppod', 'Top podcasts', `<p>Spotify has no podcast ranking and leaves podcasts out of recently played. What it does share is how far you got in each episode of the shows you follow.</p>
+    <p>So minutes here are the finished episodes' lengths plus how far you got in the rest, for episodes released in the window. That is close, but a replay counts once and a show you never followed isn't seen.</p>
+    <p>Add your Spotify data download below for exact minutes, counted by the day you listened.</p>`);
+  const h1 = kind === 'songs' ? 'Top songs' : 'Top podcasts';
+  const lede = kind === 'songs' ? `The songs you play most, then your top ${TOP_N} in any genre.` : `The ${POD_N} shows you listen to most, by minutes.`;
+  return `<h1>${h1}</h1><p class="lede">${lede}${info}</p>${kinds}${seg}`;
+}
+
+export function view(c) {
+  const kind = kindOf(c.S), range = rangeOf(c.S);
+  const head = headHTML(c, kind, range);
+  return kind === 'podcasts' ? podView(c, head, windowOf(range)) : songView(c, head, windowOf(range), range);
+}
+
+function podView(c, head, win) {
+  const { POD, esc, emptyState } = c;
+  const since = (c.now ?? Date.now)() - win.days * DAY_MS;
+  const exp = c.streamsSince?.(since, 'e') ?? [];
+  const shows = POD?.data?.shows ?? [];
+  let list = [], src = '';
+  if (exp.length) {
+    list = rankPodcastsFromStreams(exp, shows);
+    src = `Exact minutes from your Spotify data, by the day you listened, over ${esc(win.label)}.`;
+  } else if (!c.podScope?.()) {
+    return head + emptyState('Let Betterfy see your podcast progress',
+      'Spotify shares how far you got in each episode only with one more permission, which Betterfy didn’t ask for before. Reconnect Spotify once to allow it.',
+      { acts: '<button class="b sm p" data-act="topreauth">Reconnect Spotify</button>' }) + streamsHTML(c);
+  } else if (POD?.err && !POD.data) {
+    return head + emptyState('Couldn’t read your podcasts', esc(POD.err), { acts: '<button class="b sm p" data-act="toppodretry">Try again</button>' }) + streamsHTML(c);
+  } else if (!POD?.data) {
+    return head + emptyState('Reading your podcasts…', 'Asking Spotify how far you got in the episodes of the shows you follow.', { compact: true });
+  } else {
+    list = rankPodcasts(shows, { sinceMs: since });
+    src = `From how far you got in episodes released in the last ${esc(win.label)}, in the ${shows.length} show${shows.length === 1 ? '' : 's'} you follow.`;
+  }
+  if (!list.length) return head + emptyState('No podcast listening found',
+    `Nothing heard in episodes from the last ${esc(win.label)}${exp.length ? '' : ' in the shows you follow'}. Follow the shows you listen to in Spotify, or add your Spotify data below.`) + streamsHTML(c);
+  const total = list.reduce((n, r) => n + r.ms, 0);
+  return `${head}
+    <div class="tp-head"><div><h2>Your top ${list.length} podcast${list.length === 1 ? '' : 's'}</h2>
+      <p class="hint">${fmtMinutes(total)} over ${esc(win.label)}</p></div></div>
+    <div class="rows tp-list">${list.map((r, i) => podRowHTML(r, i, c)).join('')}</div>
+    <p class="hint tp-src">${src}</p>
+    ${streamsHTML(c)}`;
+}
+
+function songView(c, head, win, range) {
+  const { S, TOP, esc, emptyState, LS } = c;
   if (TOP.err && !TOP.data) return head + emptyState('Couldn’t read your top songs', esc(TOP.err), { acts: '<button class="b sm p" data-act="topretry">Try again</button>' });
   if (!TOP.data) return head + emptyState('Reading your top songs…', 'Asking Spotify what you play most.', { compact: true });
   const top = TOP.data[range] ?? [];
@@ -182,7 +368,11 @@ export function view(c) {
   const pick = known ? genre : null;
   const weights = c.topWeights();
   const list = topInGenre(ranked, idx, pick, { weights });
-  const counts = { diary: c.diaryCounts(win.days), lfm: TOP.lfm?.[win.lfm] ?? null };
+  const since = (c.now ?? Date.now)() - win.days * DAY_MS;
+  const rows = c.streamsSince?.(since, 't') ?? [];
+  const exp = rows.length ? exportSongPlays(rows) : null;
+  const newest = exp ? c.streamsInfo?.()?.newest ?? null : null;
+  const counts = { exp, diary: c.diaryCounts(win.days, newest), lfm: exp ? null : TOP.lfm?.[win.lfm] ?? null };
   const chip = (name, n, val) => `<button data-act="topgenre"${val == null ? ' data-all="1"' : ` data-genre="${esc(val)}"`} aria-pressed="${pick === val}">${esc(name)} <span class="n">${n}</span></button>`;
   const chips = `<div class="seg tp-genres" role="group" aria-label="Genre">${chip('All', ranked.rows.length, null)}${
     ranked.genres.map(g => chip(g.name, g.n, g.name)).join('')}${ranked.unsorted ? chip('Not sorted', ranked.unsorted, '') : ''}</div>`;
@@ -194,8 +384,10 @@ export function view(c) {
     filled ? `${filled} more from artists you play` : null].filter(Boolean).join(' · ');
   const make = pick && list.length >= 2
     ? `<button class="b sm p" data-act="topmake" data-genre="${esc(pick)}">Make a playlist</button>` : '';
+  const anyPlays = list.some(r => playsOf(r.t, counts));
+  const playsHint = anyPlays ? '' : `<p class="hint tp-src">No play counts yet. This device counts your plays from now on; for exact counts over the whole year, add your Spotify data below.</p>`;
   const user = LS.getItem('bf_lfm_user') || '';
-  const lfmLine = `<details class="tp-lfm"><summary>Play counts from Last.fm${user ? ` · ${esc(user)}` : ''}</summary>
+  const lfmLine = exp ? '' : `<details class="tp-lfm"><summary>Play counts from Last.fm${user ? ` · ${esc(user)}` : ''}</summary>
       <p class="hint">If you scrobble to Last.fm, its play counts show next to each song. Only your user name is sent, to Last.fm.</p>
       <div class="rowbtns"><input id="topLfmUser" aria-label="Last.fm user name" placeholder="Last.fm user name" value="${esc(user)}" autocomplete="off" spellcheck="false">
         <button class="b sm" data-act="toplfm">${user ? 'Update' : 'Add'}</button>${user ? '<button class="b sm" data-act="toplfmoff">Remove</button>' : ''}</div>
@@ -204,18 +396,30 @@ export function view(c) {
     <div class="tp-head"><div><h2>${title}</h2><p class="hint">${sub}</p></div>${make}</div>
     <div class="rows tp-list">${list.map((r, i) => rowHTML(r, i, c, counts)).join('')
       || emptyState('Nothing here yet', 'None of your top songs are in this genre.', { compact: true })}</div>
-    ${lfmLine}`;
+    ${playsHint}${streamsHTML(c)}${lfmLine}`;
 }
 
-export function mount(c) { c.topEnsure?.(); }
+export function mount(c) {
+  if (kindOf(c.S) === 'podcasts') c.podEnsure?.(); else c.topEnsure?.();
+  c.streamsEnsure?.();
+  const f = c.$?.('#topStreamsFile');
+  if (f && !f.dataset.wired) {
+    f.dataset.wired = '1';
+    f.addEventListener('change', () => { const files = [...(f.files ?? [])]; f.value = ''; if (files.length) c.streamsImport?.(files); });
+  }
+}
 
 export const actions = {
+  topkind(c, el) { c.S.topKind = el.dataset.kind === 'podcasts' ? 'podcasts' : 'songs'; c.render(); },
   toprange(c, el) { c.S.topRange = el.dataset.range; c.render(); },
+  toppodretry(c) { c.POD.err = null; c.podEnsure(true); c.render(); },
+  async topreauth(c) { try { await c.reconnect(); } catch (e) { c.toast(e?.message || String(e)); } },
+  async topstreamsoff(c) { await c.streamsClear?.(); c.render(); },
   topgenre(c, el) { c.S.topGenre = el.dataset.all ? null : (el.dataset.genre ?? null); c.render(); },
   topretry(c) { c.TOP.err = null; c.topEnsure(true); c.render(); },
   async topplay(c, el) { await c.playFrom(el.dataset.id); },
   async topmake(c, el) {
-    const genre = el.dataset.genre, range = c.S.topRange ?? 'short_term', win = windowOf(range);
+    const genre = el.dataset.genre, range = rangeOf(c.S), win = windowOf(range);
     const idx = c.topIndex();
     const list = topInGenre(rankByGenre(c.TOP.data?.[range] ?? [], idx, c.topPicks()), idx, genre === '' ? '' : genre, { weights: c.topWeights() });
     const ids = list.map(r => r.t.id);

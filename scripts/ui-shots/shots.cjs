@@ -46,6 +46,13 @@ const liked = [];
 for (const g of Object.keys(want)) for (const id of (byG[g]||[]).slice(20, 26)) liked.push(mkTrack(id));
 for (const p of playlists) liked.push(...p.tracks.slice(0, 3));
 const page = items => ({ items, next:null, total:items.length });
+// Top podcasts: shows you follow, and episodes with how far you got (resume_point).
+const DAYMS = 864e5, ymd = ms => new Date(ms).toISOString().slice(0, 10);
+const podShows = ['Morning Briefing', 'The Long Interview', 'Bass Culture Radio', 'Science Hour', 'Football Weekly', 'Design Notes']
+  .map((name, i) => ({ id: 'show' + i, name, publisher: ['Daily Co', 'Studio North', 'Rinse', 'Lab Media', 'Sport FM', 'Notes Ltd'][i], images: [] }));
+const podEps = id => { const i = +id.replace('show', ''); return Array.from({ length: 12 - i }, (_, j) => ({ id: `${id}e${j}`, name: `Episode ${j + 1}`,
+  release_date: ymd(Date.now() - (j * (i + 2) + 1) * DAYMS * 5), duration_ms: (25 + i * 9) * 60000,
+  resume_point: j % 3 === 2 ? { fully_played: false, resume_position_ms: 9 * 60000 } : { fully_played: j < 8, resume_position_ms: 0 } })); };
 const topTracks = [...playlists.flatMap(p => p.tracks.slice(0, 5)), ...liked.slice(0, 12)].sort(() => rnd() - 0.5).slice(0, 50);
 async function shoot(b, FORM, THEME) {
   const srv = http.createServer((q, r) => { let f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html';
@@ -54,7 +61,7 @@ async function shoot(b, FORM, THEME) {
   const vp = FORM === 'phone' ? { viewport:{ width:390, height:844 }, deviceScaleFactor:1, isMobile:true, hasTouch:true }
     : { viewport:{ width: FORM === 'wide' ? 1440 : 1280, height:860 } };   // wide: L1's second desktop width
   const ctx = await b.newContext({ ...vp, colorScheme: THEME });
-  await ctx.addInitScript(t => { localStorage.setItem('bf_tok', JSON.stringify({ access_token:'x', refresh_token:'y', expires_at: Date.now()+3.6e6 }));
+  await ctx.addInitScript(t => { localStorage.setItem('bf_tok', JSON.stringify({ access_token:'x', refresh_token:'y', expires_at: Date.now()+3.6e6, scope:'user-top-read user-read-playback-position' }));
     localStorage.setItem('betterfy-theme', JSON.stringify({ mode:t })); }, THEME);
   await ctx.route(/^https:\/\/(?!127)/, async route => {
     const u = new URL(route.request().url());
@@ -68,6 +75,8 @@ async function shoot(b, FORM, THEME) {
       // Top songs: a ranking drawn from the playlists and liked songs, so genres show (offset 49 is the second page).
       else if (p === '/me/top/tracks') body = u.searchParams.get('offset') === '0' ? page(topTracks) : page([]);
       else if (p.startsWith('/me/top/') || p.startsWith('/me/player/recently')) body = page([]);
+      else if (p === '/me/shows') body = page(podShows.map(show => ({ added_at:'2025-01-01T00:00:00Z', show })));
+      else if (/^\/shows\/[^/]+\/episodes$/.test(p)) body = page(podEps(p.split('/')[2]));
       else body = page([]);
       return route.fulfill({ status:200, contentType:'application/json', body: JSON.stringify(body) });
     }
@@ -97,6 +106,14 @@ async function shoot(b, FORM, THEME) {
   await pg.waitForTimeout(500);
   await pg.screenshot({ path: path.join(OUT, `${FORM}-${THEME}-top-genre.png`), fullPage: true });
   await pg.evaluate(() => { S.topGenre = null; });
+  await touchBack();
+  // Top podcasts (minutes from how far you got in each episode).
+  await pg.evaluate(() => { S.topKind = 'podcasts'; S.topRange = 'long_term'; go('top'); render(); });
+  await pg.waitForFunction(() => POD.data || POD.err, null, { timeout: 30000 }).catch(() => {});
+  await pg.evaluate(() => render());
+  await pg.waitForTimeout(300);
+  await pg.screenshot({ path: path.join(OUT, `${FORM}-${THEME}-top-podcasts.png`), fullPage: true });
+  await pg.evaluate(() => { S.topKind = 'songs'; S.topRange = null; });
   await touchBack();
   // On vinyl with a token and prices (Discogs is never asked: the answers are put in place).
   await pg.evaluate(() => {

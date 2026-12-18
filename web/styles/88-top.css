@@ -1,5 +1,6 @@
 /* Top songs (web/screens/top.mjs) */
   .tp-win{margin:4px 0 14px}
+  .tp-kind{display:inline-flex}
   .tp-genres{margin:0 0 18px; max-width:100%}
   .tp-head{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:6px 0 10px}
   .tp-head h2{margin:0}
@@ -13,7 +14,11 @@
   .tp-row .acts{display:flex; gap:6px; flex:none}
   .tp-row .acts a.b{text-decoration:none}
   .tp-fill .tp-n{color:var(--ink-2); font-weight:600}
+  .tp-src{margin:12px 0 0}
+  .tp-kind{margin:4px 8px 0 0}
   .tp-lfm{margin-top:22px}
+  .tp-streams + .tp-lfm{margin-top:10px}
+  .tp-file{cursor:pointer}
   .tp-lfm summary{cursor:pointer; color:var(--ink-2)}
   .tp-lfm input{min-width:0; flex:1; max-width:260px}
   @media (max-width: 560px){
