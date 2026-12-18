@@ -16,6 +16,7 @@ test.after(async () => { await browser?.close(); });
 async function openYourData(page) {
   await page.click('#btnSettings');
   await page.waitForSelector('#settingsPanel.open');
+  if (!(await page.locator('[data-uhtoggle="data"]').count())) await page.click('#uh-adv-h');   // behind Advanced (REDESIGN-PLAN R5b)
   if (!(await page.locator('#src-data').count())) await page.click('[data-uhtoggle="data"]');
   await page.waitForSelector('#src-data');
 }

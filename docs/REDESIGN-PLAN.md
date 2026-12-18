@@ -44,7 +44,7 @@ Seen in `npm run shots` at desktop (1280) and phone (390) widths, dark and light
 | R4 | Library, Tidy, New playlists: rows without the coloured stripe or shaded explanation pills; sidebar listening line in the body face | PR #226 |
 | R4b | One header row per screen on a desktop (title beside its switch or links); zero counts hidden in switches | PR #227 |
 | R5 | Settings as grouped lists instead of one box per section | PR #226 |
-| R5b | Settings: fewer sections; Spotify requests, Your data and What's helping behind one "Advanced" | next |
+| R5b | Settings: Listening, History, Appearance, About first; score, helpers, data and requests behind one "Advanced" line | PR #228 |
 | R6 | Fold `95-calm.css` back into the partials it overrides, once the owner keeps the look | after review |
 
 R1–R3 are CSS only, in one late partial, so the whole look can be judged or reverted as one piece. R4 and R5 change
