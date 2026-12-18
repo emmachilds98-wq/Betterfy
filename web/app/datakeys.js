@@ -36,10 +36,11 @@ const DATA_KEYS = [
   { where:'idb', key:'feedback', name:'Skips and turn-downs', group:'Your library', why:'Tracks you skipped or turned down for a playlist, and filings you accepted, so the same suggestion is not made again.' },
   { where:'idb', key:'spc:', prefix:true, name:'Kept Spotify searches', group:'Your library', why:'Answers to Spotify searches Discover made to find its picks (track names, artists, covers), kept for two weeks so the same search is not asked again.' },
   { where:'idb', key:'spc_index', name:'Kept searches: when', group:'Your library', why:'When each kept Spotify search was made, so old ones are asked again and the oldest are dropped past 400.' },
-  { where:'idb', key:'top_tracks', name:'Your top songs', group:'Your library', why:'Your top tracks from Spotify for the last 4 weeks, 6 months and year, for Top songs, kept for four hours.' },
+  { where:'idb', key:'top_tracks', name:'Your top songs', group:'Your library', why:'Your top tracks from Spotify for the last 4 weeks, 6 months and year, for Top songs, kept for a day.' },
   { where:'local', key:'bf_lfm_user', name:'Your Last.fm user name', group:'Your library', why:'Your Last.fm user name, if you added one on Top songs, to show play counts. Sent only to Last.fm.' },
   { where:'idb', key:'listening_raw', name:'What you play (top artists, recent)', group:'Your library', why:'Your top artists and recently played tracks from Spotify, used to put what you actually play first.' },
   { where:'idb', key:'listening_diary', name:'Listening diary', group:'Your library', why:'Every play Spotify listed as recently played while the app was open, with its time, so play counts build up over weeks (Spotify itself only keeps your last 50). Kept here and never sent.' },
+  { where:'local', key:'bf_diary_at', name:'Listening diary: last read', group:'Your library', why:'When recently played was last read from Spotify, so reopening the page within the hour does not ask again.' },
   { where:'local', key:'bf_axes', name:'Playlist types', group:'Your library', why:'What kind of playlist each one is (genre, mood, occasion...), as you set it.' },
   { where:'local', key:'bf_allsongs', name:'All Songs playlist', group:'Your library', why:'The id of the "all songs" playlist Betterfy keeps for you, so it updates that one instead of making another.' },
   { where:'local', key:'bf_shuf_', prefix:true, name:'Where each shuffle was written', group:'Your library', why:'Per source playlist: which playlist its spaced shuffle was written to, so re-shuffling replaces it rather than adding a second.' },
@@ -62,7 +63,7 @@ const DATA_KEYS = [
   { where:'local', key:'bf_mergesplit', name:'Merge and split offers', group:'Your library', why:'Which merge and split offers (twin playlists, playlists that are two genres) were shown, dismissed or made, and when. Counts only, kept here and never sent.' },
   { where:'local', key:'bf_onb_done', name:'First steps done', group:'Your library', why:'That you have finished the first-run steps on File.' },
 
-  { where:'idb', key:'vinyl', name:'On vinyl: prices', group:'Your library', why:'For each album you checked on On vinyl: whether Discogs has it on vinyl, the cheapest asking price and how many are for sale, kept for three days.' },
+  { where:'idb', key:'vinyl', name:'On vinyl: prices', group:'Your library', why:'For each album you checked on On vinyl: whether Discogs has it on vinyl, the cheapest asking price and how many are for sale, kept until you re-check them.' },
 
   // --- release radar (Discover) ---
   { where:'idb', key:'radar:artist:', prefix:true, name:'Radar: per artist', group:'Release radar', why:'Per artist in your library: when the radar last asked Spotify about their releases and the date of their newest, so it only asks again when one is due.' },

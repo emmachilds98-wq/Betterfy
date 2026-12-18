@@ -4,7 +4,9 @@
  * pressings, then /marketplace/stats for up to three of them. Discogs allows 60
  * requests a minute with a token, so calls are spaced ~1.1 s apart (as sync-tags.js
  * does) and a check runs a batch at a time, only when you tap. Answers are kept in
- * IndexedDB ('vinyl') for three days. Optional and silent for anyone without a token. */
+ * IndexedDB ('vinyl') until re-checked (never dropped on a reload), with the pressings
+ * found, so a re-check asks only /marketplace/stats and skips the searches.
+ * Optional and silent for anyone without a token. */
 const VINYL = { results: null, busy: false, stop: false, err: null, now: null, done: 0, want: 0 };
 let VINYL_ALBUMS = { lib: null, n: -1, top: null, list: [] };
 
@@ -25,10 +27,12 @@ let VINYL_LOADING = null;
 function vinylEnsure() {
   if (VINYL.results || VINYL_LOADING) return;
   VINYL_LOADING = idb.get('vinyl').then(c => {
-    const now = Date.now(), fresh = {};
+    // Every answer is kept, however old: the row says its age and Re-check takes the old ones.
+    // Only failures are dropped, so they are asked again.
+    const kept = {};
     for (const [k, r] of Object.entries(c?.v === 1 ? c.results ?? {} : {}))
-      if (r && now - (r.at ?? 0) < BetterfyScreens.vinyl.FRESH_MS && r.status !== 'err') fresh[k] = r;
-    VINYL.results = fresh;
+      if (r && r.status !== 'err') kept[k] = r;
+    VINYL.results = kept;
   }).catch(() => { VINYL.results = {}; }).finally(() => { store.touch('ui.vinyl'); });
   // Your top songs nudge the albums you play most up the list, if they're cheap to get.
   if (typeof topEnsure === 'function') topEnsure();
@@ -50,13 +54,18 @@ async function discogsGet(path, params, token) {
   throw new Error('Discogs is busy, try again in a minute.');
 }
 
-async function vinylLookup(a, token) {
+async function vinylLookup(a, token, was = null) {
   const V = BetterfyScreens.vinyl;
-  let s = await discogsGet('/database/search', V.searchParams(a), token);
-  let pick = V.pickPressings(s?.results ?? [], a);
-  if (!pick.ids.length) {
-    s = await discogsGet('/database/search', V.searchParams(a, { loose: true }), token);
+  // A re-check of an album already found: its pressings don't change, only their prices.
+  let pick = was?.status === 'found' && was.ids?.length
+    ? { ids: was.ids, masterId: was.masterId ?? null, year: was.year ?? null } : null;
+  if (!pick) {
+    let s = await discogsGet('/database/search', V.searchParams(a), token);
     pick = V.pickPressings(s?.results ?? [], a);
+    if (!pick.ids.length) {
+      s = await discogsGet('/database/search', V.searchParams(a, { loose: true }), token);
+      pick = V.pickPressings(s?.results ?? [], a);
+    }
   }
   if (!pick.ids.length) return { at: Date.now(), status: 'none' };
   const answers = [];
@@ -65,18 +74,18 @@ async function vinylLookup(a, token) {
     answers.push({ releaseId: id, stats: await discogsGet('/marketplace/stats/' + id, null, token) });
   }
   const { best, forSale } = V.cheapest(answers);
-  return { at: Date.now(), status: 'found', masterId: pick.masterId, releaseId: best?.releaseId ?? pick.ids[0],
+  return { at: Date.now(), status: 'found', masterId: pick.masterId, ids: pick.ids, releaseId: best?.releaseId ?? pick.ids[0],
     price: best ? { value: best.value, currency: best.currency } : null, forSale, year: pick.year ? String(pick.year) : null };
 }
 
-/** Check the next `n` albums not yet checked (or, with `again`, the oldest answers first). */
+/** Check the next `n` albums not yet checked (or, with `again`, the kept answers old enough to have moved, oldest first). */
 async function vinylCheck(n, { again = false } = {}) {
   const token = LS.getItem('bf_discogs');
   if (!token || VINYL.busy) return;
   if (!VINYL.results) { vinylEnsure(); await VINYL_LOADING; }
   const albums = vinylAlbums(), res = VINYL.results;
   const queue = again
-    ? albums.filter(a => res[a.key]).sort((x, y) => res[x.key].at - res[y.key].at).slice(0, n)
+    ? BetterfyScreens.vinyl.recheckQueue(albums, res, n)
     : albums.filter(a => !res[a.key]).slice(0, n);
   Object.assign(VINYL, { busy: true, stop: false, err: null, done: 0, want: queue.length });
   store.touch('ui.vinyl');
@@ -85,8 +94,12 @@ async function vinylCheck(n, { again = false } = {}) {
       if (VINYL.stop) break;
       VINYL.now = a.album;
       store.touch('ui.vinyl');
-      try { res[a.key] = await vinylLookup(a, token); }
-      catch (e) { if (e.fatal) throw e; res[a.key] = { at: Date.now(), status: 'err', err: e.message }; }
+      try { res[a.key] = await vinylLookup(a, token, res[a.key]); }
+      catch (e) {
+        if (e.fatal) throw e;
+        // A failed re-check keeps the price it had rather than losing it.
+        if (!res[a.key] || res[a.key].status === 'err') res[a.key] = { at: Date.now(), status: 'err', err: e.message };
+      }
       VINYL.done++;
       vinylSave();
       store.touch('ui.vinyl');

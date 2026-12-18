@@ -149,9 +149,9 @@ test('a cache still inside its TTL is used instead of asking Spotify again', asy
 });
 
 test('a cache past its TTL is refreshed rather than trusted forever', async () => {
-  const FOUR_HOURS = 4 * 60 * 60 * 1000;
+  const ONE_DAY = 24 * 60 * 60 * 1000;   // LISTENING_TTL: Spotify works top artists out about daily
   const idbStore = new Map([['listening_raw', {
-    at: Date.now() - FOUR_HOURS - 1000,
+    at: Date.now() - ONE_DAY - 1000,
     data: { topWindows: [{ range: 'short_term', weight: 3, items: ['Stale Artist'] }], recentArtists: [] },
   }]]);
   const app = load({ top: { short_term: ['Fresh Artist'] }, idbStore });

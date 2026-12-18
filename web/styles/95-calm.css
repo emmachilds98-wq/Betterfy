@@ -33,8 +33,21 @@
   button.b.big{border-radius:12px; padding:14px 22px}
   button.b.p{box-shadow:none}
 
+  /* Library's screens (New playlists, Shuffle, Top songs, On vinyl) as indented sidebar rows:
+     a desktop only, the phone's bottom bar keeps its four tabs. */
+  aside .nav.sub{display:none}
+  /* Library stays lit beside its sub row, so only one of them may carry the sliding pill's name. */
+  aside .nav.sub[aria-current="true"], aside .nav.sub[aria-current="true"] .ic{view-transition-name:none}
+
   /* ---------- desktop: the sidebar ---------- */
   @media (min-width:821px){
+    aside .nav.sub{display:flex; padding:6px 12px 6px 22px; font-size:13px; font-weight:500; color:var(--ink-3)}
+    aside .nav.sub .ic svg{width:16px; height:16px}
+    aside .nav.sub:hover{color:var(--ink)}
+    aside .nav.sub[aria-current="true"]{background:transparent; color:var(--ink); font-weight:650}
+    aside .nav.sub[aria-current="true"] .ic{color:var(--vc)}
+    /* On one of Library's own screens, the sub row is the one lit, Library only named. */
+    aside:has(.nav.sub[aria-current="true"]) .nav[data-v="lists"]{background:transparent}
     aside{position:fixed; inset:0 auto 0 0; width:var(--side); z-index:22;
           flex-direction:column; align-items:stretch; gap:4px;
           padding:calc(var(--sat) + 20px) 12px calc(var(--sab) + 16px) calc(var(--sal) + 12px);
