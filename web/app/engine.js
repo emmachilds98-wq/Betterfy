@@ -330,11 +330,17 @@ async function engineCalibrate(v) {
   // WP-C1: which ear this run chose. The first ear unless a second ear passed
   // the gate and beat it; its calibration then comes from that ear's rows.
   const choice = mine.withAudio?.choice ?? null;
-  const near = choice?.ear === 'effnet' && mine.withAudio?.nearChoice?.use === true;
-  const soundChoice = choice ? { ear: choice.ear, reason: choice.reason, gate: choice.gate ?? null, ...(near ? { near: true } : {}) } : null;
+  // Nearest tracks and several sounds per playlist (BUILD-8 B1) are two ways of
+  // scoring the first ear; File uses one, the one this run measured as larger.
+  const nearOk = choice?.ear === 'effnet' && mine.withAudio?.nearChoice?.use === true;
+  const centresOk = choice?.ear === 'effnet' && mine.withAudio?.centresChoice?.use === true;
+  const centres = centresOk && (!nearOk || (mine.withAudio.arms?.centres?.top1 ?? 0) >= (mine.withAudio.arms?.near?.top1 ?? 0));
+  const near = nearOk && !centres;
+  const soundChoice = choice ? { ear: choice.ear, reason: choice.reason, gate: choice.gate ?? null,
+                                 ...(near ? { near: true } : {}), ...(centres ? { centres: true } : {}) } : null;
   // Calibrated on the engine that will place: the chosen ear, or the first ear with its nearest tracks.
   const soundRows = choice && choice.ear !== 'effnet' ? mine.withAudio.arms?.[choice.ear]?.rows
-    : near ? mine.withAudio.arms?.near?.rows : mine.withAudio?.rows;
+    : centres ? mine.withAudio.arms?.centres?.rows : near ? mine.withAudio.arms?.near?.rows : mine.withAudio?.rows;
   const audio = soundRows ? report(withAgree(soundRows, soundRows)) : null;
   { const pk = audio?.pockets ?? base?.pockets;
     if (pk) v.pocketsLine = BetterfyCalibrate.pocketsLine({ pockets: pk }); }
@@ -717,7 +723,9 @@ const engineValidate = guard(async () => {
       try { online = BetterfyOnline.onlineAccuracy(LIB, { targets: engineTargets(), isMirror: isMirrorPlaylist, genreGraph: true }); } catch { online = null; }
       let tempoRange = null;
       try { tempoRange = BetterfyTempoRange.tempoRangeAccuracy(LIB, { ...common, limit: 300, collect: false, fitParts: false, sources: false }); } catch { tempoRange = null; }
-      ENG.val = { mine, base, blend, identify, weights, fill, teach, online, tempoRange, tagTops, ...extra, ms: Math.round(performance.now() - t1), where: 'page' };
+      let curve = null;
+      try { curve = audio ? BetterfyCurve.learningCurve(LIB, { ...common, limit: 300 }) : null; } catch { curve = null; }
+      ENG.val = { mine, base, blend, identify, weights, fill, teach, online, tempoRange, curve, tagTops, ...extra, ms: Math.round(performance.now() - t1), where: 'page' };
     }
     // Library's "Fill this playlist" shows only once this clears its bar (BUILD-6 F2).
     try { if (ENG.val.fill?.recall != null) LS.setItem('bf_fill', JSON.stringify({ ...ENG.val.fill, at: Date.now() })); } catch { /* shown next run */ }

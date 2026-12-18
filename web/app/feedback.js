@@ -296,8 +296,13 @@ async function syncLibrary(force, onProgress, onPartial) {
     if (!liked.next || page % 10 === 9) await idb.set(PART('liked'), { shape:SHAPE, at:Date.now(), liked });
   }
 
+  // Playlists you follow but don't own: only their names and versions here.
+  // followed.js reads what is in them later, in the background (Spotify lets an
+  // app read them again since December 2026); nothing here ever writes to them.
+  const followed = pls.filter(p => p?.id && p.owner?.id !== me.id)
+    .map(p => ({ id:p.id, name:p.name, owner:p.owner?.id ?? null, snapshot_id:p.snapshot_id ?? null }));
   const lib = { captured_at:new Date().toISOString(), user,
-                playlists, liked: liked.rows, liked_total: likedTotal, liked_shape: SHAPE, liked_full_at: fullAt };
+                playlists, liked: liked.rows, liked_total: likedTotal, liked_shape: SHAPE, liked_full_at: fullAt, followed };
   await idb.set('library', lib);
   await dropParts();
   return lib;

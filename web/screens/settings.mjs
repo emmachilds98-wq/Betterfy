@@ -9,15 +9,24 @@
  *  (the sheet finds them through the [data-uh] wrapper); `fixed` sections are markup in
  *  the page template, wired once, and only shown or hidden. */
 export const SECTIONS = [
-  { id: 'engine', title: 'Your score & how it picks', mod: 'engine' },
+  // What most people open (REDESIGN-PLAN R5b, provisional): listening, what it wrote, how it looks, updates.
   { id: 'sources', title: 'Listening', mod: 'sources' },
-  { id: 'helpers', title: 'What’s helping your picks', mod: 'sources' },
-  { id: 'data', title: 'Your data', mod: 'sources' },
-  { id: 'requests', title: 'Spotify requests' },
   { id: 'history', title: 'History', mod: 'history' },
   { id: 'appearance', title: 'Appearance', fixed: true },
   { id: 'about', title: 'About & updates', fixed: true },
+  // The rest is how the picks are made and what is kept: one "Advanced" line, closed until tapped.
+  { id: 'engine', title: 'Your score & how it picks', mod: 'engine', advanced: true },
+  { id: 'helpers', title: 'What’s helping your picks', mod: 'sources', advanced: true },
+  { id: 'data', title: 'Your data', mod: 'sources', advanced: true },
+  { id: 'requests', title: 'Spotify requests', advanced: true },
 ];
+
+/** The "Advanced" line: a toggle for the advanced sections, with what is behind it while closed. */
+export function advancedHeadHTML({ open = false } = {}) {
+  const names = SECTIONS.filter(x => x.advanced).map(x => x.title).join(' · ');
+  return `<button class="uhhead uhadvhead" type="button" id="uh-adv-h" data-uhadv aria-expanded="${!!open}" aria-controls="uhAdvBody">
+      <span class="uht"><b>Advanced</b><span class="uhs">${names.replace(/&/g, '&amp;')}</span></span><span class="chev" aria-hidden="true"></span></button>`;
+}
 
 /** Section ids that open by default: the one people come for. */
 export const OPEN_BY_DEFAULT = ['sources'];

@@ -186,6 +186,7 @@ export function audioCard(v, p, esc, maestScoreText) {
       ${esc(g.text ?? '')}</p>
     ${w.arms?.maest && maestScoreText ? `<p class="why eng-mt8" id="maestScore">${esc(maestScoreText(w))}</p>` : ''}
     ${w.nearChoice?.text ? `<p class="why eng-mt8" id="nearScore">${esc(w.nearChoice.text)}</p>` : ''}
+    ${w.centresChoice?.text ? `<p class="why eng-mt8" id="centresScore">${esc(w.centresChoice.text)}</p>` : ''}
     ${identifyHTML(v.identify, p, esc)}
   </div>`;
 }
@@ -276,7 +277,7 @@ export function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBloc
       + (v.wikidataKnows.musicbrainz ? `; MusicBrainz genres for ${v.wikidataKnows.musicbrainz}` : '') : null,
     ...bridgeLines(v, pc),
     ...blendLines(v, pc),
-    ...audioLines(v, pc, maestScoreText),
+    ...audioLines(v, pc, maestScoreText, id => LIB?.playlists?.find(p => p.id === id)?.name ?? null),
     ...routeLines(v, pc),
     calibLine('How sure', ENG.calib?.base, pc),
     calibLine('How sure, with similar artists', ENG.calib?.bridge, pc),
@@ -292,6 +293,8 @@ export function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBloc
     onlineLine(v.online, pc),
     situationLine(v, pc),
     tempoRangeLine(v.tempoRange, pc),
+    // BUILD-8 A3; the engine bundle holds it (importing it here would inline the engine into the page).
+    globalThis.BetterfyCurve?.curveLine(v.curve, pc) ?? null,
     ...(log && measureLines ? measureLines(log) : []),
     ...(hearingLines ? hearingLines() : []),
     `Took ${(v.ms / 1000).toFixed(1)}s ${v.where === 'worker' ? 'in the background' : 'on the page'}`,
@@ -500,8 +503,16 @@ function blendCard(v, p, esc) {
       ${esc(verdict.text)}</p>`;
 }
 
+/** BUILD-8 B1: the playlists that hold several distinct sounds, by name, so a split can be considered. */
+export function splitsLine(w, nameOf = () => null) {
+  const s = w?.centresChoice?.splits ?? w?.arms?.centres?.splits ?? [];
+  if (!s.length) return null;
+  const shown = s.slice(0, 6).map(x => `${nameOf(x.id) ?? 'a playlist'} (${x.k} sounds, ${x.members} heard)`);
+  return `Holds several sounds: ${shown.join('; ')}${s.length > 6 ? `; and ${s.length - 6} more` : ''}. Each could be split into one playlist per sound.`;
+}
+
 /** Sound's part of the pasteable summary. Counts and rates only. */
-function audioLines(v, pc, maestScoreText) {
+function audioLines(v, pc, maestScoreText, nameOf = () => null) {
   const w = v.mine?.withAudio;
   if (!w) return [];
   const g = w.gate ?? {};
@@ -513,6 +524,8 @@ function audioLines(v, pc, maestScoreText) {
     `Audio gate: ${g.pass === true ? 'PASS' : g.pass === false ? 'not yet' : 'undecided'} (${g.reason ?? '—'}) — ${g.text ?? ''}`,
     ...(w.arms?.maest && maestScoreText ? [maestScoreText(w, pc)] : []),
     ...(w.nearChoice?.text ? [w.nearChoice.text] : []),
+    ...(w.centresChoice?.text ? [w.centresChoice.text] : []),
+    ...(splitsLine(w, nameOf) ? [splitsLine(w, nameOf)] : []),
     ...(v.identify?.scored ? [
       `Naming genres by sound (${v.identify.scored} filed tracks): genre ${pc(v.identify.genre)}, sub-genre ${pc(v.identify.specific)}; `
         + `model alone ${pc(v.identify.modelOnly.genre)} / ${pc(v.identify.modelOnly.specific)}; `

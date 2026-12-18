@@ -283,7 +283,9 @@ function audioLayer(audio, destinations, skip) {
     : audioIndex(opts.records, { mel: opts.mel, ...(opts.ear ? { ear: opts.ear } : {}) });
   if (!index.size) return {};
   // `near` (nearest members, ENGINE-REVIEW layer 1): only once a Score run picked it.
-  const layer = buildAudioProfiles(destinations, index, { skip, ...(opts.near ? { near: opts.near } : {}) });
+  const layer = buildAudioProfiles(destinations, index, { skip, ...(opts.near ? { near: opts.near } : {}),
+    // `centres` (several sounds per playlist, BUILD-8 B1): only once a Score run picked it.
+    ...(opts.centres ? { centres: opts.centres } : {}) });
   // Which ear the index holds (WP-C1), so hearMore adds rows from the same
   // ear. Only set for a second ear: a first-ear layer is key for key as before.
   if (opts.ear && opts.ear !== 'effnet') layer.ear = opts.ear;

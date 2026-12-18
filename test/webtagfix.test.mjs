@@ -36,6 +36,7 @@ function load({ tags = {}, rawTags = {}, key = 'lfm-key', fetchTags = null, seed
     RAW_TAGS: JSON.parse(JSON.stringify(rawTags)),
     LIB: {}, CFG: {},
     buildReports: (...args) => ({ builtWith: args[2] }), // records the TAGS it was called with
+    refreshReports: async () => { sandbox.R = sandbox.buildReports(sandbox.LIB, sandbox.CFG, sandbox.TAGS); return true; },
     idb: {
       get: async k => (k === 'tags_extra' ? JSON.parse(JSON.stringify(store))
                        : kv.has(k) ? JSON.parse(JSON.stringify(kv.get(k))) : undefined),
@@ -144,11 +145,11 @@ test('secMisfile offers "Wrong tags?" per artist on a track, and shows the edito
 });
 
 test('buildReports carries artist ids through to misfiled and backlog rows, not just a display name', () => {
-  const from = BUNDLE.indexOf('function buildReports(lib, cfg, tags)');
+  const from = BUNDLE.indexOf('function buildReports(lib, cfg, tags, { fileFirst = false } = {})');
   const to = BUNDLE.indexOf('function emptyState(');
   const body = from > 0 ? BUNDLE.slice(from, to > from ? to : undefined) : '';
   assert.ok(from > 0, 'buildReports not found — rebuild with npm run build:web');
-  assert.match(body, /findMisfiled\(lib, tags, targets, profiles, idf, axisOf\)\.map\(m => \(\{[\s\S]*?artists: \(m\.track\.artists \?\? \[\]\)\.filter\(a => a\.id\)/,
+  assert.match(body, /findMisfiled\(lib, tags, targets, profiles, idf, axisOf\)\)\.map\(m => \(\{[\s\S]*?artists: \(m\.track\.artists \?\? \[\]\)\.filter\(a => a\.id\)/,
     'a misfiled row must carry artist ids, or there is nothing for "Wrong tags?" to point at');
   // Either arrow-body form is fine — what matters is that the row carries ids.
   assert.match(body, /const backlog = unfiled\.map\(t => [({][\s\S]*?artists: \(t\.artists \?\? \[\]\)\.filter\(a => a\.id\)/,
@@ -174,11 +175,11 @@ test('the Playlists view shows drifting playlists only when findDrift actually f
 });
 
 test('buildReports computes drift alongside misfiled, from the same idf table', () => {
-  const from = BUNDLE.indexOf('function buildReports(lib, cfg, tags)');
+  const from = BUNDLE.indexOf('function buildReports(lib, cfg, tags, { fileFirst = false } = {})');
   const to = BUNDLE.indexOf('function emptyState(');
   const body = BUNDLE.slice(from, to);
   assert.match(body, /const drift = findDrift\(lib, tags, targets, idf\);/);
-  assert.match(body, /return \{ within, across, misfiled, backlog, clusters, drift, profiles, idf, likedIn \};/);
+  assert.match(body, /return \{ within, across, misfiled, backlog, clusters, drift, profiles, idf, likedIn, partial: fileFirst \};/);
 });
 
 test('enrichMissing covers what you actually listen to first', () => {
