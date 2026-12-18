@@ -1,0 +1,129 @@
+/* ================= Calm: the 2026-12 redesign (docs/REDESIGN-PLAN.md, R1) =================
+   One late partial, so the whole look can be judged, and reverted, as one piece.
+   It changes the shell and the look, not what any screen says or does:
+   - desktop: a left sidebar replaces the top row of pills (the same <aside>; a phone
+     keeps its bottom tab bar), and Settings sits at the foot of it;
+   - smaller page titles with no coloured bar, quieter ledes;
+   - flatter surfaces: lighter borders, no heavy drop shadows, tighter radii;
+   - buttons are soft rectangles, not pills; chips and the switchers stay round.
+   Once the owner settles on it, each section folds back into the partial it overrides. */
+
+  :root{
+    --r:9px; --r-2:12px; --r-3:16px; --r-4:20px;
+    --side:224px; --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --fs-title:24px;
+  }
+
+  /* ---------- quieter type ---------- */
+  h1{font-size:clamp(24px,2.4vw,28px); letter-spacing:-.025em; margin:0 0 6px}
+  h1::before{display:none}
+  h2{font-size:var(--fs-h2-md); margin:28px 0 10px}
+  .lede{font-size:var(--fs-body); color:var(--ink-3); margin:0 0 18px}
+
+  /* ---------- flatter surfaces ---------- */
+  .card{box-shadow:none; border-color:var(--line)}
+  .art{box-shadow:none}
+  .plrows{border-radius:var(--r-3)}
+  .plrow{min-height:52px; padding:10px 14px}
+  .row{border-radius:var(--r-3)}
+
+  /* ---------- buttons: soft rectangles ---------- */
+  button.b, a.b{border-radius:10px; border-color:var(--line-2); background:transparent}
+  button.b.sm, a.b.sm{border-radius:8px; padding:6px 12px}
+  button.b.big{border-radius:12px; padding:14px 22px}
+  button.b.p{box-shadow:none}
+
+  /* ---------- desktop: the sidebar ---------- */
+  @media (min-width:821px){
+    aside{position:fixed; inset:0 auto 0 0; width:var(--side); z-index:22;
+          flex-direction:column; align-items:stretch; gap:4px;
+          padding:calc(var(--sat) + 20px) 12px calc(var(--sab) + 16px) calc(var(--sal) + 12px);
+          border-bottom:0; border-right:1px solid var(--line); background:var(--rail); overflow-y:auto}
+    .brand{margin:0 0 18px 10px; font-size:20px}
+    .navwrap{flex-direction:column; flex:none; gap:2px; overflow:visible}
+    .nav{border:0; border-radius:10px; padding:9px 12px; gap:12px; font-size:14px; font-weight:600; color:var(--ink-2)}
+    aside .nav .ic{display:grid}
+    .nav .ic svg{width:19px; height:19px}
+    .nav:hover{background:var(--surface-2); color:var(--ink)}
+    .nav[aria-current="true"]{background:var(--surface-2); color:var(--ink); font-weight:700}
+    .nav[aria-current="true"] .ic{color:var(--vc)}
+    .nav .c{margin-left:auto; background:transparent; color:var(--ink-3); padding:0}
+    .nav[aria-current="true"] .c{background:transparent; color:var(--ink-2)}
+    /* What it is doing now, then the build, at the foot of the sidebar. */
+    .listenslot{order:9; margin:auto 0 0; max-width:none; border-radius:10px}
+    .listenslot .lpill{width:100%}
+    .railfoot{order:10; display:flex; align-items:center; min-height:40px; padding:10px 0 0 52px}
+    main{margin-left:var(--side); padding:30px 36px 90px; max-width:calc(1080px + var(--side))}
+    main[data-view="inbox"], main[data-view="discover"]{max-width:calc(800px + var(--side))}
+    /* Settings: the gear joins the foot of the sidebar instead of floating over the content. */
+    body:has(#app:not([hidden])) .fabBar{top:auto; right:auto; bottom:calc(var(--sab) + 16px); left:calc(var(--sal) + 14px)}
+    body:has(#app:not([hidden])) .fab{box-shadow:none; background:transparent; border-color:transparent}
+    body:has(#app:not([hidden])) .fab:hover{background:var(--surface-2)}
+    /* The toast and the update bar centre on the content, not the window. */
+    body:has(#app:not([hidden])) .toast{margin-left:calc(var(--side) / 2)}
+  }
+  @media (min-width:1100px){
+    main[data-view="inbox"], main[data-view="discover"]{max-width:calc(1180px + var(--side))}
+  }
+
+  /* ---------- R3: the File and Discover cards ---------- */
+  /* The card is the question; a heading asking it again was one more line to read (a phone already hid it). */
+  #swipeCard h2.cardq{display:none}
+  /* Small print in the body face, not typewriter capitals. Mono stays for figures in tables. */
+  .filecount .likedwhen{font-family:var(--sans); font-size:var(--fs-small); letter-spacing:0; text-transform:none; color:var(--ink-3)}
+  .now .m{font-family:var(--sans); font-size:var(--fs-small); gap:10px}
+  .discvia{font-family:var(--sans); font-size:var(--fs-small); letter-spacing:0; text-transform:none; color:var(--ink-3)}
+  .status .st-listen{color:var(--ink-2)}
+  .counter{font-family:var(--sans); letter-spacing:0}
+  /* Picks: one quiet surface each, no outline until hovered or picked. */
+  .pick{border-color:transparent; border-radius:12px}
+  .pick:hover{border-color:var(--line-2)}
+  .picks{gap:6px; margin-top:18px}
+  .pick .sc{font-family:var(--sans); font-weight:600}
+  /* Up next: plain rows, not a column of cards. */
+  .upnext .u{border-color:transparent; background:transparent; box-shadow:none}
+  .upnext .u:hover{transform:none; box-shadow:none; background:var(--surface-2)}
+  .upnext .u .h{font-family:var(--sans); font-size:var(--fs-micro)}
+  .upnext.strip .u .cov{border-radius:8px}
+  /* Discover's pick rows match. */
+  .drows .plrows{background:transparent; border-color:transparent}
+  .drow{border-bottom-color:transparent; border-radius:10px}
+
+  /* ---------- R4: Library, Tidy, New playlists ---------- */
+  /* Rows: one surface, no coloured stripe down the edge, small print in the body face. */
+  .row{border-radius:var(--r-3); padding:14px 16px}
+  .row::before{display:none}
+  .row .sub.mono{font-family:var(--sans); color:var(--ink-3)}
+  .row .why{background:transparent; padding:0; color:var(--ink-2)}
+  .plsg{border-left:0}
+  .seg>button .n{font-family:var(--sans)}
+  /* The listening line in the sidebar reads like the rest of the sidebar. */
+  .listenslot .lpill{font-family:var(--sans); font-size:12px; background:transparent; box-shadow:none; padding:6px 10px}
+  @media (min-width:821px){ .listenslot .lpill:hover{background:var(--surface-2)} }
+
+  /* ---------- R5: Settings as one grouped list ---------- */
+  .uh{border:1px solid var(--line); border-top:0; border-radius:0; margin:0; background:var(--surface)}
+  .uh:not(.uh ~ .uh){border-top:1px solid var(--line); border-radius:var(--r-3) var(--r-3) 0 0}
+  .uh:not(:has(~ .uh)){border-radius:0 0 var(--r-3) var(--r-3); margin-bottom:16px}
+  .uh.open{background:var(--surface-2)}
+  .uhhead{padding:13px 16px}
+  .uhhead:hover{background:var(--surface-2)}
+  /* Explanations under a heading are plain text, not a shaded pill. */
+  p.why{background:transparent; padding:0; color:var(--ink-3); display:block}
+
+  /* ---------- R4b: one header row per screen ---------- */
+  /* A switcher with nothing behind it doesn't need a 0 beside it. */
+  .seg>button.zero .n{display:none}
+  /* Desktop: the title and the screen's switch or links share one row. */
+  @media (min-width:821px){
+    main[data-view="tidy"] > h1, main[data-view="discover"] > h1, main[data-view="lists"] > h1{
+      display:inline-block; vertical-align:middle; margin:0 20px 18px 0}
+    main[data-view="tidy"] > h1 + .seg, main[data-view="discover"] > h1 + .seg, main[data-view="lists"] > h1 + .pllinks{
+      display:inline-flex; vertical-align:middle; margin:0 0 18px}
+  }
+
+  /* ---------- R5b: Settings' Advanced line ---------- */
+  #uhAdv:empty{display:none}
+  #uhAdv .uhadv{border-top:1px solid var(--line); border-radius:var(--r-3); margin-top:0}
+  .uhadvbody{padding:0 10px 10px}
+  .uhadvbody .uh{border-left:1px solid var(--line); border-right:1px solid var(--line); background:var(--surface)}

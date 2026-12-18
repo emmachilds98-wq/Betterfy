@@ -27,6 +27,21 @@
   .plsugg .plrows{margin-bottom:0}
   .plsg{border-left:3px solid var(--m2)}
 
+  /* Lighter Library (2026-12-18): small links under the title, and the suggestions in one fold. */
+  .pllinks{display:flex; gap:8px; flex-wrap:wrap; margin:-4px 0 18px}
+  .plfold{margin:0 0 18px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-3)}
+  .plfold>summary{list-style:none; display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 14px;
+                  min-height:52px; cursor:pointer; border-radius:var(--r-3)}
+  .plfold>summary::-webkit-details-marker{display:none}
+  .plfold>summary::after{content:'▾'; margin-left:auto; color:var(--ink-3); transition:transform .15s}
+  .plfold[open]>summary::after{transform:rotate(180deg)}
+  .plfold>summary:hover{background:var(--surface-2)}
+  .plfold>summary:focus-visible{outline:2px solid var(--vc, var(--accent)); outline-offset:-2px}
+  .plfold>summary .ttl{font-weight:600; color:var(--ink)}
+  .plfold>summary .plmeta{flex-basis:100%; order:3}
+  .plfold-body{padding:4px 14px 2px; border-top:1px solid var(--line)}
+  .plfold-body .plsugg{margin:14px 0}
+
   /* The detail sheet. */
   .plsheet .pls-head{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px 10px; flex:none}
   .plsheet .pls-head h2{font-family:var(--display); font-size:var(--fs-h2-lg); font-weight:800; letter-spacing:-.02em; margin:0;
