@@ -796,7 +796,7 @@ export function view(c) {
           <span class="plmeta"><span class="mono">${s.n}</span> tracks · ${esc(s.why)}</span></span></button>`).join('')}</div>
     </section>` : '';
   // One line of the Engine's score (owner, 2026-11-18): the Engine itself lives in Settings.
-  // Lighter Library (2026-12-18): Top songs, On vinyl (back 2026-12-18: the redesign had dropped its only way in), Shuffle everything and How it picks are one row of small
+  // Lighter Library (2026-12-18): Top songs, Shuffle everything and How it picks are one row of small
   // links under the title, and every suggestion section folds into one "Suggestions" line above the
   // playlists, so the playlists are what the screen leads with.
   const knows = rows.some(p => p.target);

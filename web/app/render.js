@@ -38,7 +38,13 @@ function render(dir) {
   for (const m of actScreens(view)) SCREEN_MODS[m]?.mount?.(screenCtx(m));
 
   $('#mtitle').textContent = VTITLE[view] ?? '';
-  document.querySelectorAll('.nav').forEach(n => { const on = n.classList.contains('sub') ? n.dataset.v === view : n.dataset.v === tabOf(view); n.setAttribute('aria-current', String(on)); n.setAttribute('aria-selected', String(on)); });
+  // A sidebar sub-entry (Top songs, On vinyl…) lights itself; Library then stays lit only on a phone's tab bar.
+  const subOn = !!document.querySelector(`.nav.sub[data-v="${view}"]`);
+  document.querySelectorAll('.nav').forEach(n => {
+    const on = n.classList.contains('sub') ? n.dataset.v === view : n.dataset.v === tabOf(view);
+    n.setAttribute('aria-current', String(on));
+    if (!n.classList.contains('sub')) { n.setAttribute('aria-selected', String(on)); n.classList.toggle('subon', on && subOn); }
+  });
   // The Settings sheet's sections repaint with the page they sit on.
   underHoodRefresh();
   plSheetPaint();

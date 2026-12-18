@@ -58,7 +58,7 @@ test('Library without audio: compact rows, no sound strip, and the renderer is n
   assert.equal(html, load().vLists());
 });
 
-test('Library rows say what needs a decision; Top songs, On vinyl, Shuffle everything and How it picks are one row of links', () => {
+test('Library rows say what needs a decision; Top songs, Shuffle everything and How it picks are one row of links', () => {
   const html = load().vLists();
   assert.ok(!html.includes('plscore'), 'a healthy playlist (100) shows no score');
   assert.match(html, /data-pl="P2"[^]*?<span class="tag warn">what kind\?<\/span>/);
