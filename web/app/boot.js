@@ -375,6 +375,7 @@ function afterFirstPaint() {
   })();
   // The listening diary: keeps each recently-played batch, so play counts build up (diary.js).
   try { diaryStart(); } catch { /* optional */ }
+  try { podStart(); } catch { /* optional: Top podcasts' daily read */ }
   // Playlists you follow (not own): a light taste signal for Discover, read once a day (followed.js).
   try { followedStart(); } catch { /* optional */ }
   // Listening resumes by itself where it left off, if it was switched on — after the first

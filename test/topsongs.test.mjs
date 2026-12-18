@@ -156,3 +156,112 @@ test('the page wires Top songs in: a screen, a ctx, a Library link and a declare
   assert.match(html, /data-go="top"/);
   assert.match(html, /\/me\/top\/tracks\?limit=50&offset=\$\{offset\}/);
 });
+
+/* ---------- plays from the Spotify data download, and Top podcasts ---------- */
+const DAY = 864e5;
+
+test('export plays: by id and by artist and title, 30 seconds makes a play, minutes count everything', () => {
+  const m = Top.exportSongPlays([
+    { k: 't', id: 't1', name: 'Deep', by: 'Roller One', ms: 200000 },
+    { k: 't', id: null, name: 'Deep (2019 Remaster)', by: 'Roller One', ms: 10000 },
+    { k: 'e', id: 'e1', name: 'Ep', by: 'Show', ms: 999999 },
+  ]);
+  assert.deepEqual(m.get('t1'), { n: 1, ms: 200000 });
+  const p = Top.playsOf(T('other-id', 'Deep', dnb), { exp: m });
+  assert.deepEqual(p, { n: 1, ms: 210000, from: 'export' });
+  // the diary's later plays add on; a song the download never saw falls back to the diary
+  assert.equal(Top.playsOf(T('t1', 'Deep', dnb), { exp: m, diary: new Map([['t1', 2]]) }).n, 3);
+  assert.deepEqual(Top.playsOf(T('t9', 'New', stranger), { exp: m, diary: new Map([['t9', 4]]) }), { n: 4, from: 'diary' });
+});
+
+test('fmtMinutes reads like a person wrote it', () => {
+  assert.equal(Top.fmtMinutes(42 * 60000), '42 min');
+  assert.equal(Top.fmtMinutes(120 * 60000), '2 h');
+  assert.equal(Top.fmtMinutes(580 * 60000), '9 h 40 min');
+  assert.equal(Top.fmtMinutes(312 * 3600000 + 60000), '312 h');
+});
+
+test('podcast minutes: finished episodes count whole, the rest as far as you got', () => {
+  assert.equal(Top.heardMs({ duration_ms: 3600000, resume_point: { fully_played: true, resume_position_ms: 0 } }), 3600000);
+  assert.equal(Top.heardMs({ duration_ms: 3600000, resume_point: { fully_played: false, resume_position_ms: 600000 } }), 600000);
+  assert.equal(Top.heardMs({ duration_ms: 3600000 }), 0);
+  assert.equal(Top.releaseMs('2026-03-04'), Date.UTC(2026, 2, 4));
+  assert.equal(Top.releaseMs('2026'), Date.UTC(2026, 0, 1));
+  assert.ok(Number.isNaN(Top.releaseMs('soon')));
+});
+
+const now = Date.UTC(2026, 11, 18);
+const shows = [
+  { id: 's1', name: 'Talk Show', by: 'Studio', art: null, eps: [
+    { id: 'e1', at: now - 10 * DAY, dur: 3600000, heard: 3600000 },
+    { id: 'e2', at: now - 400 * DAY, dur: 3600000, heard: 3600000 } ] },
+  { id: 's2', name: 'News <Daily>', by: 'Paper', art: null, eps: [
+    { id: 'e3', at: now - 5 * DAY, dur: 1200000, heard: 1200000 },
+    { id: 'e4', at: now - 6 * DAY, dur: 1200000, heard: 300000 } ] },
+];
+
+test('podcasts from the download: exact minutes by show, cover from the shows you follow', () => {
+  const r = Top.rankPodcastsFromStreams([
+    { k: 'e', id: 'x1', name: 'A', by: 'Unfollowed Pod', ms: 9e6 },
+    { k: 'e', id: 'x2', name: 'B', by: 'talk show', ms: 1e6 },
+    { k: 'e', id: 'x2', name: 'B', by: 'Talk Show', ms: 20000 },
+    { k: 't', id: 't1', name: 'Deep', by: 'Roller One', ms: 9e9 },
+  ], shows);
+  assert.deepEqual(r.map(x => [x.show.name, x.show.id, x.ms, x.eps, x.plays]), [['Unfollowed Pod', null, 9e6, 1, 1], ['Talk Show', 's1', 1020000, 1, 1]]);
+});
+
+const ranked = [{ show: { id: 's1', name: 'Talk Show', by: 'Studio', art: null }, ms: 3600000, eps: 1 },
+  { show: { id: 's2', name: 'News <Daily>', by: 'Paper', art: null }, ms: 1500000, eps: 2 }];
+const podCtx = (over = {}) => ctx({ POD: { log: { first: now - 30 * DAY } }, podScope: () => true, podEnsure() {}, podRank: () => ranked, now: () => now, ...over });
+
+test('view: podcasts list shows by minutes, escaped, with the source said', () => {
+  const c = podCtx(); c.S.topKind = 'podcasts';
+  const html = Top.view(c);
+  assert.match(html, /<h1>Top podcasts<\/h1>/);
+  assert.match(html, /data-range="long_term" aria-pressed="true"/);          // a year by default
+  assert.match(html, /Your top 2 podcasts/);
+  assert.match(html, /News &lt;Daily&gt;/);
+  assert.match(html, /1 h<\/span>[\s\S]*25 min<\/span>/);
+  assert.match(html, /open\.spotify\.com\/show\/s1/);
+  assert.match(html, /Counted by the day you listened since/);
+  assert.match(html, /id="topStreamsFile"/);
+});
+
+test('view: podcasts ask for the permission, say loading, and prefer the download', () => {
+  const c1 = podCtx({ podScope: () => false }); c1.S.topKind = 'podcasts';
+  assert.match(Top.view(c1), /data-act="topreauth"/);
+  const c2 = podCtx({ POD: { log: { first: 0 } } }); c2.S.topKind = 'podcasts';
+  assert.match(Top.view(c2), /Reading your podcasts/);
+  const c3 = podCtx({ podScope: () => false, streamsSince: () => [{ k: 'e', id: 'x', name: 'A', by: 'Talk Show', ms: 7200000 }] });
+  c3.S.topKind = 'podcasts';
+  const h3 = Top.view(c3);
+  assert.doesNotMatch(h3, /topreauth/);
+  assert.match(h3, /Exact minutes from your Spotify data/);
+  assert.match(h3, /2 h<\/span>/);
+});
+
+test('diary plays are projected to the window once it has counted a week, marked about', () => {
+  assert.equal(Top.diaryScale(now - 3 * DAY, 28, now), 1);
+  assert.equal(Top.diaryScale(now - 40 * DAY, 28, now), 1);
+  assert.equal(Top.diaryScale(now - 14 * DAY, 28, now), 2);
+  assert.deepEqual(Top.playsOf(T('t1', 'Deep', dnb), { diary: new Map([['t1', 3]]), scale: 2 }), { n: 6, counted: 3, est: true, from: 'diary' });
+  const html = Top.view(ctx({ now: () => now, diaryCounts: () => new Map([['t1', 3]]), diaryCover: () => ({ since: now - 14 * DAY }) }));
+  assert.match(html, /about 6 plays/);
+  assert.match(html, /3 counted on this device since/);
+});
+
+test('view: songs use the download for plays and minutes, and drop Last.fm then', () => {
+  const rows = [{ k: 't', id: 't1', name: 'Deep', by: 'Roller One', ms: 200000 }, { k: 't', id: 't1', name: 'Deep', by: 'Roller One', ms: 100000 }];
+  const html = Top.view(ctx({ streamsSince: () => rows, streamsInfo: () => ({ songs: 2, episodes: 0, newest: now, oldest: now }) }));
+  assert.match(html, /2 plays · 5 min/);
+  assert.doesNotMatch(html, /topLfmUser/);
+  assert.match(Top.view(ctx()), /No play counts yet/);
+});
+
+test('actions: songs and podcasts switch', () => {
+  const c = podCtx();
+  Top.actions.topkind(c, { dataset: { kind: 'podcasts' } });
+  assert.equal(c.S.topKind, 'podcasts');
+  Top.actions.topkind(c, { dataset: { kind: 'nonsense' } });
+  assert.equal(c.S.topKind, 'songs');
+});

@@ -265,7 +265,9 @@ const REDIRECT = (() => {
 })();
 const SCOPES = ['playlist-read-private','playlist-read-collaborative','playlist-modify-private',
   'playlist-modify-public','user-library-read','user-library-modify','user-top-read',
-  'user-read-recently-played','user-read-private','user-read-playback-state','user-modify-playback-state'].join(' ');
+  'user-read-recently-played','user-read-private','user-read-playback-state','user-modify-playback-state',
+  // Top podcasts: how far you got in each episode (resume_point). Sign-ins from before it reconnect from that screen.
+  'user-read-playback-position'].join(' ');
 
 const clientId = () => LS.getItem('bf_client_id') || DEFAULT_CLIENT_ID;
 

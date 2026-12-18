@@ -2059,6 +2059,253 @@ function diaryRecentWeights(diary, { sinceMs, budget = DIARY_BUDGET, min = DIARY
 }
 return { DIARY_VERSION, MAX_PLAYS, DIARY_DAY_MS, emptyDiary, validDiary, mergePlays, playCounts, playlistCounts, topPlayed, notPlayedSince, diarySummary, DIARY_MIN_PLAYS, DIARY_BUDGET, diaryRecentWeights };
 })();
+/* ---- core/measure/streams.mjs ---- */
+__mod["core/measure/streams.mjs"] = (function () {
+// Your Spotify data download: exact plays and minutes, kept on this device.
+//
+// Spotify's Web API has no play counts and no listening minutes, for songs or
+// podcasts. The only exact record is the streaming history in the data
+// download anyone can ask for at spotify.com/account/privacy:
+//
+//   "Account data"                 StreamingHistory_music_N.json
+//     (about 5 days, last year)      { endTime: 'YYYY-MM-DD HH:MM', artistName, trackName, msPlayed }
+//                                  StreamingHistory_podcast_N.json
+//                                    { endTime, podcastName, episodeName, msPlayed }
+//   "Extended streaming history"   Streaming_History_Audio_*.json
+//     (up to 30 days, all time)      { ts, ms_played, master_metadata_track_name,
+//                                      master_metadata_album_artist_name, spotify_track_uri,
+//                                      episode_name, episode_show_name, spotify_episode_uri, ... }
+//
+// It needs a step outside Spotify's app (asking for the download, waiting, then
+// picking the files), so per CLAUDE.md it is a bonus: Top songs and Top
+// podcasts work without it, and use it when it is there. The files are read in
+// the browser; only the few fields below are kept (no IP address, no device),
+// and nothing is sent anywhere.
+//
+// The stored shape, under the IndexedDB key 'streams':
+//
+//   { v: 1, newest: ms, oldest: ms,
+//     rows: [{ at, ms, k: 't'|'e', id, name, by }] }   // oldest first
+//       k     't' a song, 'e' a podcast episode
+//       id    the Spotify track or episode id when the file has it (extended), else null
+//       name  the song or episode title; by: the artist or the show
+//
+// Pure functions only: web/app/topsongs.js reads the files and stores the result.
+
+const STREAMS_VERSION = 1;
+/** Plays older than this before the newest one are not kept: Top shows a year at most. */
+const STREAMS_KEEP_DAYS = 800;
+/** Spotify counts a stream from 30 seconds; so does a "play" here. Minutes count every second. */
+const STREAM_PLAY_MS = 30000;
+const DAY = 24 * 60 * 60 * 1000;
+
+function streamsEmpty() { return { v: STREAMS_VERSION, newest: 0, oldest: 0, rows: [] }; }
+function streamsValid(s) {
+  return s && s.v === STREAMS_VERSION && Array.isArray(s.rows) ? s : streamsEmpty();
+}
+
+const idOf = uri => (typeof uri === 'string' && /^spotify:(track|episode):/.test(uri)) ? uri.split(':')[2] || null : null;
+/** '2024-03-01 12:34' (UTC, from account data) or an ISO time, as ms. */
+function timeOf(s) {
+  if (typeof s !== 'string' || !s) return NaN;
+  return Date.parse(/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s) ? s.replace(' ', 'T') + ':00Z' : s);
+}
+
+/** One file's rows as kept rows; anything not shaped like streaming history is skipped. */
+function streamRowsOf(json) {
+  const out = [];
+  for (const r of Array.isArray(json) ? json : []) {
+    if (!r || typeof r !== 'object') continue;
+    const at = timeOf(r.ts ?? r.endTime), ms = +(r.ms_played ?? r.msPlayed);
+    if (!Number.isFinite(at) || !(ms > 0)) continue;
+    if (r.master_metadata_track_name || r.trackName) {
+      const name = r.master_metadata_track_name ?? r.trackName, by = r.master_metadata_album_artist_name ?? r.artistName ?? '';
+      if (name === 'Unknown Track') continue;
+      out.push({ at, ms, k: 't', id: idOf(r.spotify_track_uri), name: String(name), by: String(by) });
+    } else if (r.episode_show_name || r.podcastName) {
+      out.push({ at, ms, k: 'e', id: idOf(r.spotify_episode_uri), name: String(r.episode_name ?? r.episodeName ?? ''),
+        by: String(r.episode_show_name ?? r.podcastName) });
+    }
+  }
+  return out;
+}
+
+const norm = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// The two downloads overlap on the last year and differ in time precision
+// (minutes against seconds), so a play is the same play by minute, kind, title, creator and length.
+const rowKey = r => `${Math.floor(r.at / 60000)}|${r.k}|${norm(r.name)}|${norm(r.by)}|${r.ms}`;
+
+/**
+ * Add rows to the store. Returns a new store and how many rows were new; the
+ * input is not changed. A row from the extended download replaces the same
+ * play from account data (it carries the Spotify id).
+ */
+function streamsMerge(store, rows, { keepDays = STREAMS_KEEP_DAYS } = {}) {
+  const s = streamsValid(store);
+  const byKey = new Map(s.rows.map(r => [rowKey(r), r]));
+  let added = 0;
+  for (const r of rows ?? []) {
+    const k = rowKey(r), had = byKey.get(k);
+    if (!had) { byKey.set(k, r); added++; } else if (!had.id && r.id) byKey.set(k, r);
+  }
+  let all = [...byKey.values()].sort((a, b) => a.at - b.at);
+  const newest = all.length ? all[all.length - 1].at : 0;
+  if (newest) all = all.filter(r => r.at >= newest - keepDays * DAY);
+  return { store: { v: STREAMS_VERSION, newest, oldest: all[0]?.at ?? 0, rows: all }, added };
+}
+
+/** Rows played at or after `sinceMs` (all with null), optionally only one kind. */
+function streamsSince(store, sinceMs = null, kind = null) {
+  const s = streamsValid(store);
+  return s.rows.filter(r => (sinceMs == null || r.at >= sinceMs) && (!kind || r.k === kind));
+}
+
+/** What the store holds, for a line on screen. */
+function streamsSummary(store) {
+  const s = streamsValid(store);
+  let songs = 0, episodes = 0;
+  for (const r of s.rows) r.k === 't' ? songs++ : episodes++;
+  return { songs, episodes, newest: s.newest, oldest: s.oldest };
+}
+
+/**
+ * The .json files inside a .zip (Spotify sends the download as one), as
+ * [{ name, text }]. `inflate(bytes)` turns raw deflate data into bytes (the page
+ * passes one built on DecompressionStream('deflate-raw')). Only stored and
+ * deflated entries are read; anything else is skipped.
+ */
+async function zipJsonFiles(buf, inflate) {
+  const u8 = new Uint8Array(buf), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 22 - 65535); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('Not a zip file');
+  let n = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true);
+  const out = [], dec = new TextDecoder();
+  while (n-- > 0 && p + 46 <= u8.length && dv.getUint32(p, true) === 0x02014b50) {
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true);
+    const nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), commentLen = dv.getUint16(p + 32, true);
+    const local = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nameLen));
+    p += 46 + nameLen + extraLen + commentLen;
+    if (!/\.json$/i.test(name) || /(^|\/)__MACOSX\//.test(name)) continue;
+    if (dv.getUint32(local, true) !== 0x04034b50) continue;
+    const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+    const data = u8.subarray(start, start + size);
+    const bytes = method === 0 ? data : method === 8 ? await inflate(data) : null;
+    if (bytes) out.push({ name, text: dec.decode(bytes) });
+  }
+  return out;
+}
+return { STREAMS_VERSION, STREAMS_KEEP_DAYS, STREAM_PLAY_MS, streamsEmpty, streamsValid, streamRowsOf, streamsMerge, streamsSince, streamsSummary, zipJsonFiles };
+})();
+/* ---- core/measure/podlog.mjs ---- */
+__mod["core/measure/podlog.mjs"] = (function () {
+// The podcast diary: minutes by the day you listened, from Spotify alone.
+//
+// Spotify's Web API has no podcast history: recently-played leaves episodes
+// out, and there is no top shows list. What it does give is each episode's
+// resume point (how far you got, or that you finished it). One look at those
+// says how much of each episode you have heard, but not when. Two looks a day
+// apart say how much you heard in between: that difference is listening by the
+// day it happened. So the page reads the resume points of the shows you follow
+// about once a day, and this keeps the differences.
+//
+// For the time before the first look, the first look's positions stand in,
+// counted for the episodes released in the window (a close floor: a replay
+// counts once, and the date is the episode's).
+//
+// The shape, stored under the IndexedDB key 'podcast_log':
+//
+//   { v: 1,
+//     first: ms,            // the first look, 0 before any
+//     last:  ms,            // the latest look
+//     shows: { [showId]: { name, by, art } },
+//     eps:   { [epId]: { s: showId, at: release ms, dur, b: heard at first sight, h: heard at the last look } },
+//     days:  { 'YYYY-MM-DD': { [showId]: ms heard that day } } }
+//
+// Pure functions only: web/app/topsongs.js reads Spotify and stores the result.
+
+const PODLOG_VERSION = 1;
+const PODLOG_KEEP_DAYS = 400;
+const DAY = 24 * 60 * 60 * 1000;
+const dayKey = ms => new Date(ms).toISOString().slice(0, 10);
+
+function podlogEmpty() { return { v: PODLOG_VERSION, first: 0, last: 0, shows: {}, eps: {}, days: {} }; }
+function podlogValid(l) {
+  return l && l.v === PODLOG_VERSION && l.eps && l.days && l.shows ? l : podlogEmpty();
+}
+
+/**
+ * Add one look. `shows`: [{ id, name, by, art, eps: [{ id, at, dur, heard }] }]
+ * as read now, at time `now`. Returns a new log; the input is not changed.
+ *
+ *  - A show seen for the first time sets its episodes' starting point (b);
+ *    nothing it already had counts as listening since the last look.
+ *  - In a show already followed, an episode's growth since the last look is
+ *    listening done since then; an episode new to the log counts whole.
+ *  - A position that went back (a replay started over) counts nothing now and
+ *    its growth from there counts later.
+ *  - Listening since the last look is put on the days in between, evenly, so a
+ *    week away from the page does not land on one day.
+ */
+function podlogMerge(log, shows, now) {
+  const l = podlogValid(log);
+  const next = { v: PODLOG_VERSION, first: l.first || now, last: now, shows: { ...l.shows }, eps: { ...l.eps },
+    days: Object.fromEntries(Object.entries(l.days).map(([d, m]) => [d, { ...m }])) };
+  const since = l.last || now;
+  const add = (showId, ms) => {
+    if (!(ms > 0)) return;
+    const from = Math.max(since, now - 60 * DAY), n = Math.max(1, Math.ceil((now - from) / DAY));
+    for (let i = 0; i < n; i++) {
+      const d = dayKey(n === 1 ? now : from + (i + 0.5) * ((now - from) / n));
+      const m = next.days[d] ?? (next.days[d] = {});
+      m[showId] = (m[showId] ?? 0) + ms / n;
+    }
+  };
+  for (const s of shows ?? []) {
+    if (!s?.id) continue;
+    const known = !!l.shows[s.id];
+    next.shows[s.id] = { name: s.name ?? '', by: s.by ?? '', art: s.art ?? null };
+    for (const e of s.eps ?? []) {
+      if (!e?.id || !(e.heard >= 0)) continue;
+      const was = l.eps[e.id];
+      if (!was) {
+        if (!(e.heard > 0)) continue;
+        next.eps[e.id] = { s: s.id, at: e.at, dur: e.dur, b: known ? 0 : e.heard, h: e.heard };
+        if (known) add(s.id, e.heard);
+      } else {
+        next.eps[e.id] = { ...was, at: e.at ?? was.at, dur: e.dur ?? was.dur, h: e.heard };
+        if (e.heard > was.h) add(s.id, e.heard - was.h);
+      }
+    }
+  }
+  const cut = dayKey(now - PODLOG_KEEP_DAYS * DAY);
+  for (const d of Object.keys(next.days)) if (d < cut) delete next.days[d];
+  return next;
+}
+
+/**
+ * Shows ranked by minutes heard since `sinceMs`: listening the log saw happen
+ * on days in the window, plus, when the window starts before the first look,
+ * what the first look found in episodes released in the window.
+ * Returns [{ show, ms, logged, eps }] with ms > 0, most first, at most `n`.
+ */
+function podlogRank(log, { sinceMs, n = 20 } = {}) {
+  const l = podlogValid(log);
+  const per = new Map();
+  const get = id => per.get(id) ?? per.set(id, { ms: 0, logged: 0, eps: new Set() }).get(id);
+  const from = dayKey(sinceMs);
+  for (const [d, m] of Object.entries(l.days)) if (d >= from) for (const [id, ms] of Object.entries(m)) { const x = get(id); x.ms += ms; x.logged += ms; }
+  for (const [epId, e] of Object.entries(l.eps)) {
+    if ((e.h > 0) && (e.at >= sinceMs || e.h > e.b)) get(e.s).eps.add(epId);
+    if (l.first && sinceMs < l.first && e.b > 0 && e.at >= sinceMs) get(e.s).ms += e.b;
+  }
+  return [...per].filter(([, x]) => x.ms > 0)
+    .map(([id, x]) => ({ show: { id, ...(l.shows[id] ?? { name: '', by: '', art: null }) }, ms: x.ms, logged: x.logged, eps: x.eps.size }))
+    .sort((a, b) => b.ms - a.ms || a.show.name.localeCompare(b.show.name)).slice(0, n);
+}
+return { PODLOG_VERSION, PODLOG_KEEP_DAYS, podlogEmpty, podlogValid, podlogMerge, podlogRank };
+})();
 /* ---- core/personal/followed.mjs ---- */
 __mod["core/personal/followed.mjs"] = (function () {
 // Playlists you follow but don't own, as a light taste signal.
@@ -2133,6 +2380,8 @@ Object.assign(globalThis, __mod["core/review/filequeue.mjs"]);
 Object.assign(globalThis, __mod["core/review/teach.mjs"]);
 Object.assign(globalThis, __mod["core/review/autoscore.mjs"]);
 Object.assign(globalThis, __mod["core/measure/diary.mjs"]);
+Object.assign(globalThis, __mod["core/measure/streams.mjs"]);
+Object.assign(globalThis, __mod["core/measure/podlog.mjs"]);
 Object.assign(globalThis, __mod["core/personal/followed.mjs"]);
 /* Stand-ins for the page globals reports.js reads; every request refills them. */
 var FB = {}, ENG, LISTENING_CACHE, ALL_SONGS_NAME = '', PINNED = null;
