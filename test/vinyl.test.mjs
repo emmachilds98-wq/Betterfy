@@ -35,14 +35,17 @@ test('album titles are cleaned the way a record shop would list them', () => {
 test('pressings: only results that are this album, same master first, at most three', () => {
   const a = { artist: 'Burial', album: 'Untrue' };
   const results = [
-    { id: 1, title: 'Burial - Untrue', master_id: 10, year: '2007' },
+    { id: 1, title: 'Burial - Untrue', master_id: 10, year: '2007', country: 'UK', label: ['Hyperdub'], format: ['Vinyl', 'LP', 'Album', 'Vinyl'] },
     { id: 2, title: 'Burial - Untrue', master_id: 10, year: '2017' },
     { id: 3, title: 'Burial - Rival Dealer', master_id: 11 },
     { id: 4, title: 'Someone Else - Untrue', master_id: 12 },
     { id: 5, title: 'Burial - Untrue', master_id: 10 },
     { id: 6, title: 'Burial - Untrue', master_id: 10 },
   ];
-  assert.deepEqual(V.pickPressings(results, a), { masterId: 10, ids: [1, 2, 5], year: 2007 });
+  const p = V.pickPressings(results, a);
+  assert.deepEqual([p.masterId, p.ids, p.year], [10, [1, 2, 5], 2007]);
+  assert.deepEqual(p.about[1], { year: '2007', country: 'UK', label: 'Hyperdub', format: ['LP', 'Album'] });
+  assert.equal(V.pressingLine(p.about[1]), '2007 · UK · Hyperdub · LP, Album');
   assert.deepEqual(V.pickPressings([], a).ids, []);
 });
 
@@ -88,14 +91,30 @@ test('the view: a token ask without a token, prices and links with one', () => {
   const albums = V.albumsFromLibrary({ liked: [T('t1', burial, 'Untrue', { art: 'https://i/x.jpg' })] });
   const base = { S: {}, esc: s => String(s ?? ''), emptyState: (t, b) => `<e>${t}</e>`, vinylAlbums: () => albums, lang: 'en-GB' };
   const noTok = V.view({ ...base, VINYL: { results: {} }, LS: { getItem: () => null } });
-  assert.match(noTok, /Add a Discogs token/);
+  assert.match(noTok, /Connect Discogs/);
+  assert.match(noTok, /hmv\.com\/search/);
   assert.match(noTok, /ebay\.co\.uk/);
   assert.match(noTok, /amazon\.co\.uk/);
   const k = albums[0].key;
   const withTok = V.view({ ...base, LS: { getItem: () => 'tok' },
-    VINYL: { results: { [k]: { status: 'found', masterId: 10, price: { value: 18.5, currency: 'GBP' }, forSale: 6 } } } });
-  assert.doesNotMatch(withTok, /Add a Discogs token/);
+    VINYL: { who: { user: 'diggus', curr: 'GBP' }, results: { [k]: { status: 'found', masterId: 10, releaseId: 7, pressing: { year: '2017', country: 'UK' }, price: { value: 18.5, currency: 'GBP' }, forSale: 6 } } } });
+  assert.doesNotMatch(withTok, /Connect Discogs to see/);
+  assert.match(withTok, /Connected to Discogs as <b>diggus<\/b> · prices in GBP/);
+  assert.match(withTok, /sell\/release\/7\?sort=price%2Casc/);
+  assert.match(withTok, /Discogs · 6 for sale · 2017 UK/);
   assert.match(withTok, /£18\.50/);
-  assert.match(withTok, /6 for sale/);
   assert.match(withTok, /master_id=10/);
+});
+
+test('currency: the listener region, euro languages, a safe default', () => {
+  assert.equal(V.currencyFor('en-GB'), 'GBP');
+  assert.equal(V.currencyFor('de-DE'), 'EUR');
+  assert.equal(V.currencyFor('en-US'), 'USD');
+  assert.equal(V.currencyFor('en-AU'), 'AUD');
+  assert.ok(V.CURRENCIES.includes(V.currencyFor('xx')));
+});
+
+test('HMV only where it sells: the UK', () => {
+  assert.match(V.shopLinks({ artist: 'Burial', album: 'Untrue' }, null, 'en-GB').hmv, /^https:\/\/hmv\.com\/search\?searchtext=Burial%20Untrue%20vinyl$/);
+  assert.equal(V.shopLinks({ artist: 'Burial', album: 'Untrue' }, null, 'en-US').hmv, null);
 });

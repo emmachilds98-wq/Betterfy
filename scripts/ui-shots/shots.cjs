@@ -101,10 +101,11 @@ async function shoot(b, FORM, THEME) {
   // On vinyl with a token and prices (Discogs is never asked: the answers are put in place).
   await pg.evaluate(() => {
     localStorage.setItem('bf_discogs', 'demo');
+    VINYL.who = { user: 'demo-digger', curr: 'GBP' };
     const res = {};
     vinylAlbums().slice(0, 12).forEach((a, i) => { res[a.key] = i % 4 === 3 ? { at: Date.now(), status: 'none' }
       : i % 5 === 4 ? { at: Date.now(), status: 'found', masterId: 100 + i, price: null, forSale: 0 }
-      : { at: Date.now(), status: 'found', masterId: 100 + i, price: { value: 12 + i * 3.25, currency: 'GBP' }, forSale: 2 + i }; });
+      : { at: Date.now(), status: 'found', masterId: 100 + i, releaseId: 200 + i, pressing: { year: String(1998 + i), country: i % 2 ? 'UK' : 'Europe' }, price: { value: 12 + i * 3.25, currency: 'GBP' }, forSale: 2 + i }; });
     VINYL.results = res; go('vinyl'); render();
   });
   await pg.waitForTimeout(500);
