@@ -1141,6 +1141,13 @@ __mod["core/measure/history.mjs"] = (function () {
 //            moves that were not undone. History holds only what was done, not
 //            what was offered, so this is "kept after you made it".
 //   discover share of tracks added from Discovery that were not undone.
+//   picks    the live hit rate (genre plan step 6): of the last HIT_WINDOW
+//            cards filed from File, how often the playlist chosen was File's
+//            first pick, and how often it was one of the picks shown at all.
+//            Logged as `pickRank` (0 = first, -1 = not offered); a card filed
+//            into several playlists counts once, by its best rank; an undone
+//            filing is not counted. Score cannot see this: it is how often the
+//            engine is right in use, on the tracks you actually file.
 //
 // An entry is `{ at, op, playlistId, trackIds, reason?, group?, move?,
 // undoneAt?, queuePos?, deck?, band? }`; skips are `{ at, op: 'skip', trackIds, queuePos, deck }`
@@ -1152,7 +1159,11 @@ const HEAD_GAP = 0.10;
 /** Fewest decisions on each side of the head/tail line. */
 const MIN_SIDE = 3;
 /** Fewest counted entries before a number is worth showing. */
-const MIN_N = Object.freeze({ queue: 10, batch: 10, tidy: 5, discover: 10 });
+const MIN_N = Object.freeze({ queue: 10, batch: 10, tidy: 5, discover: 10, picks: 20 });
+/** How many of the latest filed cards the live hit rate reads. */
+const HIT_WINDOW = 100;
+/** Two filings of one card are one decision when this close together (ms). */
+const SAME_CARD_MS = 60_000;
 const TIERS = Object.freeze(['sure', 'likely', 'unsure']);
 
 const ids = e => (Array.isArray(e?.trackIds) ? e.trackIds : []);
@@ -1217,7 +1228,20 @@ function measureHistory(rawLog) {
   const disc = log.filter(isDiscover);
   const discKept = disc.filter(e => !(e.undoneAt || undone.has(e.at))).length;
 
+  // Live hit rate: one decision per card, newest HIT_WINDOW of them.
+  const cards = [];
+  for (const e of filings) {
+    if (e.group || !Number.isInteger(e.pickRank) || reversed(e, log, undone)) continue;
+    const id = ids(e)[0], t = Date.parse(e.at), last = cards[cards.length - 1];
+    const rank = e.pickRank < 0 ? Infinity : e.pickRank;
+    if (last && last.id === id && last.queuePos === e.queuePos && t - last.t < SAME_CARD_MS) { last.rank = Math.min(last.rank, rank); last.t = t; continue; }
+    cards.push({ id, queuePos: e.queuePos, t, rank });
+  }
+  const recent = cards.slice(-HIT_WINDOW);
+  const first = recent.filter(c => c.rank === 0).length, shown = recent.filter(c => Number.isFinite(c.rank)).length;
+
   return {
+    picks: { n: recent.length, first, shown, firstRate: rate(first, recent.length), shownRate: rate(shown, recent.length) },
     queue: { n: decided.length, head, tail, gap, beatsTail: gap == null ? null : gap >= HEAD_GAP - 1e-9 },
     batch: { n: sure.length, back: sureBack, precision: sure.length ? 1 - sureBack / sure.length : null,
              movedShare: rate(sureBack, sure.length) },
@@ -1246,9 +1270,13 @@ function measureLines(m, pc = x => Math.round(x * 100) + '%') {
   out.push(m.discover.n >= MIN_N.discover
     ? `Discover: ${pc(m.discover.rate)} of ${m.discover.n} added tracks kept`
     : few('Discover keep rate', m.discover.n, MIN_N.discover));
+  const h = m.picks;
+  if (h) out.push(h.n >= MIN_N.picks
+    ? `Live hit rate: File's first pick was the one you chose on ${pc(h.firstRate)} of your last ${h.n} filed tracks; one of its picks on ${pc(h.shownRate)}`
+    : few('Live hit rate', h.n, MIN_N.picks));
   return out;
 }
-return { QUEUE_HEAD, HEAD_GAP, MIN_SIDE, MIN_N, TIERS, isFiling, clean, undoneSet, reversed, measureHistory, measureLines };
+return { QUEUE_HEAD, HEAD_GAP, MIN_SIDE, MIN_N, HIT_WINDOW, TIERS, isFiling, clean, undoneSet, reversed, measureHistory, measureLines };
 })();
 /* ---- core/review/filequeue.mjs ---- */
 __mod["core/review/filequeue.mjs"] = (function () {
@@ -2031,6 +2059,72 @@ function diaryRecentWeights(diary, { sinceMs, budget = DIARY_BUDGET, min = DIARY
 }
 return { DIARY_VERSION, MAX_PLAYS, DIARY_DAY_MS, emptyDiary, validDiary, mergePlays, playCounts, playlistCounts, topPlayed, notPlayedSince, diarySummary, DIARY_MIN_PLAYS, DIARY_BUDGET, diaryRecentWeights };
 })();
+/* ---- core/personal/followed.mjs ---- */
+__mod["core/personal/followed.mjs"] = (function () {
+// Playlists you follow but don't own, as a light taste signal.
+//
+// Since December 2026 Spotify lets an app read the items of a playlist the
+// listener follows (February 2026 had made that owner-only). Betterfy never
+// writes to these, and never files into them: they only tell Discover a little
+// more about taste, below what you actually play and what you have filed.
+//
+// The store, under IndexedDB 'followed_tracks':
+//   { v: 1, at: ms of the last read, lists: { [playlistId]: { name, snapshot_id, artists: [name, ...] } } }
+// `artists` holds one entry per track (repeats kept), first artist only.
+
+const FOLLOWED_VERSION = 1;
+/** Most followed playlists read, and tracks per playlist (one page). */
+const FOLLOWED_MAX = 25, FOLLOWED_TRACKS = 100;
+/** How often the background read runs at most. */
+const FOLLOWED_EVERY = 24 * 60 * 60 * 1000;
+/** The strongest a followed-playlist artist weighs: half the library floor's top (1). */
+const FOLLOWED_WEIGHT = 0.5;
+
+function emptyFollowed() { return { v: FOLLOWED_VERSION, at: 0, lists: {} }; }
+function validFollowed(x) {
+  return x && x.v === FOLLOWED_VERSION && x.lists && typeof x.lists === 'object' ? x : emptyFollowed();
+}
+
+/**
+ * Which followed playlists to read now: the first FOLLOWED_MAX of `index` (the
+ * library's `followed` list, Spotify's order), skipping any whose snapshot id
+ * matches what is stored. Also returns the stored lists that are no longer
+ * followed, to drop.
+ */
+function followedPlan(index, stored, { max = FOLLOWED_MAX } = {}) {
+  const st = validFollowed(stored);
+  const keep = (Array.isArray(index) ? index : []).filter(p => p?.id).slice(0, max);
+  const ids = new Set(keep.map(p => p.id));
+  return {
+    read: keep.filter(p => !p.snapshot_id || st.lists[p.id]?.snapshot_id !== p.snapshot_id),
+    drop: Object.keys(st.lists).filter(id => !ids.has(id)),
+  };
+}
+
+/** Artist names from one playlist-items answer's `items` (first artist of each track). */
+function artistsOf(items) {
+  return (Array.isArray(items) ? items : [])
+    .map(i => (i?.item ?? i?.track)?.artists?.[0]?.name).filter(Boolean);
+}
+
+/**
+ * Listening-style weights by artist name: how many followed-playlist tracks each
+ * artist has, scaled so the most frequent weighs `weight`. Empty Map when none.
+ */
+function followedWeights(stored, { weight = FOLLOWED_WEIGHT } = {}) {
+  const n = new Map();
+  for (const l of Object.values(validFollowed(stored).lists)) for (const a of l?.artists ?? []) n.set(a, (n.get(a) ?? 0) + 1);
+  const most = Math.max(1, ...n.values());
+  return new Map([...n].map(([a, c]) => [a, weight * c / most]));
+}
+
+/** For Settings: how many followed playlists have been read, and how many tracks. */
+function followedSummary(stored) {
+  const lists = Object.values(validFollowed(stored).lists);
+  return { lists: lists.length, tracks: lists.reduce((s, l) => s + (l?.artists?.length ?? 0), 0) };
+}
+return { FOLLOWED_VERSION, FOLLOWED_MAX, FOLLOWED_EVERY, FOLLOWED_WEIGHT, emptyFollowed, validFollowed, followedPlan, artistsOf, followedWeights, followedSummary };
+})();
 Object.assign(globalThis, __mod["norm.mjs"]);
 Object.assign(globalThis, __mod["credits.mjs"]);
 Object.assign(globalThis, __mod["profile.mjs"]);
@@ -2039,6 +2133,7 @@ Object.assign(globalThis, __mod["core/review/filequeue.mjs"]);
 Object.assign(globalThis, __mod["core/review/teach.mjs"]);
 Object.assign(globalThis, __mod["core/review/autoscore.mjs"]);
 Object.assign(globalThis, __mod["core/measure/diary.mjs"]);
+Object.assign(globalThis, __mod["core/personal/followed.mjs"]);
 /* Stand-ins for the page globals reports.js reads; every request refills them. */
 var FB = {}, ENG, LISTENING_CACHE, ALL_SONGS_NAME = '', PINNED = null;
 var LS = { getItem: function () { return PINNED; } };
@@ -2108,7 +2203,13 @@ function crossSuspicion(placements) {
   return [...by.values()].some(n => n >= 2) ? 2 : 1;
 }
 
-function buildReports(lib, cfg, tags) {
+/**
+ * `fileFirst`: only what File needs to draw its first card. Tidy's "wrong place" check
+ * (findMisfiled, about 40% of the work on a 5k library) and the keeper ranking of tracks in
+ * two playlists are left out, and the result carries `partial: true`. Boot draws from that,
+ * then refreshReports() makes the whole answer in the worker.
+ */
+function buildReports(lib, cfg, tags, { fileFirst = false } = {}) {
   // Same gate classify() applies, recomputed fresh here since tags can change
   // mid-session (a fetch, a correction) without cfg being rebuilt.
   tags = gateTags(tags, tagGate(tags));
@@ -2164,6 +2265,7 @@ function buildReports(lib, cfg, tags) {
   // Cross-filed, most suspicious first, each with the playlist it fits best as the keeper.
   for (const x of across) {
     x.suspicion = crossSuspicion(x.placements);
+    if (fileFirst) { x.keeper = x.placements[0]?.playlistId; continue; }
     const fit = new Map(rank(meta.get(x.id), tags, profiles, idf, { top: 999 }).map(r => [r.id, r.score]));
     const genre = x.placements.filter(p => p.axis === 'genre');
     const pool = x.suspicion === 3 ? genre : x.placements;
@@ -2173,7 +2275,7 @@ function buildReports(lib, cfg, tags) {
 
   // Shared with the Node pipeline (misfile.mjs) via profile.mjs, bundled in
   // verbatim — the two builds cannot silently drift into different answers.
-  const misfiled = findMisfiled(lib, tags, targets, profiles, idf, axisOf).map(m => ({
+  const misfiled = (fileFirst ? [] : findMisfiled(lib, tags, targets, profiles, idf, axisOf)).map(m => ({
     id: m.track.id, artist: m.track.artists?.[0]?.name, title: m.track.name, art: m.track.art, dur: m.track.duration_ms,
     current: m.playlistName, currentPlaylistId: m.playlistId, currentScore: +m.ownScore.toFixed(3), confidence: m.confidence,
     suggest: m.suggest.map(b => ({ id: b.id, name: b.name, score: +b.score.toFixed(3) })), tags: topTags(m.track, tags, idf),
@@ -2275,7 +2377,7 @@ function buildReports(lib, cfg, tags) {
   // profiles/idf come out too: Discover ranks tracks that are not in the
   // library at all, and must score them against the same centroids the inbox
   // uses rather than a second, subtly different model.
-  return { within, across, misfiled, backlog, clusters, drift, profiles, idf, likedIn };
+  return { within, across, misfiled, backlog, clusters, drift, profiles, idf, likedIn, partial: fileFirst };
 }
 
 /**

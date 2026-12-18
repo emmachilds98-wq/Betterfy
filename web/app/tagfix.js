@@ -84,7 +84,7 @@ async function saveArtistTags(id, tags) {
   await idb.set('tags_extra', extra);
   TAGS[id] = { tags };
   if (typeof GAPS !== 'undefined') GAPS.for = null;   // new-playlist ideas are made again on next look
-  R = buildReports(LIB, CFG, TAGS);
+  await refreshReports();   // in the worker, not a freeze on a big library
   await noteCorrection(id, tags);
 }
 
@@ -94,7 +94,7 @@ async function resetArtistTags(id) {
   await idb.set('tags_extra', extra);
   TAGS[id] = RAW_TAGS?.[id] ? { tags: [...RAW_TAGS[id].tags] } : { tags: [] };
   if (typeof GAPS !== 'undefined') GAPS.for = null;
-  R = buildReports(LIB, CFG, TAGS);
+  await refreshReports();   // in the worker, not a freeze on a big library
   await noteCorrection(id, null);
 }
 

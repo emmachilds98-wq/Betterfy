@@ -107,7 +107,7 @@ test('nearChoice: used only when the arm passes the gate, gains 2 points overall
 
 test('page: Score asks for the near arm whenever something is heard; File uses it only when chosen, on the first ear', () => {
   assert.equal(scoreArms([]), null);
-  assert.deepEqual(scoreArms([rec('tech-t0')]), ['near']);
+  assert.deepEqual(scoreArms([rec('tech-t0')]), ['near', 'centres']);
   assert.equal(nearInUse(null), false);
   assert.equal(nearInUse({ ear: 'effnet', near: true }), true);
   assert.equal(nearInUse({ ear: 'effnet', near: true }, 'maest'), false);

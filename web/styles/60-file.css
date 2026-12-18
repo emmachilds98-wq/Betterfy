@@ -179,7 +179,7 @@
 #rollCard .rowbtns{margin-top:10px}
 .card.surebatch.surebatch{margin:0 0 16px; display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap}
 .counter.filecount{margin:0 0 16px}
-.filecount .likedwhen{font-family:var(--mono); font-size:var(--fs-label); letter-spacing:.12em; text-transform:uppercase; color:var(--accent)}
+.filecount .likedwhen{font-size:var(--fs-label); color:var(--ink-3)}
 #swipeCard h2.cardq{margin:0 0 20px; font-size:var(--fs-title); font-weight:800; letter-spacing:-.025em}
 #swipeCard .pick[data-sel]{border-color:var(--accent); background:var(--surface-2)}
 #swipeCard .why.nopick{margin-top:22px}

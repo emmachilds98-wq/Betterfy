@@ -228,7 +228,7 @@ export function scoreCardHTML(c, now = Date.now()) {
   return `<section class="scorecard" aria-labelledby="scorecard-h">
       <div class="scorecard-main"><h2 id="scorecard-h">${head}</h2>
         <p class="plmeta">${sub}</p><p class="plmeta">${sound}</p></div>
-      <div class="scorecard-b"><button class="b sm p" data-go="engine">See results</button>
+      <div class="scorecard-b"><button class="b sm" data-go="engine">See results</button>
         ${has || info.running ? '<button class="b sm" data-act="scorecopy">Copy results</button>' : ''}</div>
     </section>`;
 }
@@ -280,7 +280,7 @@ export function namesListHTML(c) {
       <div class="plrows">${rows.slice(0, 3).map(r => `<div class="plline"><button class="plrow" type="button" data-act="lnameedit" data-pl="${esc(r.id)}" data-name="${esc(r.best.name)}" data-why="${esc(r.best.why)}" aria-haspopup="dialog" aria-label="${esc(`Edit the name for ${r.name}, starting from ${r.best.name}`)}">
         <span class="plmain"><span class="ttl">${esc(r.name)}</span>
           <span class="plmeta"><span class="plname-to">→ ${esc(r.best.name)}</span>${r.vague ? '' : ` · ${esc(r.why)}`}</span></span></button>
-        <span class="placts"><button class="b sm p" type="button" data-act="lrename" data-pl="${esc(r.id)}" data-name="${esc(r.best.name)}"
+        <span class="placts"><button class="b sm" type="button" data-act="lrename" data-pl="${esc(r.id)}" data-name="${esc(r.best.name)}"
           aria-label="${esc(`Rename ${r.name} to ${r.best.name}`)}">Rename</button>
         <button class="b sm" type="button" data-act="lnameskip" data-pl="${esc(r.id)}">Not now</button></span></div>`).join('')}</div>
     </section>`;
@@ -357,7 +357,7 @@ const plRowHTML = (c, p, info, undecided) => {
   if (!t && !(w > 0)) return row;
   const acts = [
     t ? `<button class="b sm warn" type="button" data-act="ltidy" data-pl="${esc(p.id)}" data-sec="${t.sec}" aria-label="${esc(`Tidy ${t.n} in ${p.name}`)}">Tidy ${t.n.toLocaleString()}</button>` : '',
-    w > 0 ? `<button class="b sm" type="button" data-act="lfile" data-pl="${esc(p.id)}" aria-label="${esc(`File the ${w} songs suggested for ${p.name}`)}">${w.toLocaleString()} to file</button>` : '',
+    w > 0 ? `<button class="b sm" type="button" data-act="lfile" data-pl="${esc(p.id)}" aria-label="${esc(`${w.toLocaleString()} to file: songs suggested for ${p.name}`)}">${w.toLocaleString()} to file</button>` : '',
   ].join('');
   return `<div class="plline">${row}<span class="placts">${acts}</span></div>`;
 };
