@@ -4823,6 +4823,72 @@ function diaryRecentWeights(diary, { sinceMs, budget = DIARY_BUDGET, min = DIARY
 }
 return { DIARY_VERSION, MAX_PLAYS, DIARY_DAY_MS, emptyDiary, validDiary, mergePlays, playCounts, playlistCounts, topPlayed, notPlayedSince, diarySummary, DIARY_MIN_PLAYS, DIARY_BUDGET, diaryRecentWeights };
 })();
+/* ---- core/personal/followed.mjs ---- */
+__mod["core/personal/followed.mjs"] = (function () {
+// Playlists you follow but don't own, as a light taste signal.
+//
+// Since December 2026 Spotify lets an app read the items of a playlist the
+// listener follows (February 2026 had made that owner-only). Betterfy never
+// writes to these, and never files into them: they only tell Discover a little
+// more about taste, below what you actually play and what you have filed.
+//
+// The store, under IndexedDB 'followed_tracks':
+//   { v: 1, at: ms of the last read, lists: { [playlistId]: { name, snapshot_id, artists: [name, ...] } } }
+// `artists` holds one entry per track (repeats kept), first artist only.
+
+const FOLLOWED_VERSION = 1;
+/** Most followed playlists read, and tracks per playlist (one page). */
+const FOLLOWED_MAX = 25, FOLLOWED_TRACKS = 100;
+/** How often the background read runs at most. */
+const FOLLOWED_EVERY = 24 * 60 * 60 * 1000;
+/** The strongest a followed-playlist artist weighs: half the library floor's top (1). */
+const FOLLOWED_WEIGHT = 0.5;
+
+function emptyFollowed() { return { v: FOLLOWED_VERSION, at: 0, lists: {} }; }
+function validFollowed(x) {
+  return x && x.v === FOLLOWED_VERSION && x.lists && typeof x.lists === 'object' ? x : emptyFollowed();
+}
+
+/**
+ * Which followed playlists to read now: the first FOLLOWED_MAX of `index` (the
+ * library's `followed` list, Spotify's order), skipping any whose snapshot id
+ * matches what is stored. Also returns the stored lists that are no longer
+ * followed, to drop.
+ */
+function followedPlan(index, stored, { max = FOLLOWED_MAX } = {}) {
+  const st = validFollowed(stored);
+  const keep = (Array.isArray(index) ? index : []).filter(p => p?.id).slice(0, max);
+  const ids = new Set(keep.map(p => p.id));
+  return {
+    read: keep.filter(p => !p.snapshot_id || st.lists[p.id]?.snapshot_id !== p.snapshot_id),
+    drop: Object.keys(st.lists).filter(id => !ids.has(id)),
+  };
+}
+
+/** Artist names from one playlist-items answer's `items` (first artist of each track). */
+function artistsOf(items) {
+  return (Array.isArray(items) ? items : [])
+    .map(i => (i?.item ?? i?.track)?.artists?.[0]?.name).filter(Boolean);
+}
+
+/**
+ * Listening-style weights by artist name: how many followed-playlist tracks each
+ * artist has, scaled so the most frequent weighs `weight`. Empty Map when none.
+ */
+function followedWeights(stored, { weight = FOLLOWED_WEIGHT } = {}) {
+  const n = new Map();
+  for (const l of Object.values(validFollowed(stored).lists)) for (const a of l?.artists ?? []) n.set(a, (n.get(a) ?? 0) + 1);
+  const most = Math.max(1, ...n.values());
+  return new Map([...n].map(([a, c]) => [a, weight * c / most]));
+}
+
+/** For Settings: how many followed playlists have been read, and how many tracks. */
+function followedSummary(stored) {
+  const lists = Object.values(validFollowed(stored).lists);
+  return { lists: lists.length, tracks: lists.reduce((s, l) => s + (l?.artists?.length ?? 0), 0) };
+}
+return { FOLLOWED_VERSION, FOLLOWED_MAX, FOLLOWED_EVERY, FOLLOWED_WEIGHT, emptyFollowed, validFollowed, followedPlan, artistsOf, followedWeights, followedSummary };
+})();
 /* ---- web/ui/sound.mjs ---- */
 __mod["web/ui/sound.mjs"] = (function () {
 // The sound layer's renderers — the contract docs/archive/UI-BUILD-PLAN.md §5 freezes.
@@ -8311,8 +8377,14 @@ function diaryLineHTML(d) {
   return `<p class="srcline" data-diary>Listening diary: ${d.total.toLocaleString()} play${d.total === 1 ? '' : 's'} of ${d.tracks.toLocaleString()} song${d.tracks === 1 ? '' : 's'} counted${since ? ` since ${since}` : ''}.${d.gaps ? ' Some plays between visits were missed, so counts are a minimum.' : ''}</p>`;
 }
 
+/** Followed playlists in one line, or nothing before any were read. */
+function followedLineHTML(f) {
+  if (!f?.lists) return '';
+  return `<p class="srcline" data-followed>Playlists you follow: ${f.lists.toLocaleString()} read (${f.tracks.toLocaleString()} tracks), used lightly by Discover. Betterfy never changes them.</p>`;
+}
+
 /** Settings › Your data: backup and restore, every key kept and why, who hears what, and the wipe (BUILD-6 F7/F8). */
-function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVICES = [], myPlaylists = () => 0, diary = () => null, bare = false }) {
+function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVICES = [], myPlaylists = () => 0, diary = () => null, followed = () => null, bare = false }) {
   const groups = new Map();
   for (const k of DATA_KEYS) (groups.get(k.group) ?? groups.set(k.group, []).get(k.group)).push(k);
   const n = myPlaylists();
@@ -8322,6 +8394,7 @@ function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVIC
       except to the services listed below, and only for the reason given.</p>
 
     ${diaryLineHTML(diary())}
+    ${followedLineHTML(followed())}
 
     <h3 class="bkh">Back up and restore your playlists</h3>
     <p class="srcline">The backup is a file of your ${n ? n.toLocaleString() + ' ' : ''}playlists: names, descriptions, track ids, ISRCs and dates added.
@@ -8366,7 +8439,7 @@ const actions = {
   wipeNo(c) { c.BK.wipe = false; c.render(); },
   wipeGo: c => c.wipeThisDevice(),
 };
-return { artistCoverage, coverageHTML, listeningHTML, sourcesHTML, view, diaryLineHTML, yourDataHTML, actions };
+return { artistCoverage, coverageHTML, listeningHTML, sourcesHTML, view, diaryLineHTML, followedLineHTML, yourDataHTML, actions };
 })();
 /* ---- core/review/hidden.mjs ---- */
 __mod["core/review/hidden.mjs"] = (function () {
@@ -13233,6 +13306,7 @@ Object.assign(globalThis, __mod["core/review/filequeue.mjs"]);
 Object.assign(globalThis, __mod["core/review/teach.mjs"]);
 Object.assign(globalThis, __mod["core/review/autoscore.mjs"]);
 Object.assign(globalThis, __mod["core/measure/diary.mjs"]);
+Object.assign(globalThis, __mod["core/personal/followed.mjs"]);
 Object.assign(globalThis, __mod["web/ui/sound.mjs"]);
 Object.assign(globalThis, __mod["web/app/patch.mjs"]);
 globalThis.BetterfyScreens = { home: __mod["web/screens/home.mjs"], history: __mod["web/screens/history.mjs"], inbox: __mod["web/screens/inbox.mjs"], engine: __mod["web/screens/engine.mjs"], sources: __mod["web/screens/sources.mjs"], tidy: __mod["web/screens/tidy.mjs"], helpers: __mod["web/screens/helpers.mjs"], settings: __mod["web/screens/settings.mjs"], lists: __mod["web/screens/lists.mjs"], shuffle: __mod["web/screens/shuffle.mjs"], top: __mod["web/screens/top.mjs"], vinyl: __mod["web/screens/vinyl.mjs"], discover: __mod["web/screens/discover.mjs"], new: __mod["web/screens/new.mjs"] };
@@ -14516,8 +14590,13 @@ async function syncLibrary(force, onProgress, onPartial) {
     if (!liked.next || page % 10 === 9) await idb.set(PART('liked'), { shape:SHAPE, at:Date.now(), liked });
   }
 
+  // Playlists you follow but don't own: only their names and versions here.
+  // followed.js reads what is in them later, in the background (Spotify lets an
+  // app read them again since December 2026); nothing here ever writes to them.
+  const followed = pls.filter(p => p?.id && p.owner?.id !== me.id)
+    .map(p => ({ id:p.id, name:p.name, owner:p.owner?.id ?? null, snapshot_id:p.snapshot_id ?? null }));
   const lib = { captured_at:new Date().toISOString(), user,
-                playlists, liked: liked.rows, liked_total: likedTotal, liked_shape: SHAPE, liked_full_at: fullAt };
+                playlists, liked: liked.rows, liked_total: likedTotal, liked_shape: SHAPE, liked_full_at: fullAt, followed };
   await idb.set('library', lib);
   await dropParts();
   return lib;
@@ -16549,6 +16628,51 @@ function diaryStart() {
   });
   setInterval(() => { if (typeof document === 'undefined' || document.visibilityState === 'visible') diaryRefresh().catch(() => 0); }, DIARY_EVERY);
 }
+/* ---------- playlists you follow, as a light taste signal (core/personal/followed.mjs) ----------
+ * Once a day at most, after the first paint, reads one page (up to 100 tracks)
+ * of up to 25 followed playlists whose version changed, and keeps only the
+ * artists. Discover's seeds count them at half the library floor's weight.
+ * Read only: nothing here writes to Spotify. A refusal (403/404) for one
+ * playlist skips it; anything else stops the read until the next day. */
+const FOLLOWED_KEY = 'followed_tracks';
+let FOLLOWED = null;
+
+async function followedLoad() {
+  if (FOLLOWED) return FOLLOWED;
+  try { FOLLOWED = validFollowed(await idb.get(FOLLOWED_KEY)); } catch { FOLLOWED = emptyFollowed(); }
+  return FOLLOWED;
+}
+
+async function followedRefresh({ force = false } = {}) {
+  const st = await followedLoad();
+  if (!LIB?.followed || LIB.partial) return 0;
+  if (!force && Date.now() - (st.at ?? 0) < FOLLOWED_EVERY) return 0;
+  const { read, drop } = followedPlan(LIB.followed, st);
+  const lists = { ...st.lists };
+  for (const id of drop) delete lists[id];
+  let n = 0;
+  for (const p of read) {
+    try {
+      const r = await sp(`/playlists/${encodeURIComponent(p.id)}/items?limit=${FOLLOWED_TRACKS}&fields=${encodeURIComponent('items(item(artists(name)))')}`);
+      lists[p.id] = { name: p.name ?? '', snapshot_id: p.snapshot_id ?? null, artists: artistsOf(r?.items) };
+      n++;
+    } catch (e) {
+      if (e?.status === 403 || e?.status === 404) { delete lists[p.id]; continue; }
+      break;   // rate limit, network, token: try again tomorrow, keep what was read
+    }
+  }
+  FOLLOWED = { v: FOLLOWED_VERSION, at: Date.now(), lists };
+  try { await idb.set(FOLLOWED_KEY, FOLLOWED); } catch { /* kept for this visit */ }
+  return n;
+}
+
+/** Artist weights from followed playlists (Map, empty until read). */
+function followedArtistWeights() { return FOLLOWED ? followedWeights(FOLLOWED) : new Map(); }
+function followedInfo() { return followedSummary(FOLLOWED); }
+
+function followedStart() {
+  followedLoad().then(() => setTimeout(() => followedRefresh().catch(() => 0), 20000));
+}
 /* ---------- discovery: new by construction ----------
  *
  * What you listen to is not the same as what you own. A playlist filed two
@@ -16574,6 +16698,8 @@ async function listeningSeeds() {
   const dw = typeof diaryListening === 'function' ? await diaryListening() : null;
   const weights = listeningWeights({ topWindows, recentArtists: dw ? [] : recentArtists, libraryArtists });
   if (dw) addWeights(weights, dw.artists);
+  // Artists in playlists you follow but don't own: at most half the library floor's top weight.
+  if (typeof followedArtistWeights === 'function') addWeights(weights, followedArtistWeights());
 
   // Stashed for getListening() — Discovery, the tag-gap fetch and the Tidy
   // screen's "you play this a lot" note all read the same one fetch.
@@ -22065,7 +22191,7 @@ const SCREEN_MODS = globalThis.BetterfyScreens ?? {};
 
 const SCREEN_CTX = {
   history: () => ({ S, esc, isUndone, emptyState, undoAction, getLog, toast, render }),
-  sources: () => ({ diary: () => (typeof diaryInfo === 'function' ? diaryInfo() : null), LS, esc, lfmKey, $, tagCoverage, playlistMixes, audioPanelHTML, labelCheckHTML,
+  sources: () => ({ diary: () => (typeof diaryInfo === 'function' ? diaryInfo() : null), followed: () => (typeof followedInfo === 'function' ? followedInfo() : null), LS, esc, lfmKey, $, tagCoverage, playlistMixes, audioPanelHTML, labelCheckHTML,
                     toast, render, enrichMissing, fillFromWikidata, sourceCoverage,
                     helpersPanelHTML: o => (typeof helpersPanelHTML === 'function' ? helpersPanelHTML(o) : '') }),
   engine: () => ({ ENG, LIB, LS, esc, idb, SPACE_KEY, CAL_KEY, VALIDATE_N, toast, render, go,
@@ -22277,6 +22403,7 @@ const DATA_KEYS = [
   { where:'idb', key:'top_tracks', name:'Your top songs', group:'Your library', why:'Your top tracks from Spotify for the last 4 weeks, 6 months and year, for Top songs, kept for four hours.' },
   { where:'local', key:'bf_lfm_user', name:'Your Last.fm user name', group:'Your library', why:'Your Last.fm user name, if you added one on Top songs, to show play counts. Sent only to Last.fm.' },
   { where:'idb', key:'listening_raw', name:'What you play (top artists, recent)', group:'Your library', why:'Your top artists and recently played tracks from Spotify, used to put what you actually play first.' },
+  { where:'idb', key:'followed_tracks', name:'Playlists you follow', group:'Your library', why:'The artists in up to 25 playlists you follow but do not own (read once a day, never written to), so Discover knows a little more about your taste.' },
   { where:'idb', key:'listening_diary', name:'Listening diary', group:'Your library', why:'Every play Spotify listed as recently played while the app was open, with its time, so play counts build up over weeks (Spotify itself only keeps your last 50). Kept here and never sent.' },
   { where:'local', key:'bf_axes', name:'Playlist types', group:'Your library', why:'What kind of playlist each one is (genre, mood, occasion...), as you set it.' },
   { where:'local', key:'bf_allsongs', name:'All Songs playlist', group:'Your library', why:'The id of the "all songs" playlist Betterfy keeps for you, so it updates that one instead of making another.' },
@@ -23632,6 +23759,8 @@ function afterFirstPaint() {
   })();
   // The listening diary: keeps each recently-played batch, so play counts build up (diary.js).
   try { diaryStart(); } catch { /* optional */ }
+  // Playlists you follow (not own): a light taste signal for Discover, read once a day (followed.js).
+  try { followedStart(); } catch { /* optional */ }
   // Listening resumes by itself where it left off, if it was switched on — after the first
   // paint. (On a first run the analysis above starts it.)
   if (audioSettings().on && !FIRST_RUN) setTimeout(() => audioStart({ quiet: true }), 3000);
