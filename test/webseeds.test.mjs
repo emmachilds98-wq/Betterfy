@@ -199,3 +199,12 @@ test('with a listening diary, real play counts take the recent plays\' place in 
   assert.ok(w.get('A') > 0, 'the top-artist windows still count');
   assert.equal(app.run('LISTENING_CACHE').tracks.get('t1'), 30);
 });
+
+test('artists in followed playlists add a light weight, below what is played', async () => {
+  const app = load({ top: { short_term: ['Played'] } });
+  vm.runInContext(`addWeights = (into, from) => { for (const [k, x] of from ?? []) into.set(k, (into.get(k) ?? 0) + x); return into; };
+    followedArtistWeights = () => new Map([['Followed', 0.5]]);`, app.sandbox);
+  const w = await app.run('listeningSeeds()');
+  assert.equal(w.get('Followed'), 0.5);
+  assert.ok(w.get('Played') > w.get('Followed'));
+});

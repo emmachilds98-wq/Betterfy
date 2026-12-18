@@ -23,6 +23,8 @@ async function listeningSeeds() {
   const dw = typeof diaryListening === 'function' ? await diaryListening() : null;
   const weights = listeningWeights({ topWindows, recentArtists: dw ? [] : recentArtists, libraryArtists });
   if (dw) addWeights(weights, dw.artists);
+  // Artists in playlists you follow but don't own: at most half the library floor's top weight.
+  if (typeof followedArtistWeights === 'function') addWeights(weights, followedArtistWeights());
 
   // Stashed for getListening() — Discovery, the tag-gap fetch and the Tidy
   // screen's "you play this a lot" note all read the same one fetch.

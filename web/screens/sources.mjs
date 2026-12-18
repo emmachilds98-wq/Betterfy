@@ -143,8 +143,14 @@ export function diaryLineHTML(d) {
   return `<p class="srcline" data-diary>Listening diary: ${d.total.toLocaleString()} play${d.total === 1 ? '' : 's'} of ${d.tracks.toLocaleString()} song${d.tracks === 1 ? '' : 's'} counted${since ? ` since ${since}` : ''}.${d.gaps ? ' Some plays between visits were missed, so counts are a minimum.' : ''}</p>`;
 }
 
+/** Followed playlists in one line, or nothing before any were read. */
+export function followedLineHTML(f) {
+  if (!f?.lists) return '';
+  return `<p class="srcline" data-followed>Playlists you follow: ${f.lists.toLocaleString()} read (${f.tracks.toLocaleString()} tracks), used lightly by Discover. Betterfy never changes them.</p>`;
+}
+
 /** Settings › Your data: backup and restore, every key kept and why, who hears what, and the wipe (BUILD-6 F7/F8). */
-export function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVICES = [], myPlaylists = () => 0, diary = () => null, bare = false }) {
+export function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVICES = [], myPlaylists = () => 0, diary = () => null, followed = () => null, bare = false }) {
   const groups = new Map();
   for (const k of DATA_KEYS) (groups.get(k.group) ?? groups.set(k.group, []).get(k.group)).push(k);
   const n = myPlaylists();
@@ -154,6 +160,7 @@ export function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA
       except to the services listed below, and only for the reason given.</p>
 
     ${diaryLineHTML(diary())}
+    ${followedLineHTML(followed())}
 
     <h3 class="bkh">Back up and restore your playlists</h3>
     <p class="srcline">The backup is a file of your ${n ? n.toLocaleString() + ' ' : ''}playlists: names, descriptions, track ids, ISRCs and dates added.

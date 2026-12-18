@@ -177,7 +177,7 @@ async function enrichMissing({ quiet = false, onProgress = null } = {}) {
   // The background run on each load: nothing new was asked, so nothing to rebuild.
   if (quiet && !asked) { onProgress?.(todo.length, todo.length); return 0; }
   await idb.set('tags_extra', cached);
-  R = buildReports(LIB, CFG, TAGS);
+  await refreshReports();   // in the worker: on a big library this was a 3 s freeze
   $('#land').hidden = true; $('#app').hidden = false;
   onProgress?.(todo.length, todo.length);
   if (!quiet) toast(`Tags filled for ${done} of ${todo.length} artists.`

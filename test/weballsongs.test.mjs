@@ -124,6 +124,8 @@ function load({ playlists = [], liked = [], existing = null, pinned = null } = {
     S: {},
     R: null,
     buildReports: (lib, cfg, tags) => ({ builtWith: { lib, cfg, tags } }),
+    // The rebuild after a refresh goes through the worker path now (refreshReports).
+    refreshReports: async () => { sandbox.R = sandbox.buildReports(sandbox.LIB, sandbox.CFG, sandbox.TAGS); return true; },
     toast: () => {},
     render: () => {},
   };

@@ -73,7 +73,9 @@ test('a history-based suggestion reads as a placement count, not a misleading ta
 
 test('a tag-based suggestion is unaffected by the history rendering path', () => {
   const html = load({ backlog: [track('t1')] }).vInbox(); // default fixture: via is unset, i.e. 'tags'
-  assert.match(html, />60%</);
+  // The score is drawn as the bar, not printed as a percentage (review round 2).
+  assert.match(html, /<span class="bar" aria-hidden="true"><i style="width:60%">/);
+  assert.doesNotMatch(html, />60%</);
   assert.doesNotMatch(html, /other tracks by this artist/);
 });
 
