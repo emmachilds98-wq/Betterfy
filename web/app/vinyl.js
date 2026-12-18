@@ -2,13 +2,13 @@
  * Your albums come from LIB (liked songs and playlists), nothing new from Spotify.
  * Prices come from Discogs: one search per album for its vinyl pressings, then
  * /marketplace/stats for up to three of them. Everyone goes through Betterfy's price
- * proxy (worker/discogs-prices/, which holds the Discogs app key server-side and
+ * proxy (worker/discogs-prices/ on Netlify, which holds the Discogs app key server-side and
  * caches answers for all listeners); a personal token from Settings, if you added
  * one, goes straight to Discogs instead. Discogs allows 60 requests a minute, so
  * calls that reach it are spaced ~1.1 s apart (as sync-tags.js does) and a check runs
  * a batch at a time, only when you tap. Answers are kept in IndexedDB ('vinyl') for
  * three days. */
-const DISCOGS_PROXY = 'https://betterfy-discogs.betterfy.workers.dev';
+const DISCOGS_PROXY = 'https://betterfy-discogs.netlify.app';
 const VINYL = { results: null, busy: false, stop: false, err: null, now: null, done: 0, want: 0 };
 let VINYL_ALBUMS = { lib: null, n: -1, top: null, list: [] };
 

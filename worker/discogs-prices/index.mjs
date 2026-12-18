@@ -61,8 +61,10 @@ export function route(url) {
 export const slimSearch = j => ({ results: (j?.results ?? []).map(r => ({ id: r.id, title: r.title, master_id: r.master_id ?? null, year: r.year ?? null })) });
 export const slimStats = j => ({ lowest_price: j?.lowest_price ?? null, num_for_sale: j?.num_for_sale ?? 0, blocked_from_sale: !!j?.blocked_from_sale });
 
-/** On Netlify there's no Cache API: its CDN keeps the answer instead (keyed by URL and Origin). */
-const edgeCache = ttl => ({ 'Netlify-CDN-Cache-Control': `public, max-age=${ttl}, durable` });
+/** On Netlify there's no Cache API: its CDN keeps the answer instead. Netlify ignores Vary,
+ *  so Netlify-Vary keys it by Origin too; otherwise an answer cached for a request with no
+ *  Origin (no CORS headers) would be served to the page and the browser would refuse it. */
+const edgeCache = ttl => ({ 'Netlify-CDN-Cache-Control': `public, max-age=${ttl}, durable`, 'Netlify-Vary': 'header=Origin' });
 
 export async function handle(request, env, { cache = globalThis.caches?.default, fetchFn = fetch } = {}) {
   const origin = request.headers.get('Origin');
