@@ -165,7 +165,7 @@ Object.assign(SCREEN_CTX, {
 SCREEN_CTX.top = () => ({ S, LS, TOP, esc, $, emptyState, thumbHTML, toast, render, playFrom, gapsCreate,
   topEnsure, topLfm, topIndex, topPicks, topWeights, diaryCounts: topDiary });
 // On vinyl (web/screens/vinyl.mjs): your albums on vinyl and the cheapest copy; the fetch is app/vinyl.js.
-SCREEN_CTX.vinyl = () => ({ S, LS, VINYL, esc, $, emptyState, toast, render, vinylAlbums, vinylEnsure, vinylCheck, vinylStop,
+SCREEN_CTX.vinyl = () => ({ S, LS, VINYL, esc, $, emptyState, toast, render, vinylAlbums, vinylEnsure, vinylCheck, vinylStop, vinylConnect, vinylDisconnect,
   lang: globalThis.navigator?.language || 'en-GB' });
 SCREEN_CTX.shuffle = () => ({ S, LIB, LS, esc, emptyState, isMirrorPlaylist, dedupe, spacedShuffle, shuffleStats, rnd, artistOf,
   mixHeardIn, shuffleMix, shuffleOrder, flowReady, flowNear, rediscoverKick, MIX_MODES, MIX_PAGE, paged, sp, plCall, chunk, logAction, toast, render, syncAllSongsPlaylist,
