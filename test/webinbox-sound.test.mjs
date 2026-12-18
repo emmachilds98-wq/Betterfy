@@ -48,5 +48,7 @@ test('picks lead with the band chip and carry evidence; history picks keep their
   const html = renderInbox(t, { renderers: fake });
   assert.match(html, /4 of 5 other tracks by this artist are already here · not heard yet<\/span><span class="EB">history<\/span>/);
   assert.match(html, /<span class="rt"><span class="BC">HIGH<\/span><span class="sc">no tags yet<\/span>/);
-  assert.match(html, /<span class="rt"><span class="BC">LIKELY<\/span><span class="sc">40%<\/span>/);
+  // The tier chip says how sure; the bare score is not printed beside it (review round 2).
+  assert.match(html, /<span class="rt"><span class="BC">LIKELY<\/span>\s*<span class="bar" aria-hidden="true">/);
+  assert.doesNotMatch(html, /class="sc">40%/);
 });
