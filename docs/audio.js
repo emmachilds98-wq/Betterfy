@@ -8063,6 +8063,48 @@ function soundClusters(ids, index, opts = {}) {
   return { k: best.k, sil: +best.sil.toFixed(4), centres: best.centres, sizes: best.sizes };
 }
 
+/**
+ * An artist's pooled sound (BUILD-8 N1): one track of a mixed artist is noisy,
+ * several average out. With `artistPool`, a track whose artist has at least
+ * `min` heard tracks in the library (any of them, filed or not: only their
+ * sound is used, never where they are filed) is scored as
+ * (1 - mix) × its own cosine + mix × the artist's mean sound's cosine.
+ * `byArtist` maps artist id → that artist's track ids, from the library.
+ * Off unless a Score run chose it (gate.mjs artistChoice).
+ */
+const ARTIST_POOL_DEFAULT = Object.freeze({ min: 3, mix: 0.5 });
+
+/** artist id → track ids, from every track in a library (playlists and liked). */
+function tracksByArtist(lib) {
+  const out = new Map();
+  const seen = new Set();
+  for (const t of [...(lib?.playlists ?? []).flatMap(p => p.tracks ?? []), ...(lib?.liked ?? []), ...(lib?.all ?? [])]) {
+    if (!t?.id || seen.has(t.id)) continue;
+    seen.add(t.id);
+    for (const a of t.artists ?? []) if (a?.id) (out.get(a.id) ?? out.set(a.id, []).get(a.id)).push(t.id);
+  }
+  return out;
+}
+
+/** The pooled sound of the first of a track's artists with enough heard tracks, or null. Cached on `pool`. */
+function artistSound(track, index, pool) {
+  for (const a of track?.artists ?? []) {
+    if (!a?.id) continue;
+    if (pool.cache.has(a.id)) { const v = pool.cache.get(a.id); if (v) return v; continue; }
+    const ids = pool.byArtist.get(a.id) ?? [];
+    const rows = ids.map(id => index.get(id)).filter(r => r?.emb);
+    let v = null;
+    if (rows.length >= pool.min) {
+      const sum = new Float64Array(rows[0].emb.length);
+      for (const r of rows) for (let i = 0; i < sum.length; i++) sum[i] += r.emb[i];
+      v = unit(sum);
+    }
+    pool.cache.set(a.id, v);
+    if (v) return v;
+  }
+  return null;
+}
+
 /** A destination-like thing → its member ids. Space destinations carry `trackIds`. */
 function memberIdsOf(d) {
   if (d?.trackIds) return d.trackIds;
@@ -8087,7 +8129,7 @@ function memberIdsOf(d) {
  * @returns {{ index: Map, profiles: Map<string, object>, size: number, version: string, minMembers: number }}
  *          `size` counts destinations with enough analysed members to judge.
  */
-function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null } = {}) {
+function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null, artistPool = null } = {}) {
   const profiles = new Map();
   let size = 0;
   if (index?.size) {
@@ -8108,7 +8150,11 @@ function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN
   }
   return { index: index ?? new Map(), profiles, size, version: AUDIO_COMPONENT_VERSION, minMembers,
            ...(near && near.mix > 0 ? { near: { k: near.k, mix: near.mix } } : {}),
-           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}) };
+           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}),
+           ...(artistPool && artistPool.mix > 0 && artistPool.byArtist
+             ? { artistPool: { mix: artistPool.mix, min: artistPool.min ?? ARTIST_POOL_DEFAULT.min,
+                               byArtist: artistPool.byArtist instanceof Map ? artistPool.byArtist : new Map(Object.entries(artistPool.byArtist)),
+                               cache: new Map() } } : {}) };
 }
 
 /**
@@ -8172,6 +8218,8 @@ function audioScores(track, space, { leaveOneOut = false, minMembers = null } = 
     return simOf.get(mid);
   };
   const out = new Map();
+  // N1: the artist's pooled sound, when it has enough heard tracks.
+  const pooled = audio.artistPool && typeof track === 'object' ? artistSound(track, audio.index, audio.artistPool) : null;
   for (const [destId, base] of audio.profiles) {
     const prof = leaveOneOut ? profileWithout(base, id, audio.index) : base;
     if (!(prof?.centroid && prof.members >= floor)) { out.set(destId, null); continue; }
@@ -8183,6 +8231,7 @@ function audioScores(track, space, { leaveOneOut = false, minMembers = null } = 
       for (const ctr of prof.centres.centres) { const v = dot(row.emb, ctr); if (v > m) m = v; }
       c = (1 - audio.centres.mix) * c + audio.centres.mix * m;
     }
+    if (pooled) c = (1 - audio.artistPool.mix) * c + audio.artistPool.mix * dot(pooled, prof.centroid);
     if (!near) { out.set(destId, +c.toFixed(6)); continue; }
     const sims = [];
     for (const mid of prof.ids) if (mid !== id) { const v = sim(mid); if (v != null) sims.push(v); }
@@ -8190,13 +8239,13 @@ function audioScores(track, space, { leaveOneOut = false, minMembers = null } = 
   }
   return out;
 }
-return { AUDIO_COMPONENT_VERSION, EARS, MIN_AUDIO_MEMBERS, audioIndex, audioProfileOf, profileWithout, CENTRES_DEFAULT, soundClusters, buildAudioProfiles, nearMix, NEAR_DEFAULT, audioScores };
+return { AUDIO_COMPONENT_VERSION, EARS, MIN_AUDIO_MEMBERS, audioIndex, audioProfileOf, profileWithout, CENTRES_DEFAULT, soundClusters, ARTIST_POOL_DEFAULT, tracksByArtist, buildAudioProfiles, nearMix, NEAR_DEFAULT, audioScores };
 })();
 /* ---- web/audio/maest-run.mjs ---- */
 __mod["web/audio/maest-run.mjs"] = (function () {
 const { fillMaest, needsMaest } = __mod["core/audio/maest.mjs"];
 const { earCurrent, withEar } = __mod["core/audio/record.mjs"];
-const { NEAR_DEFAULT, CENTRES_DEFAULT } = __mod["core/intrinsic/audio.mjs"];
+const { NEAR_DEFAULT, CENTRES_DEFAULT, ARTIST_POOL_DEFAULT } = __mod["core/intrinsic/audio.mjs"];
 const { withTimeout, TRACK_TIMEOUT_MS, MODEL_TIMEOUT_MS } = __mod["core/audio/timeout.mjs"];
 // The laptop "second ear" run (WP-C1): give heard tracks a MAEST answer.
 //
@@ -8390,14 +8439,15 @@ function chosenEar(choice, records) {
 function scoreArms(records) {
   let any = false;
   for (const r of records?.values?.() ?? records ?? []) {
-    if (earCurrent(r, 'maest')) return ['maest', 'both', 'near', 'centres'];
+    if (earCurrent(r, 'maest')) return ['maest', 'both', 'near', 'centres', 'artist'];
     any = true;
   }
   // 'near' (ENGINE-REVIEW layer 1): the first ear scored against each
   // playlist's nearest heard tracks too. gate.mjs nearChoice decides it.
   // 'centres' (BUILD-8 B1): big mixed playlists scored by their nearest sound too.
   // gate.mjs centresChoice decides it.
-  return any ? ['near', 'centres'] : null;
+  // 'artist' (BUILD-8 N1): each artist's heard tracks pooled. gate.mjs artistChoice decides it.
+  return any ? ['near', 'centres', 'artist'] : null;
 }
 
 /** The nearest-members setting the Score arm uses (core/intrinsic/audio.mjs NEAR_DEFAULT). */
@@ -8420,6 +8470,14 @@ function centresInUse(choice, ear = 'effnet') {
   return ear === 'effnet' && choice?.centres === true;
 }
 
+/** The pooled-artist setting the Score arm uses (core/intrinsic/audio.mjs ARTIST_POOL_DEFAULT). */
+const ARTIST_POOL_SETTING = ARTIST_POOL_DEFAULT;
+
+/** May the File engine mix in each artist's pooled sound? Only when a Score run chose it. */
+function artistInUse(choice, ear = 'effnet') {
+  return ear === 'effnet' && choice?.artist === true;
+}
+
 /** The Score card's line for nearest tracks, or '' when the run had no such arm. */
 function nearScoreText(w) {
   return w?.nearChoice?.text ?? '';
@@ -8435,7 +8493,7 @@ function maestScoreText(w, pc = x => (x == null ? '—' : `${Math.round(x * 1000
     + `; first ear: top-1 ${pc(w.top1)}, never-filed ${pc(w.neverFiled?.top1)}. `
     + `Placing with: ${c.ear === 'maest' ? 'the second ear' : c.ear === 'both' ? 'both ears' : 'the first ear'} (${c.reason ?? '—'})`;
 }
-return { MAEST_PER_RUN, createWorkerMaest, createMaestRunner, maestStatusText, chosenEar, scoreArms, NEAR_SETTING, nearInUse, CENTRES_SETTING, centresInUse, nearScoreText, maestScoreText };
+return { MAEST_PER_RUN, createWorkerMaest, createMaestRunner, maestStatusText, chosenEar, scoreArms, NEAR_SETTING, nearInUse, CENTRES_SETTING, centresInUse, ARTIST_POOL_SETTING, artistInUse, nearScoreText, maestScoreText };
 })();
 /* ---- core/audio/funnel.mjs ---- */
 __mod["core/audio/funnel.mjs"] = (function () {
@@ -8542,7 +8600,7 @@ const { measureWindows, needsDsp, DSP_VERSION } = __mod["core/audio/dsp/combine.
 const { LABEL_TYPES, AGREE_MIN, REVIEW_MIN, REVIEW_SIZE, LABELS_UI_KEY, CHECKS_KEY, readingsOf, checksFor, withVerdict, agreement, labelsShown, labelSoundVM, mergeSoundVM, withProfileEnergy, reviewSample, reviewVM, reviewHTML, seenOf, askFor, askText, askHTML, askProgress, ASK_SESSION_KEY } = __mod["web/audio/labels-view.mjs"];
 const { readDeepSettings, writeDeepSettings, deepListenAllowed, DEEP_SETTINGS_KEY, DEFAULT_DEEP_SETTINGS, DEEP_EARS, DEEP_TEXT, MAEST_MIN_MEMORY_GB } = __mod["web/audio/deep-settings.mjs"];
 const { readTable, clapIndex, clapHeard, findPrompt, suggestPrompts, soundsLike, nameGroup, libraryMean, confirmName, confirmedName, CLAP_SEARCH, CLAP_SEARCH_VERSION } = __mod["core/audio/clap-search.mjs"];
-const { createMaestRunner, createWorkerMaest, maestStatusText, chosenEar, scoreArms, maestScoreText, MAEST_PER_RUN, nearInUse, nearScoreText, NEAR_SETTING, centresInUse, CENTRES_SETTING } = __mod["web/audio/maest-run.mjs"];
+const { createMaestRunner, createWorkerMaest, maestStatusText, chosenEar, scoreArms, maestScoreText, MAEST_PER_RUN, nearInUse, nearScoreText, NEAR_SETTING, centresInUse, CENTRES_SETTING, artistInUse, ARTIST_POOL_SETTING } = __mod["web/audio/maest-run.mjs"];
 const { MAEST_FILE, MAEST_LABELS_FILE, needsMaest } = __mod["core/audio/maest.mjs"];
 const { needsBeatsFlagged, withBeats, BEAT_MODEL_FILE, BEATS_FILL_PER_RUN } = __mod["core/audio/dsp/beats.mjs"];
 const { needsKeyNet, KEYNET_MODEL_FILE, KEYNET_FILL_PER_RUN, KEYNET_VERSION } = __mod["core/audio/dsp/keynet.mjs"];
@@ -8551,7 +8609,7 @@ const { hearingFunnel, funnelText, funnelStages, funnelLines, FUNNEL_INSTEAD } =
 const { decodeTo48k, needsClap, CLAP_MODEL_FILE, CLAP_FILL_PER_RUN } = __mod["core/audio/clap.mjs"];
 // What the page's lazy audio bundle (docs/audio.js) exposes as `BetterfyAudio`.
 // One namespace so the template reaches core/audio through a single name.
-return { openAudioStore, AUDIO_DB, AUDIO_STORE, readAudioSettings, writeAudioSettings, defaultAudioSettings, connectionVerdict, scopeIds, SCOPES, DEFAULT_AUDIO_SETTINGS, AUDIO_SETTINGS_KEY, createAudioController, createWorkerEar, listenVM, profileVM, styleName, MISS_TEXT, DSP_FILL_PER_RUN, audioQueue, lookup, fetchPreview, decodeTo16k, analyseOne, MISS, validRecord, isCurrent, RECORD_VERSION, MODEL, MEL_VERSION, HEADS, summariseHeads, dspSoundVM, dspShown, bpmShown, keyShown, DSP_UI_DEFAULT, BPM_UI_DEFAULT, KEY_UI_DEFAULT, KEY_MIN_CONF, DSP_UI_KEY, measureWindows, needsDsp, DSP_VERSION, LABEL_TYPES, AGREE_MIN, REVIEW_MIN, REVIEW_SIZE, LABELS_UI_KEY, CHECKS_KEY, readingsOf, checksFor, withVerdict, agreement, labelsShown, labelSoundVM, mergeSoundVM, withProfileEnergy, reviewSample, reviewVM, reviewHTML, seenOf, askFor, askText, askHTML, askProgress, ASK_SESSION_KEY, readDeepSettings, writeDeepSettings, deepListenAllowed, DEEP_SETTINGS_KEY, DEFAULT_DEEP_SETTINGS, DEEP_EARS, DEEP_TEXT, MAEST_MIN_MEMORY_GB, readTable, clapIndex, clapHeard, findPrompt, suggestPrompts, soundsLike, nameGroup, libraryMean, confirmName, confirmedName, CLAP_SEARCH, CLAP_SEARCH_VERSION, createMaestRunner, createWorkerMaest, maestStatusText, chosenEar, scoreArms, maestScoreText, MAEST_PER_RUN, nearInUse, nearScoreText, NEAR_SETTING, centresInUse, CENTRES_SETTING, MAEST_FILE, MAEST_LABELS_FILE, needsMaest, needsBeatsFlagged, withBeats, BEAT_MODEL_FILE, BEATS_FILL_PER_RUN, needsKeyNet, KEYNET_MODEL_FILE, KEYNET_FILL_PER_RUN, KEYNET_VERSION, createTimer, timeDeps, summariseTimings, timingLine, timingReportLines, deviceClass, TIMING_STAGES, hearingFunnel, funnelText, funnelStages, funnelLines, FUNNEL_INSTEAD, decodeTo48k, needsClap, CLAP_MODEL_FILE, CLAP_FILL_PER_RUN };
+return { openAudioStore, AUDIO_DB, AUDIO_STORE, readAudioSettings, writeAudioSettings, defaultAudioSettings, connectionVerdict, scopeIds, SCOPES, DEFAULT_AUDIO_SETTINGS, AUDIO_SETTINGS_KEY, createAudioController, createWorkerEar, listenVM, profileVM, styleName, MISS_TEXT, DSP_FILL_PER_RUN, audioQueue, lookup, fetchPreview, decodeTo16k, analyseOne, MISS, validRecord, isCurrent, RECORD_VERSION, MODEL, MEL_VERSION, HEADS, summariseHeads, dspSoundVM, dspShown, bpmShown, keyShown, DSP_UI_DEFAULT, BPM_UI_DEFAULT, KEY_UI_DEFAULT, KEY_MIN_CONF, DSP_UI_KEY, measureWindows, needsDsp, DSP_VERSION, LABEL_TYPES, AGREE_MIN, REVIEW_MIN, REVIEW_SIZE, LABELS_UI_KEY, CHECKS_KEY, readingsOf, checksFor, withVerdict, agreement, labelsShown, labelSoundVM, mergeSoundVM, withProfileEnergy, reviewSample, reviewVM, reviewHTML, seenOf, askFor, askText, askHTML, askProgress, ASK_SESSION_KEY, readDeepSettings, writeDeepSettings, deepListenAllowed, DEEP_SETTINGS_KEY, DEFAULT_DEEP_SETTINGS, DEEP_EARS, DEEP_TEXT, MAEST_MIN_MEMORY_GB, readTable, clapIndex, clapHeard, findPrompt, suggestPrompts, soundsLike, nameGroup, libraryMean, confirmName, confirmedName, CLAP_SEARCH, CLAP_SEARCH_VERSION, createMaestRunner, createWorkerMaest, maestStatusText, chosenEar, scoreArms, maestScoreText, MAEST_PER_RUN, nearInUse, nearScoreText, NEAR_SETTING, centresInUse, CENTRES_SETTING, artistInUse, ARTIST_POOL_SETTING, MAEST_FILE, MAEST_LABELS_FILE, needsMaest, needsBeatsFlagged, withBeats, BEAT_MODEL_FILE, BEATS_FILL_PER_RUN, needsKeyNet, KEYNET_MODEL_FILE, KEYNET_FILL_PER_RUN, KEYNET_VERSION, createTimer, timeDeps, summariseTimings, timingLine, timingReportLines, deviceClass, TIMING_STAGES, hearingFunnel, funnelText, funnelStages, funnelLines, FUNNEL_INSTEAD, decodeTo48k, needsClap, CLAP_MODEL_FILE, CLAP_FILL_PER_RUN };
 })();
 /* ---- core/audio/infer.mjs ---- */
 __mod["core/audio/infer.mjs"] = (function () {

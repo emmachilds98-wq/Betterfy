@@ -19,7 +19,8 @@ export { readDeepSettings, writeDeepSettings, deepListenAllowed, DEEP_SETTINGS_K
 export { readTable, clapIndex, clapHeard, findPrompt, suggestPrompts, soundsLike, nameGroup, libraryMean,
   confirmName, confirmedName, CLAP_SEARCH, CLAP_SEARCH_VERSION } from '../../core/audio/clap-search.mjs';
 export { createMaestRunner, createWorkerMaest, maestStatusText, chosenEar, scoreArms, maestScoreText, MAEST_PER_RUN,
-         nearInUse, nearScoreText, NEAR_SETTING, centresInUse, CENTRES_SETTING } from './maest-run.mjs';
+         nearInUse, nearScoreText, NEAR_SETTING, centresInUse, CENTRES_SETTING,
+         artistInUse, ARTIST_POOL_SETTING } from './maest-run.mjs';
 export { MAEST_FILE, MAEST_LABELS_FILE, needsMaest } from '../../core/audio/maest.mjs';
 export { needsBeatsFlagged, withBeats, BEAT_MODEL_FILE, BEATS_FILL_PER_RUN } from '../../core/audio/dsp/beats.mjs';
 export { needsKeyNet, KEYNET_MODEL_FILE, KEYNET_FILL_PER_RUN, KEYNET_VERSION } from '../../core/audio/dsp/keynet.mjs';

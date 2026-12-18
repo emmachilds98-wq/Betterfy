@@ -20,6 +20,9 @@ import { explain } from './explain.mjs';
 import { bonusIndex, bonusProfileOf, bonusScores } from './bonus-rekordbox.mjs';
 import { bridgeIndex, artistHomes, bridgeScores } from './bridge.mjs';
 import { audioIndex, buildAudioProfiles, audioScores } from './audio.mjs';
+// Re-exported for the page (BetterfyIntrinsic.tracksByArtist), which builds the
+// artist map once for an artist's pooled sound (BUILD-8 N1).
+export { tracksByArtist } from './audio.mjs';
 import { trainLearner } from './audio-learn.mjs';
 import { tempoOf, tempoRelation, MIX_MIN_CONF } from '../audio/match.mjs';
 import { profileTempoRange, tempoPenalty } from './tempo.mjs';
@@ -285,7 +288,9 @@ function audioLayer(audio, destinations, skip) {
   // `near` (nearest members, ENGINE-REVIEW layer 1): only once a Score run picked it.
   const layer = buildAudioProfiles(destinations, index, { skip, ...(opts.near ? { near: opts.near } : {}),
     // `centres` (several sounds per playlist, BUILD-8 B1): only once a Score run picked it.
-    ...(opts.centres ? { centres: opts.centres } : {}) });
+    ...(opts.centres ? { centres: opts.centres } : {}),
+    // `artistPool` (an artist's pooled sound, BUILD-8 N1): only once a Score run picked it.
+    ...(opts.artistPool ? { artistPool: opts.artistPool } : {}) });
   // Which ear the index holds (WP-C1), so hearMore adds rows from the same
   // ear. Only set for a second ear: a first-ear layer is key for key as before.
   if (opts.ear && opts.ear !== 'effnet') layer.ear = opts.ear;

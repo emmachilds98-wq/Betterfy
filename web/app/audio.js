@@ -246,11 +246,20 @@ async function engineAudio() {
  *  worker holds itself to the same (build-web.mjs). */
 const ENGINE_LEARN_MODEL = 'prototype';
 const engineAudioBase = audio => (audio ? { records: audio, model: ENGINE_LEARN_MODEL, ...(Object.keys(FB).length ? { feedback: FB } : {}) } : audio);
+/** artist id → track ids over the whole library, rebuilt when the library object changes. */
+let ARTIST_TRACKS = { lib: null, map: null };
+const engineTracksByArtist = () => {
+  if (ARTIST_TRACKS.lib !== LIB) ARTIST_TRACKS = { lib: LIB, map: globalThis.BetterfyIntrinsic?.tracksByArtist?.(LIB) ?? new Map() };
+  return ARTIST_TRACKS.map;
+};
 /** WP-C1: the second ear places only once a Score run chose it (engineEar). */
 const engineAudioIn = audio => {
   const base = engineAudioBase(audio);
   const ear = audio ? engineEar(audio) : 'effnet';
   // Nearest tracks (ENGINE-REVIEW layer 1): only once a Score run chose them.
+  // An artist's pooled sound (BUILD-8 N1): likewise, with every artist's tracks from the library.
+  if (ear === 'effnet' && audio && globalThis.BetterfyAudio?.artistInUse?.(ENG.calib?.soundChoice ?? null, ear))
+    return { ...base, artistPool: { ...BetterfyAudio.ARTIST_POOL_SETTING, byArtist: engineTracksByArtist() } };
   // Several sounds per big mixed playlist (BUILD-8 B1): likewise, only once a Score run chose it.
   if (ear === 'effnet' && audio && globalThis.BetterfyAudio?.centresInUse?.(ENG.calib?.soundChoice ?? null, ear))
     return { ...base, centres: BetterfyAudio.CENTRES_SETTING };

@@ -124,7 +124,7 @@ export function earChoice(acc, opts = {}) {
   const first = w?.gate ?? (w ? audioGate(acc) : null);
   const keep = (reason, text, vsFirst = {}) => ({ ear: 'effnet', gate: first, reason, text, vsFirst, bar });
   // 'near' is the first ear scored another way, not an ear: nearChoice reads it.
-  const arms = w?.arms ? Object.entries(w.arms).filter(([ear]) => ear !== 'near' && ear !== 'centres') : [];
+  const arms = w?.arms ? Object.entries(w.arms).filter(([ear]) => ear !== 'near' && ear !== 'centres' && ear !== 'artist') : [];
   if (!arms.length) return keep('NO_ARMS', 'Only the first ear was scored.');
 
   const vsFirst = {};
@@ -204,4 +204,27 @@ export function centresChoice(acc, opts = {}) {
   const use = a.gate.pass === true && lift + EPS >= bar.minLift && overall >= -bar.maxLoss - EPS && nf >= -bar.maxLoss - EPS;
   return { ...out, use, reason: use ? 'CENTRES_USED' : 'CENTRES_NOT_USED',
            text: `Scoring mixed playlists by their nearest sound: ${pts(lift)} on ${tracks} tracks in them, ${pts(overall)} overall — ${use ? 'used' : 'not used'}.` };
+}
+
+/**
+ * An artist's pooled sound (BUILD-8 N1): may a track's sound score mix in the
+ * mean sound of its artist's heard tracks? Read from the `artist` arm of one
+ * Score run, against the first ear on the same tracks. Bar, set before the
+ * owner's numbers (BUILD-8 N1): +3 points top-1 on never-filed artists, no loss
+ * overall, and the arm passes the same gate against no sound.
+ * Returns `{ use, reason, text, lift, overall, bar }`.
+ */
+export const ARTIST_GATE = Object.freeze({ minLift: 0.03, maxLoss: 0.005 });
+
+export function artistChoice(acc, opts = {}) {
+  const bar = { ...ARTIST_GATE, ...opts };
+  const w = acc?.withAudio ?? null, a = w?.arms?.artist ?? null;
+  if (!a) return { use: false, reason: 'NO_ARM', text: "An artist's pooled sound was not scored.", bar };
+  const lift = (a.neverFiled?.top1 ?? 0) - (w.neverFiled?.top1 ?? 0);
+  const overall = (a.top1 ?? 0) - (w.top1 ?? 0);
+  const out = { lift: +lift.toFixed(4), overall: +overall.toFixed(4), bar };
+  if (a.gate?.pass == null) return { ...out, use: false, reason: 'UNDECIDED', text: "Too few tracks heard to judge an artist's pooled sound yet." };
+  const use = a.gate.pass === true && lift + EPS >= bar.minLift && overall >= -bar.maxLoss - EPS;
+  return { ...out, use, reason: use ? 'ARTIST_USED' : 'ARTIST_NOT_USED',
+           text: `Hearing each artist's tracks together: ${pts(lift)} on never-filed artists, ${pts(overall)} overall — ${use ? 'used' : 'not used'}.` };
 }
