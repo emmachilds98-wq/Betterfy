@@ -56,7 +56,7 @@ function radarPaint(now = false) {
 /** Top artists (three windows) and recently played, with ids: the listening half of the artist set. */
 async function radarListening() {
   // The same four reads Discover's listening seeds make, so they come from the
-  // same kept answer (discover-engine.js fetchListeningRaw, a 4-hour TTL)
+  // same kept answer (discover-engine.js fetchListeningRaw, kept a day)
   // rather than being asked again. Only an answer kept before ids were kept
   // falls back to asking.
   let raw = null;

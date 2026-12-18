@@ -47,7 +47,7 @@ async function listeningSeeds() {
 // later, for a signal that barely moves within a few hours. Cached in
 // IndexedDB with a TTL for exactly that reason. /me/top/tracks (three windows)
 // rides on the same cache; an entry cached before it existed simply has none.
-const LISTENING_TTL = 4 * 60 * 60 * 1000;
+const LISTENING_TTL = 24 * 60 * 60 * 1000;
 /* Searches Discover makes to find a pick on Spotify: a track's search answer
  * hardly moves in a fortnight, and a second Discover run on the same seeds used
  * to spend the same thirty to sixty searches again (auth.js spCached). */
@@ -82,6 +82,7 @@ async function fetchListeningRaw() {
     recentTracks = (r?.items ?? []).map(p => p.track?.id).filter(Boolean);
     // The same answer goes into the listening diary (diary.js), at no extra request.
     if (typeof diaryRecord === 'function') diaryRecord(r?.items ?? []).catch(() => 0);
+    if (typeof diaryMarkRead === 'function') diaryMarkRead();
   } catch { anyFailure = true; }
 
   const data = { topWindows, recentArtists, topTracks, recentTracks, recentWho };

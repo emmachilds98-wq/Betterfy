@@ -88,3 +88,26 @@ test('the view: a token ask without a token, prices and links with one', () => {
   assert.match(withTok, /6 for sale/);
   assert.match(withTok, /master_id=10/);
 });
+
+test('kept answers: re-check takes only prices old enough to have moved, oldest first, and old "no vinyl" last of all', () => {
+  const now = 1000 * V.DAY_MS;
+  const albums = ['a', 'b', 'c', 'd', 'e'].map(k => ({ key: k }));
+  const results = {
+    a: { status: 'found', at: now - 2 * V.DAY_MS },              // fresh: not asked again
+    b: { status: 'found', at: now - 20 * V.DAY_MS },
+    c: { status: 'found', at: now - 40 * V.DAY_MS },
+    d: { status: 'none', at: now - 30 * V.DAY_MS },              // no vinyl, recently: left alone
+    e: { status: 'none', at: now - 100 * V.DAY_MS },
+  };
+  assert.deepEqual(V.recheckQueue(albums, results, 10, now).map(a => a.key), ['e', 'c', 'b']);
+  assert.deepEqual(V.recheckQueue(albums, results, 1, now).map(a => a.key), ['e']);
+  assert.deepEqual(V.recheckQueue(albums, {}, 10, now), []);
+});
+
+test('a kept price says how old it is', () => {
+  const now = 1000 * V.DAY_MS;
+  assert.equal(V.ageText(now - 3600e3, now), 'today');
+  assert.equal(V.ageText(now - 3 * V.DAY_MS, now), '3 days ago');
+  assert.equal(V.ageText(now - 21 * V.DAY_MS, now), '3 weeks ago');
+  assert.equal(V.ageText(now - 95 * V.DAY_MS, now), '3 months ago');
+});

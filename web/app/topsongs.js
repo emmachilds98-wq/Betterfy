@@ -2,12 +2,12 @@
  * Your own top tracks from Spotify, three windows, about 100 songs each (two
  * pages of 50: Spotify is known to answer offset 50 unreliably, so the second
  * page starts at 49 and the overlap is dropped). Six calls, cached in IndexedDB
- * for four hours like listening_raw, and only when Top songs is opened.
+ * for a day like listening_raw (Spotify works these out about once a day), and only when Top songs is opened.
  *
  * Optional: play counts from Last.fm's user.getTopTracks, for someone who
  * scrobbles and gave a user name on the screen. Nobody else pays anything for it. */
 const TOP = { data: null, busy: false, err: null, lfm: null, lfmErr: null };
-const TOP_TTL = 4 * 60 * 60 * 1000;
+const TOP_TTL = 24 * 60 * 60 * 1000;
 const TOP_RANGES = ['short_term', 'medium_term', 'long_term'];
 
 async function topFetch() {

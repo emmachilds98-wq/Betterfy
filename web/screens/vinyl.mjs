@@ -17,7 +17,31 @@
 
 export const CHECK_BATCH = 25;
 export const PRESSINGS = 3;
-export const FRESH_MS = 3 * 24 * 3600 * 1000;
+/* Answers are kept until you ask again: a check is spent once, not every few days.
+ * A price older than STALE_MS says how old it is, and "Re-check prices" takes those,
+ * oldest first. "No vinyl found" is re-asked only after NONE_MS: new pressings are rare. */
+export const DAY_MS = 24 * 3600 * 1000;
+export const STALE_MS = 14 * DAY_MS;
+export const NONE_MS = 90 * DAY_MS;
+
+/** Which kept answers "Re-check prices" asks about: stale ones (and old "no vinyl"), oldest first. */
+export function recheckQueue(albums, results, n, now = Date.now()) {
+  return albums.filter(a => {
+    const r = results?.[a.key];
+    if (!r) return false;
+    const age = now - (r.at ?? 0);
+    return r.status === 'none' ? age >= NONE_MS : age >= STALE_MS;
+  }).sort((x, y) => results[x.key].at - results[y.key].at).slice(0, n);
+}
+
+/** "today", "3 days ago", "5 weeks ago": how old a kept price is. */
+export function ageText(at, now = Date.now()) {
+  const d = Math.floor((now - (at ?? 0)) / DAY_MS);
+  if (d < 1) return 'today';
+  if (d < 14) return `${d} day${d === 1 ? '' : 's'} ago`;
+  if (d < 60) return `${Math.floor(d / 7)} weeks ago`;
+  return `${Math.floor(d / 30)} months ago`;
+}
 
 export const normArtist = s => String(s ?? '').toLowerCase().replace(/^the\s+/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -142,7 +166,10 @@ function rowHTML({ a, r }, c) {
   let price;
   if (!r) price = `<span class="sub">Not checked</span>`;
   else if (r.status === 'err') price = `<span class="sub" title="${esc(r.err ?? '')}">Couldn’t check</span>`;
-  else if (r.price) price = `<span class="vy-price"><b>${esc(money(r.price, lang))}</b><span class="sub">${r.forSale} for sale</span></span>`;
+  else if (r.price) {
+    const old = (c.now ?? Date.now()) - (r.at ?? 0) >= STALE_MS ? ` · ${ageText(r.at, c.now)}` : '';
+    price = `<span class="vy-price"><b>${esc(money(r.price, lang))}</b><span class="sub">${r.forSale} for sale${esc(old)}</span></span>`;
+  }
   else if (r.status === 'found') price = `<span class="sub">On vinyl · none for sale now</span>`;
   else price = `<span class="sub">No vinyl found</span>`;
   const meta = [a.artist, `${a.songs} of your song${a.songs === 1 ? '' : 's'}`, r?.year || a.year].filter(Boolean);
@@ -158,7 +185,7 @@ export function view(c) {
   const ib = c.infoBtn ?? (() => '');
   const info = ib('vinyl', 'On vinyl', `<p>Every album you have songs from, most of your songs first. Prices are the lowest asking price on the Discogs marketplace across up to ${PRESSINGS} vinyl pressings, before postage.</p>
     <p>The Discogs button opens every vinyl copy for sale, cheapest first, where you can see postage to you. eBay opens a search sorted by price plus postage.</p>
-    <p>Prices need your Discogs token (free, from discogs.com › Settings › Developers). Only artist and album names and your token are sent, to Discogs. Answers are kept on this device for three days.</p>`);
+    <p>Prices need your Discogs token (free, from discogs.com › Settings › Developers). Only artist and album names and your token are sent, to Discogs. Answers are kept on this device until you re-check them, so each album costs your token once.</p>`);
   const head = `<h1>On vinyl</h1><p class="lede">Which of your albums you can buy on vinyl, and the cheapest copy.${info}</p>`;
   const albums = c.vinylAlbums();
   if (!albums.length) return head + emptyState('No albums yet', 'Once your library has loaded, your albums show here.', { compact: true });
@@ -177,7 +204,9 @@ export function view(c) {
   const checkBtn = token && !VINYL.busy && left > 0
     ? `<button class="b sm p" data-act="vinylcheck">Check ${Math.min(CHECK_BATCH, left)} more</button>`
     : '';
-  const recheck = token && !VINYL.busy && n.checked ? `<button class="b sm" data-act="vinylrecheck">Re-check prices</button>` : '';
+  // Only prices old enough to have moved: a fresh one is never asked about again.
+  const due = token && !VINYL.busy ? recheckQueue(albums, res, Infinity, c.now).length : 0;
+  const recheck = due ? `<button class="b sm" data-act="vinylrecheck">Re-check ${Math.min(CHECK_BATCH, due)} older prices</button>` : '';
   const segShow = `<div class="seg" role="group" aria-label="Show">${[['all', 'All', n.total], ['sale', 'For sale', n.sale], ['unchecked', 'Not checked', left]].map(([v, l, k]) =>
     `<button data-act="vinylshow" data-v="${v}" aria-pressed="${show === v}">${l} <span class="n">${k}</span></button>`).join('')}</div>`;
   const segOrder = `<div class="seg" role="group" aria-label="Order">${[['songs', 'Most of your songs'], ['price', 'Cheapest']].map(([v, l]) =>
