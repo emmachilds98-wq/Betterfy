@@ -47,8 +47,8 @@ function gapsSoundSection(c) {
  * screen most libraries saw). While working or after an error it is one card.
  */
 function gapsSections(c) {
-  const { GAPS, R, esc, fire, gapsCompute, BetterfyGaps } = c;
-  if (GAPS.status === 'idle' || (GAPS.status === 'ready' && GAPS.for !== R)) {
+  const { GAPS, R, esc, fire, gapsCompute, gapsStale, BetterfyGaps } = c;
+  if (gapsStale()) {
     GAPS.status = 'working';
     fire(gapsCompute());
   }

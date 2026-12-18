@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-18-1359">
+<meta name="bf-build" content="2026-12-18-1537">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -2310,7 +2310,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-18-1359</span>
+    <span class="mono">build 2026-12-18-1537</span>
   </p>
 
   <div class="feat">
@@ -2403,7 +2403,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1359</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1537</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2481,7 +2481,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-18-1359. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-18-1537. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -7534,7 +7534,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-18-1359`,
+    `Betterfy engine score — build 2026-12-18-1537`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -12988,8 +12988,8 @@ function gapsSoundSection(c) {
  * screen most libraries saw). While working or after an error it is one card.
  */
 function gapsSections(c) {
-  const { GAPS, R, esc, fire, gapsCompute, BetterfyGaps } = c;
-  if (GAPS.status === 'idle' || (GAPS.status === 'ready' && GAPS.for !== R)) {
+  const { GAPS, R, esc, fire, gapsCompute, gapsStale, BetterfyGaps } = c;
+  if (gapsStale()) {
     GAPS.status = 'working';
     fire(gapsCompute());
   }
@@ -13628,7 +13628,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-18-1359';
+const BUILD = '2026-12-18-1537';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13966,7 +13966,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-18-1359', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-18-1537', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -14876,7 +14876,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-18-1359');
+    const w = new Worker('reports-worker.js?v=2026-12-18-1537');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -15985,10 +15985,43 @@ async function gapsRecords() {
 }
 
 /** Work the proposals out. Listening only reorders them, so failing to get it costs nothing. */
+/** What the new-playlist ideas are made from, cheaply: the library read, its playlists and
+ *  liked songs, the genre playlists, and how many tags are known. Was the reports object's
+ *  identity, which changes on every rebuild (a skip, a filing, the worker finishing after boot),
+ *  so Library worked the ideas out again on nearly every open. Tag corrections clear it
+ *  (tagfix.js), since they can change tags without changing the counts. */
+function gapsKey() {
+  const LIB_ = typeof LIB !== 'undefined' ? LIB : null, TAGS_ = typeof TAGS !== 'undefined' ? TAGS : null;
+  let n = 0, t = 0;
+  for (const p of LIB_?.playlists ?? []) n += p.tracks?.length ?? 0;
+  for (const id in TAGS_ ?? {}) { t++; t += TAGS_[id]?.tags?.length ?? 0; }
+  let targets = '';
+  try { targets = engineTargets().join(','); } catch { /* before the engine's helpers exist */ }
+  return [LIB_?.captured_at, LIB_?.playlists?.length, n, LIB_?.liked?.length, t, targets].join('/');
+}
+const gapsStale = () => GAPS.status === 'idle' || (GAPS.status === 'ready' && GAPS.for !== gapsKey());
+
+/** Library's two slow parts (the tag mix per playlist, and the new-playlist ideas), worked out
+ *  while the page is idle after boot, so opening Library draws from them instead of making
+ *  them. scripts/perf.mjs, 5k liked at 4x CPU: about 0.8 s of Library's first open. */
+function idleWarm() {
+  const idle = typeof requestIdleCallback === 'function' ? f => requestIdleCallback(f, { timeout: 4000 }) : f => setTimeout(f, 300);
+  idle(() => {
+    try { playlistMixes(); } catch { /* Library works it out on open, as before */ }
+    const gaps = () => idle(() => {
+      if (gapsStale()) gapsCompute().catch(() => {});
+    });
+    // Only once the engine is in: this never fetches engine.js itself, it waits for the
+    // load boot already asked for (engineAutoLearn), if any.
+    if (globalThis.BetterfyGaps) gaps();
+    else if (typeof ENGINE_JS !== 'undefined' && ENGINE_JS) ENGINE_JS.then(gaps, () => {});
+  });
+}
+
 async function gapsCompute() {
   // R is rebuilt whenever the library, its tags or its genre playlists change,
   // so the reports object this was worked out against says whether it is stale.
-  GAPS.status = 'working'; GAPS.err = null; GAPS.for = R;
+  GAPS.status = 'working'; GAPS.err = null; GAPS.for = gapsKey();
   try {
     await engineLoad();
     let active = null;
@@ -18541,6 +18574,7 @@ async function saveArtistTags(id, tags) {
   extra[id] = { tags, checkedAt: Date.now() };
   await idb.set('tags_extra', extra);
   TAGS[id] = { tags };
+  if (typeof GAPS !== 'undefined') GAPS.for = null;   // new-playlist ideas are made again on next look
   R = buildReports(LIB, CFG, TAGS);
   await noteCorrection(id, tags);
 }
@@ -18550,6 +18584,7 @@ async function resetArtistTags(id) {
   delete extra[id];
   await idb.set('tags_extra', extra);
   TAGS[id] = RAW_TAGS?.[id] ? { tags: [...RAW_TAGS[id].tags] } : { tags: [] };
+  if (typeof GAPS !== 'undefined') GAPS.for = null;
   R = buildReports(LIB, CFG, TAGS);
   await noteCorrection(id, null);
 }
@@ -19149,7 +19184,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-18-1359';
+    s.src = 'engine.js?v=2026-12-18-1537';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -19171,7 +19206,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-18-1359');
+    const w = new Worker('engine-worker.js?v=2026-12-18-1537');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19973,7 +20008,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-18-1359';
+    s.src = 'audio.js?v=2026-12-18-1537';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -20027,7 +20062,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1359', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1537', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -21426,7 +21461,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1359', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1537', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;
@@ -22151,13 +22186,13 @@ SCREEN_CTX.lists = () => ({
   soundSearchHTML: () => typeof soundSearchHTML === 'function' ? soundSearchHTML() : '',
   rebuildReports: () => (R = buildReports(LIB, CFG, TAGS)),
   // Library's Suggested section reads the same gaps New playlists draws: start them the way that screen does.
-  gapsKick: () => { if (GAPS.status === 'idle' || (GAPS.status === 'ready' && GAPS.for !== R)) { GAPS.status = 'working'; fire(gapsCompute()); } },
+  gapsKick: () => { if (gapsStale()) { GAPS.status = 'working'; fire(gapsCompute()); } },
   get BetterfyOrder() { return globalThis.BetterfyOrder; },
   get BetterfyPlProfile() { return globalThis.BetterfyPlProfile; },
   get document() { return globalThis.document; },
 });
 SCREEN_CTX.new = () => ({
-  R, GAPS, esc, $, emptyState, fire, gapsCompute, gapsCreate, gapsFile, toast, render, sp, addTracks,
+  R, GAPS, esc, $, emptyState, fire, gapsCompute, gapsStale, gapsCreate, gapsFile, toast, render, sp, addTracks,
   mergeSplitOpen: spec => SCREEN_MODS.lists.wizardOpen(screenCtx('lists'), spec),
   // "New genre?" from the Engine (M5, was Library's): the same cold-start job Library and File kick.
   COLD, engineGenreKick: () => coldKick(!Object.values(CFG).some(v => v.axis === 'genre')),
@@ -23544,6 +23579,8 @@ async function firstPaint(lib) {
   // An old link such as #/sources opens the Settings sheet on that section.
   const landed = ROUTER.section; if (landed) openUnderHood(landed);
   window.scrollTo(0, 0);
+  // Library's slow parts, in idle time (screenjobs.js idleWarm).
+  if (typeof idleWarm === 'function') idleWarm();
   // Background, after the first paint — never delays it, and only redraws
   // again if another device actually had feedback this one did not, rather
   // than resetting the screen on every load for nothing.
@@ -23598,6 +23635,8 @@ function afterFirstPaint() {
     // time, so the Engine screen opens on results, not "Learn my library". Before the
     // similar artists, which place their picks in it.
     await engineAutoLearn().catch(() => false);
+    // Then Library's slow parts, in idle time (screenjobs.js idleWarm).
+    if (typeof idleWarm === 'function') idleWarm();
     // Release Radar starts by itself too, a little later (radar.js radarAuto), unless Stop was
     // pressed on this device. Not awaited: it reads Spotify, the similar artists below read others.
     // After its first read, Tidy › Hard to find checks a batch by itself (DESIGN-PLAN §7.7 A2).

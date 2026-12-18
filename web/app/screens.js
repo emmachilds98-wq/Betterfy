@@ -114,13 +114,13 @@ SCREEN_CTX.lists = () => ({
   soundSearchHTML: () => typeof soundSearchHTML === 'function' ? soundSearchHTML() : '',
   rebuildReports: () => (R = buildReports(LIB, CFG, TAGS)),
   // Library's Suggested section reads the same gaps New playlists draws: start them the way that screen does.
-  gapsKick: () => { if (GAPS.status === 'idle' || (GAPS.status === 'ready' && GAPS.for !== R)) { GAPS.status = 'working'; fire(gapsCompute()); } },
+  gapsKick: () => { if (gapsStale()) { GAPS.status = 'working'; fire(gapsCompute()); } },
   get BetterfyOrder() { return globalThis.BetterfyOrder; },
   get BetterfyPlProfile() { return globalThis.BetterfyPlProfile; },
   get document() { return globalThis.document; },
 });
 SCREEN_CTX.new = () => ({
-  R, GAPS, esc, $, emptyState, fire, gapsCompute, gapsCreate, gapsFile, toast, render, sp, addTracks,
+  R, GAPS, esc, $, emptyState, fire, gapsCompute, gapsStale, gapsCreate, gapsFile, toast, render, sp, addTracks,
   mergeSplitOpen: spec => SCREEN_MODS.lists.wizardOpen(screenCtx('lists'), spec),
   // "New genre?" from the Engine (M5, was Library's): the same cold-start job Library and File kick.
   COLD, engineGenreKick: () => coldKick(!Object.values(CFG).some(v => v.axis === 'genre')),

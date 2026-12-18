@@ -213,10 +213,43 @@ async function gapsRecords() {
 }
 
 /** Work the proposals out. Listening only reorders them, so failing to get it costs nothing. */
+/** What the new-playlist ideas are made from, cheaply: the library read, its playlists and
+ *  liked songs, the genre playlists, and how many tags are known. Was the reports object's
+ *  identity, which changes on every rebuild (a skip, a filing, the worker finishing after boot),
+ *  so Library worked the ideas out again on nearly every open. Tag corrections clear it
+ *  (tagfix.js), since they can change tags without changing the counts. */
+function gapsKey() {
+  const LIB_ = typeof LIB !== 'undefined' ? LIB : null, TAGS_ = typeof TAGS !== 'undefined' ? TAGS : null;
+  let n = 0, t = 0;
+  for (const p of LIB_?.playlists ?? []) n += p.tracks?.length ?? 0;
+  for (const id in TAGS_ ?? {}) { t++; t += TAGS_[id]?.tags?.length ?? 0; }
+  let targets = '';
+  try { targets = engineTargets().join(','); } catch { /* before the engine's helpers exist */ }
+  return [LIB_?.captured_at, LIB_?.playlists?.length, n, LIB_?.liked?.length, t, targets].join('/');
+}
+const gapsStale = () => GAPS.status === 'idle' || (GAPS.status === 'ready' && GAPS.for !== gapsKey());
+
+/** Library's two slow parts (the tag mix per playlist, and the new-playlist ideas), worked out
+ *  while the page is idle after boot, so opening Library draws from them instead of making
+ *  them. scripts/perf.mjs, 5k liked at 4x CPU: about 0.8 s of Library's first open. */
+function idleWarm() {
+  const idle = typeof requestIdleCallback === 'function' ? f => requestIdleCallback(f, { timeout: 4000 }) : f => setTimeout(f, 300);
+  idle(() => {
+    try { playlistMixes(); } catch { /* Library works it out on open, as before */ }
+    const gaps = () => idle(() => {
+      if (gapsStale()) gapsCompute().catch(() => {});
+    });
+    // Only once the engine is in: this never fetches engine.js itself, it waits for the
+    // load boot already asked for (engineAutoLearn), if any.
+    if (globalThis.BetterfyGaps) gaps();
+    else if (typeof ENGINE_JS !== 'undefined' && ENGINE_JS) ENGINE_JS.then(gaps, () => {});
+  });
+}
+
 async function gapsCompute() {
   // R is rebuilt whenever the library, its tags or its genre playlists change,
   // so the reports object this was worked out against says whether it is stale.
-  GAPS.status = 'working'; GAPS.err = null; GAPS.for = R;
+  GAPS.status = 'working'; GAPS.err = null; GAPS.for = gapsKey();
   try {
     await engineLoad();
     let active = null;
