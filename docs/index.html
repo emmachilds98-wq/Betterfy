@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-18-1359">
+<meta name="bf-build" content="2026-12-18-1519">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -968,7 +968,7 @@ main:focus{outline:none}
 #rollCard .rowbtns{margin-top:10px}
 .card.surebatch.surebatch{margin:0 0 16px; display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap}
 .counter.filecount{margin:0 0 16px}
-.filecount .likedwhen{font-family:var(--mono); font-size:var(--fs-label); letter-spacing:.12em; text-transform:uppercase; color:var(--accent)}
+.filecount .likedwhen{font-size:var(--fs-label); color:var(--ink-3)}
 #swipeCard h2.cardq{margin:0 0 20px; font-size:var(--fs-title); font-weight:800; letter-spacing:-.025em}
 #swipeCard .pick[data-sel]{border-color:var(--accent); background:var(--surface-2)}
 #swipeCard .why.nopick{margin-top:22px}
@@ -2310,7 +2310,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-18-1359</span>
+    <span class="mono">build 2026-12-18-1519</span>
   </p>
 
   <div class="feat">
@@ -2403,7 +2403,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1359</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1519</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2481,7 +2481,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-18-1359. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-18-1519. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -3933,6 +3933,13 @@ __mod["core/measure/history.mjs"] = (function () {
 //            moves that were not undone. History holds only what was done, not
 //            what was offered, so this is "kept after you made it".
 //   discover share of tracks added from Discovery that were not undone.
+//   picks    the live hit rate (genre plan step 6): of the last HIT_WINDOW
+//            cards filed from File, how often the playlist chosen was File's
+//            first pick, and how often it was one of the picks shown at all.
+//            Logged as `pickRank` (0 = first, -1 = not offered); a card filed
+//            into several playlists counts once, by its best rank; an undone
+//            filing is not counted. Score cannot see this: it is how often the
+//            engine is right in use, on the tracks you actually file.
 //
 // An entry is `{ at, op, playlistId, trackIds, reason?, group?, move?,
 // undoneAt?, queuePos?, deck?, band? }`; skips are `{ at, op: 'skip', trackIds, queuePos, deck }`
@@ -3944,7 +3951,11 @@ const HEAD_GAP = 0.10;
 /** Fewest decisions on each side of the head/tail line. */
 const MIN_SIDE = 3;
 /** Fewest counted entries before a number is worth showing. */
-const MIN_N = Object.freeze({ queue: 10, batch: 10, tidy: 5, discover: 10 });
+const MIN_N = Object.freeze({ queue: 10, batch: 10, tidy: 5, discover: 10, picks: 20 });
+/** How many of the latest filed cards the live hit rate reads. */
+const HIT_WINDOW = 100;
+/** Two filings of one card are one decision when this close together (ms). */
+const SAME_CARD_MS = 60_000;
 const TIERS = Object.freeze(['sure', 'likely', 'unsure']);
 
 const ids = e => (Array.isArray(e?.trackIds) ? e.trackIds : []);
@@ -4009,7 +4020,20 @@ function measureHistory(rawLog) {
   const disc = log.filter(isDiscover);
   const discKept = disc.filter(e => !(e.undoneAt || undone.has(e.at))).length;
 
+  // Live hit rate: one decision per card, newest HIT_WINDOW of them.
+  const cards = [];
+  for (const e of filings) {
+    if (e.group || !Number.isInteger(e.pickRank) || reversed(e, log, undone)) continue;
+    const id = ids(e)[0], t = Date.parse(e.at), last = cards[cards.length - 1];
+    const rank = e.pickRank < 0 ? Infinity : e.pickRank;
+    if (last && last.id === id && last.queuePos === e.queuePos && t - last.t < SAME_CARD_MS) { last.rank = Math.min(last.rank, rank); last.t = t; continue; }
+    cards.push({ id, queuePos: e.queuePos, t, rank });
+  }
+  const recent = cards.slice(-HIT_WINDOW);
+  const first = recent.filter(c => c.rank === 0).length, shown = recent.filter(c => Number.isFinite(c.rank)).length;
+
   return {
+    picks: { n: recent.length, first, shown, firstRate: rate(first, recent.length), shownRate: rate(shown, recent.length) },
     queue: { n: decided.length, head, tail, gap, beatsTail: gap == null ? null : gap >= HEAD_GAP - 1e-9 },
     batch: { n: sure.length, back: sureBack, precision: sure.length ? 1 - sureBack / sure.length : null,
              movedShare: rate(sureBack, sure.length) },
@@ -4038,9 +4062,13 @@ function measureLines(m, pc = x => Math.round(x * 100) + '%') {
   out.push(m.discover.n >= MIN_N.discover
     ? `Discover: ${pc(m.discover.rate)} of ${m.discover.n} added tracks kept`
     : few('Discover keep rate', m.discover.n, MIN_N.discover));
+  const h = m.picks;
+  if (h) out.push(h.n >= MIN_N.picks
+    ? `Live hit rate: File's first pick was the one you chose on ${pc(h.firstRate)} of your last ${h.n} filed tracks; one of its picks on ${pc(h.shownRate)}`
+    : few('Live hit rate', h.n, MIN_N.picks));
   return out;
 }
-return { QUEUE_HEAD, HEAD_GAP, MIN_SIDE, MIN_N, TIERS, isFiling, clean, undoneSet, reversed, measureHistory, measureLines };
+return { QUEUE_HEAD, HEAD_GAP, MIN_SIDE, MIN_N, HIT_WINDOW, TIERS, isFiling, clean, undoneSet, reversed, measureHistory, measureLines };
 })();
 /* ---- core/review/filequeue.mjs ---- */
 __mod["core/review/filequeue.mjs"] = (function () {
@@ -4822,6 +4850,72 @@ function diaryRecentWeights(diary, { sinceMs, budget = DIARY_BUDGET, min = DIARY
   return { artists, tracks, plays: total };
 }
 return { DIARY_VERSION, MAX_PLAYS, DIARY_DAY_MS, emptyDiary, validDiary, mergePlays, playCounts, playlistCounts, topPlayed, notPlayedSince, diarySummary, DIARY_MIN_PLAYS, DIARY_BUDGET, diaryRecentWeights };
+})();
+/* ---- core/personal/followed.mjs ---- */
+__mod["core/personal/followed.mjs"] = (function () {
+// Playlists you follow but don't own, as a light taste signal.
+//
+// Since December 2026 Spotify lets an app read the items of a playlist the
+// listener follows (February 2026 had made that owner-only). Betterfy never
+// writes to these, and never files into them: they only tell Discover a little
+// more about taste, below what you actually play and what you have filed.
+//
+// The store, under IndexedDB 'followed_tracks':
+//   { v: 1, at: ms of the last read, lists: { [playlistId]: { name, snapshot_id, artists: [name, ...] } } }
+// `artists` holds one entry per track (repeats kept), first artist only.
+
+const FOLLOWED_VERSION = 1;
+/** Most followed playlists read, and tracks per playlist (one page). */
+const FOLLOWED_MAX = 25, FOLLOWED_TRACKS = 100;
+/** How often the background read runs at most. */
+const FOLLOWED_EVERY = 24 * 60 * 60 * 1000;
+/** The strongest a followed-playlist artist weighs: half the library floor's top (1). */
+const FOLLOWED_WEIGHT = 0.5;
+
+function emptyFollowed() { return { v: FOLLOWED_VERSION, at: 0, lists: {} }; }
+function validFollowed(x) {
+  return x && x.v === FOLLOWED_VERSION && x.lists && typeof x.lists === 'object' ? x : emptyFollowed();
+}
+
+/**
+ * Which followed playlists to read now: the first FOLLOWED_MAX of `index` (the
+ * library's `followed` list, Spotify's order), skipping any whose snapshot id
+ * matches what is stored. Also returns the stored lists that are no longer
+ * followed, to drop.
+ */
+function followedPlan(index, stored, { max = FOLLOWED_MAX } = {}) {
+  const st = validFollowed(stored);
+  const keep = (Array.isArray(index) ? index : []).filter(p => p?.id).slice(0, max);
+  const ids = new Set(keep.map(p => p.id));
+  return {
+    read: keep.filter(p => !p.snapshot_id || st.lists[p.id]?.snapshot_id !== p.snapshot_id),
+    drop: Object.keys(st.lists).filter(id => !ids.has(id)),
+  };
+}
+
+/** Artist names from one playlist-items answer's `items` (first artist of each track). */
+function artistsOf(items) {
+  return (Array.isArray(items) ? items : [])
+    .map(i => (i?.item ?? i?.track)?.artists?.[0]?.name).filter(Boolean);
+}
+
+/**
+ * Listening-style weights by artist name: how many followed-playlist tracks each
+ * artist has, scaled so the most frequent weighs `weight`. Empty Map when none.
+ */
+function followedWeights(stored, { weight = FOLLOWED_WEIGHT } = {}) {
+  const n = new Map();
+  for (const l of Object.values(validFollowed(stored).lists)) for (const a of l?.artists ?? []) n.set(a, (n.get(a) ?? 0) + 1);
+  const most = Math.max(1, ...n.values());
+  return new Map([...n].map(([a, c]) => [a, weight * c / most]));
+}
+
+/** For Settings: how many followed playlists have been read, and how many tracks. */
+function followedSummary(stored) {
+  const lists = Object.values(validFollowed(stored).lists);
+  return { lists: lists.length, tracks: lists.reduce((s, l) => s + (l?.artists?.length ?? 0), 0) };
+}
+return { FOLLOWED_VERSION, FOLLOWED_MAX, FOLLOWED_EVERY, FOLLOWED_WEIGHT, emptyFollowed, validFollowed, followedPlan, artistsOf, followedWeights, followedSummary };
 })();
 /* ---- web/ui/sound.mjs ---- */
 __mod["web/ui/sound.mjs"] = (function () {
@@ -6515,6 +6609,13 @@ __mod["web/screens/inbox.mjs"] = (function () {
 const { buildDigest, digestLines, digestBaseline, parseBaseline, playlistMap } = __mod["core/measure/digest.mjs"];
 const { cardStateOf, pickBacked: backedPick, keptRate, keptLine, learnedNote, learnedFor } = __mod["core/review/filequeue.mjs"];
 const { evidenceLine } = __mod["web/ui/sound.mjs"];
+/** "Liked May 2024" from the YYYY-MM-DD Spotify gives; anything else is shown as it came. */
+const likedWhen = d => {
+  const m = /^(\d{4})-(\d{2})/.exec(d ?? '');
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m?.[2] - 1];
+  return m && mon ? `Liked ${mon} ${m[1]}` : d ? `Liked ${d}` : 'Liked';
+};
+
 /* ---------- artist roll-forward: docs/SMARTER-GENRES-PLAN.md, phase 4 ----------
  * File one track by an artist and the same artist's other unfiled tracks usually
  * belong in the same place. So the File screen offers them, as a list you can see
@@ -6922,7 +7023,7 @@ function view(ctx) {
 
   // The teach questions (BUILD-6 SG, app/teach.js): '' unless this account's Score run said they help.
   return `${digestHTML(ctx)}${sureBatchHTML(ctx)}${ctx.teachHTML?.() ?? ''}${rollForwardHTML(ctx)}<div class="counter filecount">
-      <span class="likedwhen">liked ${esc(t.added)}${t.inPl?.length ? ` · already in ${t.inPl.slice(0, 2).map(p => esc(p.name)).join(', ')}${t.inPl.length > 2 ? ` +${t.inPl.length - 2}` : ''}` : ''}</span>
+      <span class="likedwhen">${esc(likedWhen(t.added))}${t.inPl?.length ? ` · already in ${t.inPl.slice(0, 2).map(p => esc(p.name)).join(', ')}${t.inPl.length > 2 ? ` +${t.inPl.length - 2}` : ''}` : ''}</span>
       <span${touch ? ' class="how-touch"' : ''}>${how}</span>
     </div>
     <div class="deck">
@@ -6958,8 +7059,8 @@ function view(ctx) {
               : sg.via === 'blend' ? (sg.untagged ? 'where you file this artist and ones like them'
                 : sg.similar ? 'tags, and where you file artists like this' : 'tags, and where you file this kind of record')
               : 'its tags fit here'}</span>`}${pickEvidence(sg)}</span>
-            <span class="rt">${!sure ? '' : pickBand(n === 0 && topBand ? { ...sg, band: topBand } : sg)}<span class="sc">${sg.via === 'history' ? 'no tags yet' : (sg.score * 100).toFixed(0) + '%'}</span>
-              <span class="bar"><i style="width:${(sg.score * 100).toFixed(0)}%"></i></span></span>
+            <span class="rt">${!sure ? '' : pickBand(n === 0 && topBand ? { ...sg, band: topBand } : sg)}${sg.via === 'history' ? '<span class="sc">no tags yet</span>' : ''}
+              <span class="bar" aria-hidden="true"><i style="width:${(sg.score * 100).toFixed(0)}%"></i></span></span>
           </button><button class="nope" type="button" data-act="reject" data-reject="${esc(sg.id)}"
             title="Never suggest ${esc(sg.name)} for this track" aria-label="Never suggest ${esc(sg.name)} for this track"><span aria-hidden="true">✕</span></button></div>`).join('')}</div>`
         : `<p class="why nopick">No confident suggestion — no tags for this artist, it fits nothing you have, and none of their other tracks are filed anywhere yet either. Pick a playlist below.</p>`}
@@ -7044,6 +7145,9 @@ async function fileCurrent(ctx, playlistIds, { via = null } = {}) {
   const lead = ctx.fileBand?.(t, picks) ?? picks[0]?.band;
   const bandOf = id => { const b = id === picks[0]?.id ? lead : picks.find(p => p.id === id)?.band;
                          return BAND_LOG[b]; };
+  // Where the chosen playlist sat in what File offered: 0 = the first pick,
+  // -1 = not offered at all. The live hit rate (core/measure/history.mjs) counts it.
+  const rankOf = id => (picks.length ? picks.findIndex(p => p.id === id) : null);
   const picked = new Set(S.fileSel);
   try { ctx.flyCard?.(1); } catch { /* the animation is a bonus */ }
   S.fileSel = new Set();
@@ -7059,7 +7163,7 @@ async function fileCurrent(ctx, playlistIds, { via = null } = {}) {
     for (const id of ids) {
       if (there.has(id)) continue;
       await addTracks(id, [t.id]);
-      await logAction({ op:'add', playlistId:id, playlistName:CFG[id]?.name ?? id, trackIds:[t.id], reason:'filed from inbox', queuePos:at, deck:deckLen, band:bandOf(id), ...(via ? { via } : {}) });
+      await logAction({ op:'add', playlistId:id, playlistName:CFG[id]?.name ?? id, trackIds:[t.id], reason:'filed from inbox', queuePos:at, deck:deckLen, band:bandOf(id), pickRank:rankOf(id), ...(via ? { via } : {}) });
       ats.push((await getLog())[0]?.at);
     }
     // An accept is a verdict too (FB.accepted, read by audio-feedback.mjs), so
@@ -7215,7 +7319,7 @@ function mount(ctx) {
   const id = inboxTrack(ctx)?.id ?? null;
   if (id !== menuFor) { menuFor = id; document.querySelector("#swipeCard details.cardmore")?.removeAttribute("open"); }
 }
-return { rollForwardFor, rollForwardHTML, rollForwardGo, DIGEST_SEEN, DIGEST_MEASURE, digestMeasure, digestNow, digestHTML, digestLoad, digestMount, sureBatchHTML, fileSureOnes, alreadyHTML, unlikeButtonHTML, whyOf, keptHTML, keptLoad, view, labelAskSlot, toggleFileSel, inboxIndex, inboxTrack, fileCurrent, inboxAct, actions, mount };
+return { likedWhen, rollForwardFor, rollForwardHTML, rollForwardGo, DIGEST_SEEN, DIGEST_MEASURE, digestMeasure, digestNow, digestHTML, digestLoad, digestMount, sureBatchHTML, fileSureOnes, alreadyHTML, unlikeButtonHTML, whyOf, keptHTML, keptLoad, view, labelAskSlot, toggleFileSel, inboxIndex, inboxTrack, fileCurrent, inboxAct, actions, mount };
 })();
 /* ---- core/review/weakwords.mjs ---- */
 __mod["core/review/weakwords.mjs"] = (function () {
@@ -7463,6 +7567,7 @@ function audioCard(v, p, esc, maestScoreText) {
       ${esc(g.text ?? '')}</p>
     ${w.arms?.maest && maestScoreText ? `<p class="why eng-mt8" id="maestScore">${esc(maestScoreText(w))}</p>` : ''}
     ${w.nearChoice?.text ? `<p class="why eng-mt8" id="nearScore">${esc(w.nearChoice.text)}</p>` : ''}
+    ${w.centresChoice?.text ? `<p class="why eng-mt8" id="centresScore">${esc(w.centresChoice.text)}</p>` : ''}
     ${identifyHTML(v.identify, p, esc)}
   </div>`;
 }
@@ -7534,7 +7639,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-18-1359`,
+    `Betterfy engine score — build 2026-12-18-1519`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -7553,7 +7658,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
       + (v.wikidataKnows.musicbrainz ? `; MusicBrainz genres for ${v.wikidataKnows.musicbrainz}` : '') : null,
     ...bridgeLines(v, pc),
     ...blendLines(v, pc),
-    ...audioLines(v, pc, maestScoreText),
+    ...audioLines(v, pc, maestScoreText, id => LIB?.playlists?.find(p => p.id === id)?.name ?? null),
     ...routeLines(v, pc),
     calibLine('How sure', ENG.calib?.base, pc),
     calibLine('How sure, with similar artists', ENG.calib?.bridge, pc),
@@ -7569,6 +7674,8 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
     onlineLine(v.online, pc),
     situationLine(v, pc),
     tempoRangeLine(v.tempoRange, pc),
+    // BUILD-8 A3; the engine bundle holds it (importing it here would inline the engine into the page).
+    globalThis.BetterfyCurve?.curveLine(v.curve, pc) ?? null,
     ...(log && measureLines ? measureLines(log) : []),
     ...(hearingLines ? hearingLines() : []),
     `Took ${(v.ms / 1000).toFixed(1)}s ${v.where === 'worker' ? 'in the background' : 'on the page'}`,
@@ -7777,8 +7884,16 @@ function blendCard(v, p, esc) {
       ${esc(verdict.text)}</p>`;
 }
 
+/** BUILD-8 B1: the playlists that hold several distinct sounds, by name, so a split can be considered. */
+function splitsLine(w, nameOf = () => null) {
+  const s = w?.centresChoice?.splits ?? w?.arms?.centres?.splits ?? [];
+  if (!s.length) return null;
+  const shown = s.slice(0, 6).map(x => `${nameOf(x.id) ?? 'a playlist'} (${x.k} sounds, ${x.members} heard)`);
+  return `Holds several sounds: ${shown.join('; ')}${s.length > 6 ? `; and ${s.length - 6} more` : ''}. Each could be split into one playlist per sound.`;
+}
+
 /** Sound's part of the pasteable summary. Counts and rates only. */
-function audioLines(v, pc, maestScoreText) {
+function audioLines(v, pc, maestScoreText, nameOf = () => null) {
   const w = v.mine?.withAudio;
   if (!w) return [];
   const g = w.gate ?? {};
@@ -7790,6 +7905,8 @@ function audioLines(v, pc, maestScoreText) {
     `Audio gate: ${g.pass === true ? 'PASS' : g.pass === false ? 'not yet' : 'undecided'} (${g.reason ?? '—'}) — ${g.text ?? ''}`,
     ...(w.arms?.maest && maestScoreText ? [maestScoreText(w, pc)] : []),
     ...(w.nearChoice?.text ? [w.nearChoice.text] : []),
+    ...(w.centresChoice?.text ? [w.centresChoice.text] : []),
+    ...(splitsLine(w, nameOf) ? [splitsLine(w, nameOf)] : []),
     ...(v.identify?.scored ? [
       `Naming genres by sound (${v.identify.scored} filed tracks): genre ${pc(v.identify.genre)}, sub-genre ${pc(v.identify.specific)}; `
         + `model alone ${pc(v.identify.modelOnly.genre)} / ${pc(v.identify.modelOnly.specific)}; `
@@ -8156,7 +8273,7 @@ const actions = {
     c.render();
   },
 };
-return { bridgeVerdict, decisionHtml, familyLine, agreeText, audioCard, weakCard, weakBuckets, summary, fillLine, teachLine, onlineLine, situationLine, tempoRangeLine, ROUTE_NAMES, routeLines, blendVerdict, pastRunsCard, view, tuneCardHtml, actions };
+return { bridgeVerdict, decisionHtml, familyLine, agreeText, audioCard, weakCard, weakBuckets, summary, fillLine, teachLine, onlineLine, situationLine, tempoRangeLine, ROUTE_NAMES, routeLines, blendVerdict, splitsLine, pastRunsCard, view, tuneCardHtml, actions };
 })();
 /* ---- web/screens/sources.mjs ---- */
 __mod["web/screens/sources.mjs"] = (function () {
@@ -8304,8 +8421,14 @@ function diaryLineHTML(d) {
   return `<p class="srcline" data-diary>Listening diary: ${d.total.toLocaleString()} play${d.total === 1 ? '' : 's'} of ${d.tracks.toLocaleString()} song${d.tracks === 1 ? '' : 's'} counted${since ? ` since ${since}` : ''}.${d.gaps ? ' Some plays between visits were missed, so counts are a minimum.' : ''}</p>`;
 }
 
+/** Followed playlists in one line, or nothing before any were read. */
+function followedLineHTML(f) {
+  if (!f?.lists) return '';
+  return `<p class="srcline" data-followed>Playlists you follow: ${f.lists.toLocaleString()} read (${f.tracks.toLocaleString()} tracks), used lightly by Discover. Betterfy never changes them.</p>`;
+}
+
 /** Settings › Your data: backup and restore, every key kept and why, who hears what, and the wipe (BUILD-6 F7/F8). */
-function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVICES = [], myPlaylists = () => 0, diary = () => null, bare = false }) {
+function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVICES = [], myPlaylists = () => 0, diary = () => null, followed = () => null, bare = false }) {
   const groups = new Map();
   for (const k of DATA_KEYS) (groups.get(k.group) ?? groups.set(k.group, []).get(k.group)).push(k);
   const n = myPlaylists();
@@ -8315,6 +8438,7 @@ function yourDataHTML({ esc, BK = { stage: 'idle' }, DATA_KEYS = [], DATA_SERVIC
       except to the services listed below, and only for the reason given.</p>
 
     ${diaryLineHTML(diary())}
+    ${followedLineHTML(followed())}
 
     <h3 class="bkh">Back up and restore your playlists</h3>
     <p class="srcline">The backup is a file of your ${n ? n.toLocaleString() + ' ' : ''}playlists: names, descriptions, track ids, ISRCs and dates added.
@@ -8359,7 +8483,7 @@ const actions = {
   wipeNo(c) { c.BK.wipe = false; c.render(); },
   wipeGo: c => c.wipeThisDevice(),
 };
-return { artistCoverage, coverageHTML, listeningHTML, sourcesHTML, view, diaryLineHTML, yourDataHTML, actions };
+return { artistCoverage, coverageHTML, listeningHTML, sourcesHTML, view, diaryLineHTML, followedLineHTML, yourDataHTML, actions };
 })();
 /* ---- core/review/hidden.mjs ---- */
 __mod["core/review/hidden.mjs"] = (function () {
@@ -10275,7 +10399,7 @@ function scoreCardHTML(c, now = Date.now()) {
   return `<section class="scorecard" aria-labelledby="scorecard-h">
       <div class="scorecard-main"><h2 id="scorecard-h">${head}</h2>
         <p class="plmeta">${sub}</p><p class="plmeta">${sound}</p></div>
-      <div class="scorecard-b"><button class="b sm p" data-go="engine">See results</button>
+      <div class="scorecard-b"><button class="b sm" data-go="engine">See results</button>
         ${has || info.running ? '<button class="b sm" data-act="scorecopy">Copy results</button>' : ''}</div>
     </section>`;
 }
@@ -10327,7 +10451,7 @@ function namesListHTML(c) {
       <div class="plrows">${rows.slice(0, 3).map(r => `<div class="plline"><button class="plrow" type="button" data-act="lnameedit" data-pl="${esc(r.id)}" data-name="${esc(r.best.name)}" data-why="${esc(r.best.why)}" aria-haspopup="dialog" aria-label="${esc(`Edit the name for ${r.name}, starting from ${r.best.name}`)}">
         <span class="plmain"><span class="ttl">${esc(r.name)}</span>
           <span class="plmeta"><span class="plname-to">→ ${esc(r.best.name)}</span>${r.vague ? '' : ` · ${esc(r.why)}`}</span></span></button>
-        <span class="placts"><button class="b sm p" type="button" data-act="lrename" data-pl="${esc(r.id)}" data-name="${esc(r.best.name)}"
+        <span class="placts"><button class="b sm" type="button" data-act="lrename" data-pl="${esc(r.id)}" data-name="${esc(r.best.name)}"
           aria-label="${esc(`Rename ${r.name} to ${r.best.name}`)}">Rename</button>
         <button class="b sm" type="button" data-act="lnameskip" data-pl="${esc(r.id)}">Not now</button></span></div>`).join('')}</div>
     </section>`;
@@ -10404,7 +10528,7 @@ const plRowHTML = (c, p, info, undecided) => {
   if (!t && !(w > 0)) return row;
   const acts = [
     t ? `<button class="b sm warn" type="button" data-act="ltidy" data-pl="${esc(p.id)}" data-sec="${t.sec}" aria-label="${esc(`Tidy ${t.n} in ${p.name}`)}">Tidy ${t.n.toLocaleString()}</button>` : '',
-    w > 0 ? `<button class="b sm" type="button" data-act="lfile" data-pl="${esc(p.id)}" aria-label="${esc(`File the ${w} songs suggested for ${p.name}`)}">${w.toLocaleString()} to file</button>` : '',
+    w > 0 ? `<button class="b sm" type="button" data-act="lfile" data-pl="${esc(p.id)}" aria-label="${esc(`${w.toLocaleString()} to file: songs suggested for ${p.name}`)}">${w.toLocaleString()} to file</button>` : '',
   ].join('');
   return `<div class="plline">${row}<span class="placts">${acts}</span></div>`;
 };
@@ -13226,6 +13350,7 @@ Object.assign(globalThis, __mod["core/review/filequeue.mjs"]);
 Object.assign(globalThis, __mod["core/review/teach.mjs"]);
 Object.assign(globalThis, __mod["core/review/autoscore.mjs"]);
 Object.assign(globalThis, __mod["core/measure/diary.mjs"]);
+Object.assign(globalThis, __mod["core/personal/followed.mjs"]);
 Object.assign(globalThis, __mod["web/ui/sound.mjs"]);
 Object.assign(globalThis, __mod["web/app/patch.mjs"]);
 globalThis.BetterfyScreens = { home: __mod["web/screens/home.mjs"], history: __mod["web/screens/history.mjs"], inbox: __mod["web/screens/inbox.mjs"], engine: __mod["web/screens/engine.mjs"], sources: __mod["web/screens/sources.mjs"], tidy: __mod["web/screens/tidy.mjs"], helpers: __mod["web/screens/helpers.mjs"], settings: __mod["web/screens/settings.mjs"], lists: __mod["web/screens/lists.mjs"], shuffle: __mod["web/screens/shuffle.mjs"], top: __mod["web/screens/top.mjs"], vinyl: __mod["web/screens/vinyl.mjs"], discover: __mod["web/screens/discover.mjs"], new: __mod["web/screens/new.mjs"] };
@@ -13628,7 +13753,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-18-1359';
+const BUILD = '2026-12-18-1519';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -13966,7 +14091,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-18-1359', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-18-1519', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -14509,8 +14634,13 @@ async function syncLibrary(force, onProgress, onPartial) {
     if (!liked.next || page % 10 === 9) await idb.set(PART('liked'), { shape:SHAPE, at:Date.now(), liked });
   }
 
+  // Playlists you follow but don't own: only their names and versions here.
+  // followed.js reads what is in them later, in the background (Spotify lets an
+  // app read them again since December 2026); nothing here ever writes to them.
+  const followed = pls.filter(p => p?.id && p.owner?.id !== me.id)
+    .map(p => ({ id:p.id, name:p.name, owner:p.owner?.id ?? null, snapshot_id:p.snapshot_id ?? null }));
   const lib = { captured_at:new Date().toISOString(), user,
-                playlists, liked: liked.rows, liked_total: likedTotal, liked_shape: SHAPE, liked_full_at: fullAt };
+                playlists, liked: liked.rows, liked_total: likedTotal, liked_shape: SHAPE, liked_full_at: fullAt, followed };
   await idb.set('library', lib);
   await dropParts();
   return lib;
@@ -14603,7 +14733,13 @@ function crossSuspicion(placements) {
   return [...by.values()].some(n => n >= 2) ? 2 : 1;
 }
 
-function buildReports(lib, cfg, tags) {
+/**
+ * `fileFirst`: only what File needs to draw its first card. Tidy's "wrong place" check
+ * (findMisfiled, about 40% of the work on a 5k library) and the keeper ranking of tracks in
+ * two playlists are left out, and the result carries `partial: true`. Boot draws from that,
+ * then refreshReports() makes the whole answer in the worker.
+ */
+function buildReports(lib, cfg, tags, { fileFirst = false } = {}) {
   // Same gate classify() applies, recomputed fresh here since tags can change
   // mid-session (a fetch, a correction) without cfg being rebuilt.
   tags = gateTags(tags, tagGate(tags));
@@ -14659,6 +14795,7 @@ function buildReports(lib, cfg, tags) {
   // Cross-filed, most suspicious first, each with the playlist it fits best as the keeper.
   for (const x of across) {
     x.suspicion = crossSuspicion(x.placements);
+    if (fileFirst) { x.keeper = x.placements[0]?.playlistId; continue; }
     const fit = new Map(rank(meta.get(x.id), tags, profiles, idf, { top: 999 }).map(r => [r.id, r.score]));
     const genre = x.placements.filter(p => p.axis === 'genre');
     const pool = x.suspicion === 3 ? genre : x.placements;
@@ -14668,7 +14805,7 @@ function buildReports(lib, cfg, tags) {
 
   // Shared with the Node pipeline (misfile.mjs) via profile.mjs, bundled in
   // verbatim — the two builds cannot silently drift into different answers.
-  const misfiled = findMisfiled(lib, tags, targets, profiles, idf, axisOf).map(m => ({
+  const misfiled = (fileFirst ? [] : findMisfiled(lib, tags, targets, profiles, idf, axisOf)).map(m => ({
     id: m.track.id, artist: m.track.artists?.[0]?.name, title: m.track.name, art: m.track.art, dur: m.track.duration_ms,
     current: m.playlistName, currentPlaylistId: m.playlistId, currentScore: +m.ownScore.toFixed(3), confidence: m.confidence,
     suggest: m.suggest.map(b => ({ id: b.id, name: b.name, score: +b.score.toFixed(3) })), tags: topTags(m.track, tags, idf),
@@ -14770,7 +14907,7 @@ function buildReports(lib, cfg, tags) {
   // profiles/idf come out too: Discover ranks tracks that are not in the
   // library at all, and must score them against the same centroids the inbox
   // uses rather than a second, subtly different model.
-  return { within, across, misfiled, backlog, clusters, drift, profiles, idf, likedIn };
+  return { within, across, misfiled, backlog, clusters, drift, profiles, idf, likedIn, partial: fileFirst };
 }
 
 /**
@@ -14876,7 +15013,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-18-1359');
+    const w = new Worker('reports-worker.js?v=2026-12-18-1519');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -16404,7 +16541,7 @@ async function syncAllSongsPlaylist() {
   const savedAxes = JSON.parse(LS.getItem('bf_axes') || '{}');
   savedAxes[pl.id] = { axis:'context', target:false, at:Date.now() };
   LS.setItem('bf_axes', JSON.stringify(savedAxes));
-  R = buildReports(LIB, CFG, TAGS);
+  await refreshReports();   // in the worker: on a big library this was a 3 s freeze
   S.shufPl = pl.id; S.shufCache = null;
   const say = [];
   if (adding.length) say.push(`${adding.length} track${adding.length===1?'':'s'} added`);
@@ -16535,6 +16672,51 @@ function diaryStart() {
   });
   setInterval(() => { if (typeof document === 'undefined' || document.visibilityState === 'visible') diaryRefresh().catch(() => 0); }, DIARY_EVERY);
 }
+/* ---------- playlists you follow, as a light taste signal (core/personal/followed.mjs) ----------
+ * Once a day at most, after the first paint, reads one page (up to 100 tracks)
+ * of up to 25 followed playlists whose version changed, and keeps only the
+ * artists. Discover's seeds count them at half the library floor's weight.
+ * Read only: nothing here writes to Spotify. A refusal (403/404) for one
+ * playlist skips it; anything else stops the read until the next day. */
+const FOLLOWED_KEY = 'followed_tracks';
+let FOLLOWED = null;
+
+async function followedLoad() {
+  if (FOLLOWED) return FOLLOWED;
+  try { FOLLOWED = validFollowed(await idb.get(FOLLOWED_KEY)); } catch { FOLLOWED = emptyFollowed(); }
+  return FOLLOWED;
+}
+
+async function followedRefresh({ force = false } = {}) {
+  const st = await followedLoad();
+  if (!LIB?.followed || LIB.partial) return 0;
+  if (!force && Date.now() - (st.at ?? 0) < FOLLOWED_EVERY) return 0;
+  const { read, drop } = followedPlan(LIB.followed, st);
+  const lists = { ...st.lists };
+  for (const id of drop) delete lists[id];
+  let n = 0;
+  for (const p of read) {
+    try {
+      const r = await sp(`/playlists/${encodeURIComponent(p.id)}/items?limit=${FOLLOWED_TRACKS}&fields=${encodeURIComponent('items(item(artists(name)))')}`);
+      lists[p.id] = { name: p.name ?? '', snapshot_id: p.snapshot_id ?? null, artists: artistsOf(r?.items) };
+      n++;
+    } catch (e) {
+      if (e?.status === 403 || e?.status === 404) { delete lists[p.id]; continue; }
+      break;   // rate limit, network, token: try again tomorrow, keep what was read
+    }
+  }
+  FOLLOWED = { v: FOLLOWED_VERSION, at: Date.now(), lists };
+  try { await idb.set(FOLLOWED_KEY, FOLLOWED); } catch { /* kept for this visit */ }
+  return n;
+}
+
+/** Artist weights from followed playlists (Map, empty until read). */
+function followedArtistWeights() { return FOLLOWED ? followedWeights(FOLLOWED) : new Map(); }
+function followedInfo() { return followedSummary(FOLLOWED); }
+
+function followedStart() {
+  followedLoad().then(() => setTimeout(() => followedRefresh().catch(() => 0), 20000));
+}
 /* ---------- discovery: new by construction ----------
  *
  * What you listen to is not the same as what you own. A playlist filed two
@@ -16560,6 +16742,8 @@ async function listeningSeeds() {
   const dw = typeof diaryListening === 'function' ? await diaryListening() : null;
   const weights = listeningWeights({ topWindows, recentArtists: dw ? [] : recentArtists, libraryArtists });
   if (dw) addWeights(weights, dw.artists);
+  // Artists in playlists you follow but don't own: at most half the library floor's top weight.
+  if (typeof followedArtistWeights === 'function') addWeights(weights, followedArtistWeights());
 
   // Stashed for getListening() — Discovery, the tag-gap fetch and the Tidy
   // screen's "you play this a lot" note all read the same one fetch.
@@ -18261,7 +18445,7 @@ async function enrichMissing({ quiet = false, onProgress = null } = {}) {
   // The background run on each load: nothing new was asked, so nothing to rebuild.
   if (quiet && !asked) { onProgress?.(todo.length, todo.length); return 0; }
   await idb.set('tags_extra', cached);
-  R = buildReports(LIB, CFG, TAGS);
+  await refreshReports();   // in the worker: on a big library this was a 3 s freeze
   $('#land').hidden = true; $('#app').hidden = false;
   onProgress?.(todo.length, todo.length);
   if (!quiet) toast(`Tags filled for ${done} of ${todo.length} artists.`
@@ -18541,7 +18725,7 @@ async function saveArtistTags(id, tags) {
   extra[id] = { tags, checkedAt: Date.now() };
   await idb.set('tags_extra', extra);
   TAGS[id] = { tags };
-  R = buildReports(LIB, CFG, TAGS);
+  await refreshReports();   // in the worker, not a freeze on a big library
   await noteCorrection(id, tags);
 }
 
@@ -18550,7 +18734,7 @@ async function resetArtistTags(id) {
   delete extra[id];
   await idb.set('tags_extra', extra);
   TAGS[id] = RAW_TAGS?.[id] ? { tags: [...RAW_TAGS[id].tags] } : { tags: [] };
-  R = buildReports(LIB, CFG, TAGS);
+  await refreshReports();   // in the worker, not a freeze on a big library
   await noteCorrection(id, null);
 }
 
@@ -19149,7 +19333,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-18-1359';
+    s.src = 'engine.js?v=2026-12-18-1519';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -19171,7 +19355,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-18-1359');
+    const w = new Worker('engine-worker.js?v=2026-12-18-1519');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19459,11 +19643,17 @@ async function engineCalibrate(v) {
   // WP-C1: which ear this run chose. The first ear unless a second ear passed
   // the gate and beat it; its calibration then comes from that ear's rows.
   const choice = mine.withAudio?.choice ?? null;
-  const near = choice?.ear === 'effnet' && mine.withAudio?.nearChoice?.use === true;
-  const soundChoice = choice ? { ear: choice.ear, reason: choice.reason, gate: choice.gate ?? null, ...(near ? { near: true } : {}) } : null;
+  // Nearest tracks and several sounds per playlist (BUILD-8 B1) are two ways of
+  // scoring the first ear; File uses one, the one this run measured as larger.
+  const nearOk = choice?.ear === 'effnet' && mine.withAudio?.nearChoice?.use === true;
+  const centresOk = choice?.ear === 'effnet' && mine.withAudio?.centresChoice?.use === true;
+  const centres = centresOk && (!nearOk || (mine.withAudio.arms?.centres?.top1 ?? 0) >= (mine.withAudio.arms?.near?.top1 ?? 0));
+  const near = nearOk && !centres;
+  const soundChoice = choice ? { ear: choice.ear, reason: choice.reason, gate: choice.gate ?? null,
+                                 ...(near ? { near: true } : {}), ...(centres ? { centres: true } : {}) } : null;
   // Calibrated on the engine that will place: the chosen ear, or the first ear with its nearest tracks.
   const soundRows = choice && choice.ear !== 'effnet' ? mine.withAudio.arms?.[choice.ear]?.rows
-    : near ? mine.withAudio.arms?.near?.rows : mine.withAudio?.rows;
+    : centres ? mine.withAudio.arms?.centres?.rows : near ? mine.withAudio.arms?.near?.rows : mine.withAudio?.rows;
   const audio = soundRows ? report(withAgree(soundRows, soundRows)) : null;
   { const pk = audio?.pockets ?? base?.pockets;
     if (pk) v.pocketsLine = BetterfyCalibrate.pocketsLine({ pockets: pk }); }
@@ -19846,7 +20036,9 @@ const engineValidate = guard(async () => {
       try { online = BetterfyOnline.onlineAccuracy(LIB, { targets: engineTargets(), isMirror: isMirrorPlaylist, genreGraph: true }); } catch { online = null; }
       let tempoRange = null;
       try { tempoRange = BetterfyTempoRange.tempoRangeAccuracy(LIB, { ...common, limit: 300, collect: false, fitParts: false, sources: false }); } catch { tempoRange = null; }
-      ENG.val = { mine, base, blend, identify, weights, fill, teach, online, tempoRange, tagTops, ...extra, ms: Math.round(performance.now() - t1), where: 'page' };
+      let curve = null;
+      try { curve = audio ? BetterfyCurve.learningCurve(LIB, { ...common, limit: 300 }) : null; } catch { curve = null; }
+      ENG.val = { mine, base, blend, identify, weights, fill, teach, online, tempoRange, curve, tagTops, ...extra, ms: Math.round(performance.now() - t1), where: 'page' };
     }
     // Library's "Fill this playlist" shows only once this clears its bar (BUILD-6 F2).
     try { if (ENG.val.fill?.recall != null) LS.setItem('bf_fill', JSON.stringify({ ...ENG.val.fill, at: Date.now() })); } catch { /* shown next run */ }
@@ -19973,7 +20165,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-18-1359';
+    s.src = 'audio.js?v=2026-12-18-1519';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -20027,7 +20219,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1359', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1519', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -20197,6 +20389,9 @@ const engineAudioIn = audio => {
   const base = engineAudioBase(audio);
   const ear = audio ? engineEar(audio) : 'effnet';
   // Nearest tracks (ENGINE-REVIEW layer 1): only once a Score run chose them.
+  // Several sounds per big mixed playlist (BUILD-8 B1): likewise, only once a Score run chose it.
+  if (ear === 'effnet' && audio && globalThis.BetterfyAudio?.centresInUse?.(ENG.calib?.soundChoice ?? null, ear))
+    return { ...base, centres: BetterfyAudio.CENTRES_SETTING };
   if (ear === 'effnet' && audio && globalThis.BetterfyAudio?.nearInUse?.(ENG.calib?.soundChoice ?? null, ear))
     return { ...base, near: BetterfyAudio.NEAR_SETTING };
   return ear === 'effnet' ? base : { ...base, ear };
@@ -21426,7 +21621,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1359', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1519', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;
@@ -22051,7 +22246,7 @@ const SCREEN_MODS = globalThis.BetterfyScreens ?? {};
 
 const SCREEN_CTX = {
   history: () => ({ S, esc, isUndone, emptyState, undoAction, getLog, toast, render }),
-  sources: () => ({ diary: () => (typeof diaryInfo === 'function' ? diaryInfo() : null), LS, esc, lfmKey, $, tagCoverage, playlistMixes, audioPanelHTML, labelCheckHTML,
+  sources: () => ({ diary: () => (typeof diaryInfo === 'function' ? diaryInfo() : null), followed: () => (typeof followedInfo === 'function' ? followedInfo() : null), LS, esc, lfmKey, $, tagCoverage, playlistMixes, audioPanelHTML, labelCheckHTML,
                     toast, render, enrichMissing, fillFromWikidata, sourceCoverage,
                     helpersPanelHTML: o => (typeof helpersPanelHTML === 'function' ? helpersPanelHTML(o) : '') }),
   engine: () => ({ ENG, LIB, LS, esc, idb, SPACE_KEY, CAL_KEY, VALIDATE_N, toast, render, go,
@@ -22263,6 +22458,7 @@ const DATA_KEYS = [
   { where:'idb', key:'top_tracks', name:'Your top songs', group:'Your library', why:'Your top tracks from Spotify for the last 4 weeks, 6 months and year, for Top songs, kept for four hours.' },
   { where:'local', key:'bf_lfm_user', name:'Your Last.fm user name', group:'Your library', why:'Your Last.fm user name, if you added one on Top songs, to show play counts. Sent only to Last.fm.' },
   { where:'idb', key:'listening_raw', name:'What you play (top artists, recent)', group:'Your library', why:'Your top artists and recently played tracks from Spotify, used to put what you actually play first.' },
+  { where:'idb', key:'followed_tracks', name:'Playlists you follow', group:'Your library', why:'The artists in up to 25 playlists you follow but do not own (read once a day, never written to), so Discover knows a little more about your taste.' },
   { where:'idb', key:'listening_diary', name:'Listening diary', group:'Your library', why:'Every play Spotify listed as recently played while the app was open, with its time, so play counts build up over weeks (Spotify itself only keeps your last 50). Kept here and never sent.' },
   { where:'local', key:'bf_axes', name:'Playlist types', group:'Your library', why:'What kind of playlist each one is (genre, mood, occasion...), as you set it.' },
   { where:'local', key:'bf_allsongs', name:'All Songs playlist', group:'Your library', why:'The id of the "all songs" playlist Betterfy keeps for you, so it updates that one instead of making another.' },
@@ -23525,10 +23721,12 @@ async function firstPaint(lib) {
   stage('Working out where everything goes…', 0.99);
   CFG = classify(LIB, TAGS);
   performance.mark('bf:classified');
-  // The first build stays on this thread: nothing else is waiting on the page yet, and a
-  // worker would add its start-up and a copy of the library to the one wait that matters.
+  // The first build stays on this thread, but makes only what File's first card needs
+  // (fileFirst): Tidy's wrong-place check is most of the rest, and it waits for the worker
+  // right after the first paint. Measured with scripts/perf.mjs on 5k liked songs at 4x CPU:
+  // the full build held the page for about 3 s before anything showed.
   // Every rebuild after this one (sync, tag fills, corrections) goes through refreshReports().
-  R = buildReports(LIB, CFG, TAGS);
+  R = buildReports(LIB, CFG, TAGS, { fileFirst: true });
   performance.mark('bf:reports');
   $('#land').hidden = true; $('#app').hidden = false;
   clearRateLimitStreak();
@@ -23547,6 +23745,8 @@ async function firstPaint(lib) {
   // Background, after the first paint — never delays it, and only redraws
   // again if another device actually had feedback this one did not, rather
   // than resetting the screen on every load for nothing.
+  // The rest of the reports (Tidy's wrong place), off the main thread.
+  if (R.partial) refreshReports();
   syncEverything().then(changed => { if (changed) refreshReports(); });
 }
 
@@ -23614,6 +23814,8 @@ function afterFirstPaint() {
   })();
   // The listening diary: keeps each recently-played batch, so play counts build up (diary.js).
   try { diaryStart(); } catch { /* optional */ }
+  // Playlists you follow (not own): a light taste signal for Discover, read once a day (followed.js).
+  try { followedStart(); } catch { /* optional */ }
   // Listening resumes by itself where it left off, if it was switched on — after the first
   // paint. (On a first run the analysis above starts it.)
   if (audioSettings().on && !FIRST_RUN) setTimeout(() => audioStart({ quiet: true }), 3000);

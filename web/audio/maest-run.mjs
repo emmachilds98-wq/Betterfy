@@ -17,7 +17,7 @@
 // first ear's worker.
 import { fillMaest, needsMaest } from '../../core/audio/maest.mjs';
 import { earCurrent, withEar } from '../../core/audio/record.mjs';
-import { NEAR_DEFAULT } from '../../core/intrinsic/audio.mjs';
+import { NEAR_DEFAULT, CENTRES_DEFAULT } from '../../core/intrinsic/audio.mjs';
 import { withTimeout, TRACK_TIMEOUT_MS, MODEL_TIMEOUT_MS } from '../../core/audio/timeout.mjs';
 
 export const MAEST_PER_RUN = 50;
@@ -190,12 +190,14 @@ export function chosenEar(choice, records) {
 export function scoreArms(records) {
   let any = false;
   for (const r of records?.values?.() ?? records ?? []) {
-    if (earCurrent(r, 'maest')) return ['maest', 'both', 'near'];
+    if (earCurrent(r, 'maest')) return ['maest', 'both', 'near', 'centres'];
     any = true;
   }
   // 'near' (ENGINE-REVIEW layer 1): the first ear scored against each
   // playlist's nearest heard tracks too. gate.mjs nearChoice decides it.
-  return any ? ['near'] : null;
+  // 'centres' (BUILD-8 B1): big mixed playlists scored by their nearest sound too.
+  // gate.mjs centresChoice decides it.
+  return any ? ['near', 'centres'] : null;
 }
 
 /** The nearest-members setting the Score arm uses (core/intrinsic/audio.mjs NEAR_DEFAULT). */
@@ -208,6 +210,14 @@ export const NEAR_SETTING = NEAR_DEFAULT;
  */
 export function nearInUse(choice, ear = 'effnet') {
   return ear === 'effnet' && choice?.near === true;
+}
+
+/** The several-sounds setting the Score arm uses (core/intrinsic/audio.mjs CENTRES_DEFAULT). */
+export const CENTRES_SETTING = CENTRES_DEFAULT;
+
+/** May the File engine score big mixed playlists by their nearest sound? Only when a Score run chose it. */
+export function centresInUse(choice, ear = 'effnet') {
+  return ear === 'effnet' && choice?.centres === true;
 }
 
 /** The Score card's line for nearest tracks, or '' when the run had no such arm. */

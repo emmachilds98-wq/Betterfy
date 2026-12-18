@@ -101,7 +101,7 @@ const UI_MODULES = ['web/ui/sound.mjs', 'web/app/patch.mjs'];
 
 /* The File queue's order and sure batch (BUILD-5-PLAN §5.2): relevance.mjs's listening-x-uncertainty
  * pieces and the pure ordering built on them. Exposed as globals like v1. */
-const FILE_MODULES = ['core/personal/relevance.mjs', 'core/review/filequeue.mjs', 'core/review/teach.mjs', 'core/review/autoscore.mjs', 'core/measure/diary.mjs'];
+const FILE_MODULES = ['core/personal/relevance.mjs', 'core/review/filequeue.mjs', 'core/review/teach.mjs', 'core/review/autoscore.mjs', 'core/measure/diary.mjs', 'core/personal/followed.mjs'];
 
 /* Screen modules (docs/archive/BUILD-5-PLAN.md A4): web/screens/<name>.mjs, each opting
  * in with `// @bundle screens <name> <order>` (see bundler.mjs discoverBundles;
@@ -238,6 +238,9 @@ self.onmessage = function (e) {
       // A playlist's own tempo range (BUILD-7 E3): measured with and without, applied by nothing yet.
       try { result.tempoRange = BetterfyTempoRange.tempoRangeAccuracy(m.lib, Object.assign({}, common, { limit: 300, collect: false, fitParts: false, sources: false })); }
       catch (e) { result.tempoRange = null; }
+      // Learning curve (BUILD-8 A3): top-1 with sound as 25/50/75/100% of heard tracks are kept.
+      try { result.curve = m.audio ? BetterfyCurve.learningCurve(m.lib, Object.assign({}, common, { limit: 300 })) : null; }
+      catch (e) { result.curve = null; }
     } else if (m.op === 'misfits') {
       // Tidy by sound: an all-pairs nearest-neighbour pass over the heard
       // tracks, too long for the page's thread on a big library.

@@ -2,6 +2,13 @@
 import { buildDigest, digestLines, digestBaseline, parseBaseline, playlistMap } from '../../core/measure/digest.mjs';
 import { cardStateOf, pickBacked as backedPick, keptRate, keptLine, learnedNote, learnedFor } from '../../core/review/filequeue.mjs';
 import { evidenceLine } from '../ui/sound.mjs';
+/** "Liked May 2024" from the YYYY-MM-DD Spotify gives; anything else is shown as it came. */
+export const likedWhen = d => {
+  const m = /^(\d{4})-(\d{2})/.exec(d ?? '');
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m?.[2] - 1];
+  return m && mon ? `Liked ${mon} ${m[1]}` : d ? `Liked ${d}` : 'Liked';
+};
+
 /* ---------- artist roll-forward: docs/SMARTER-GENRES-PLAN.md, phase 4 ----------
  * File one track by an artist and the same artist's other unfiled tracks usually
  * belong in the same place. So the File screen offers them, as a list you can see
@@ -409,7 +416,7 @@ export function view(ctx) {
 
   // The teach questions (BUILD-6 SG, app/teach.js): '' unless this account's Score run said they help.
   return `${digestHTML(ctx)}${sureBatchHTML(ctx)}${ctx.teachHTML?.() ?? ''}${rollForwardHTML(ctx)}<div class="counter filecount">
-      <span class="likedwhen">liked ${esc(t.added)}${t.inPl?.length ? ` · already in ${t.inPl.slice(0, 2).map(p => esc(p.name)).join(', ')}${t.inPl.length > 2 ? ` +${t.inPl.length - 2}` : ''}` : ''}</span>
+      <span class="likedwhen">${esc(likedWhen(t.added))}${t.inPl?.length ? ` · already in ${t.inPl.slice(0, 2).map(p => esc(p.name)).join(', ')}${t.inPl.length > 2 ? ` +${t.inPl.length - 2}` : ''}` : ''}</span>
       <span${touch ? ' class="how-touch"' : ''}>${how}</span>
     </div>
     <div class="deck">
@@ -445,8 +452,8 @@ export function view(ctx) {
               : sg.via === 'blend' ? (sg.untagged ? 'where you file this artist and ones like them'
                 : sg.similar ? 'tags, and where you file artists like this' : 'tags, and where you file this kind of record')
               : 'its tags fit here'}</span>`}${pickEvidence(sg)}</span>
-            <span class="rt">${!sure ? '' : pickBand(n === 0 && topBand ? { ...sg, band: topBand } : sg)}<span class="sc">${sg.via === 'history' ? 'no tags yet' : (sg.score * 100).toFixed(0) + '%'}</span>
-              <span class="bar"><i style="width:${(sg.score * 100).toFixed(0)}%"></i></span></span>
+            <span class="rt">${!sure ? '' : pickBand(n === 0 && topBand ? { ...sg, band: topBand } : sg)}${sg.via === 'history' ? '<span class="sc">no tags yet</span>' : ''}
+              <span class="bar" aria-hidden="true"><i style="width:${(sg.score * 100).toFixed(0)}%"></i></span></span>
           </button><button class="nope" type="button" data-act="reject" data-reject="${esc(sg.id)}"
             title="Never suggest ${esc(sg.name)} for this track" aria-label="Never suggest ${esc(sg.name)} for this track"><span aria-hidden="true">✕</span></button></div>`).join('')}</div>`
         : `<p class="why nopick">No confident suggestion — no tags for this artist, it fits nothing you have, and none of their other tracks are filed anywhere yet either. Pick a playlist below.</p>`}
@@ -531,6 +538,9 @@ export async function fileCurrent(ctx, playlistIds, { via = null } = {}) {
   const lead = ctx.fileBand?.(t, picks) ?? picks[0]?.band;
   const bandOf = id => { const b = id === picks[0]?.id ? lead : picks.find(p => p.id === id)?.band;
                          return BAND_LOG[b]; };
+  // Where the chosen playlist sat in what File offered: 0 = the first pick,
+  // -1 = not offered at all. The live hit rate (core/measure/history.mjs) counts it.
+  const rankOf = id => (picks.length ? picks.findIndex(p => p.id === id) : null);
   const picked = new Set(S.fileSel);
   try { ctx.flyCard?.(1); } catch { /* the animation is a bonus */ }
   S.fileSel = new Set();
@@ -546,7 +556,7 @@ export async function fileCurrent(ctx, playlistIds, { via = null } = {}) {
     for (const id of ids) {
       if (there.has(id)) continue;
       await addTracks(id, [t.id]);
-      await logAction({ op:'add', playlistId:id, playlistName:CFG[id]?.name ?? id, trackIds:[t.id], reason:'filed from inbox', queuePos:at, deck:deckLen, band:bandOf(id), ...(via ? { via } : {}) });
+      await logAction({ op:'add', playlistId:id, playlistName:CFG[id]?.name ?? id, trackIds:[t.id], reason:'filed from inbox', queuePos:at, deck:deckLen, band:bandOf(id), pickRank:rankOf(id), ...(via ? { via } : {}) });
       ats.push((await getLog())[0]?.at);
     }
     // An accept is a verdict too (FB.accepted, read by audio-feedback.mjs), so

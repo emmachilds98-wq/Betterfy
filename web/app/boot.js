@@ -282,10 +282,12 @@ async function firstPaint(lib) {
   stage('Working out where everything goes…', 0.99);
   CFG = classify(LIB, TAGS);
   performance.mark('bf:classified');
-  // The first build stays on this thread: nothing else is waiting on the page yet, and a
-  // worker would add its start-up and a copy of the library to the one wait that matters.
+  // The first build stays on this thread, but makes only what File's first card needs
+  // (fileFirst): Tidy's wrong-place check is most of the rest, and it waits for the worker
+  // right after the first paint. Measured with scripts/perf.mjs on 5k liked songs at 4x CPU:
+  // the full build held the page for about 3 s before anything showed.
   // Every rebuild after this one (sync, tag fills, corrections) goes through refreshReports().
-  R = buildReports(LIB, CFG, TAGS);
+  R = buildReports(LIB, CFG, TAGS, { fileFirst: true });
   performance.mark('bf:reports');
   $('#land').hidden = true; $('#app').hidden = false;
   clearRateLimitStreak();
@@ -304,6 +306,8 @@ async function firstPaint(lib) {
   // Background, after the first paint — never delays it, and only redraws
   // again if another device actually had feedback this one did not, rather
   // than resetting the screen on every load for nothing.
+  // The rest of the reports (Tidy's wrong place), off the main thread.
+  if (R.partial) refreshReports();
   syncEverything().then(changed => { if (changed) refreshReports(); });
 }
 
@@ -371,6 +375,8 @@ function afterFirstPaint() {
   })();
   // The listening diary: keeps each recently-played batch, so play counts build up (diary.js).
   try { diaryStart(); } catch { /* optional */ }
+  // Playlists you follow (not own): a light taste signal for Discover, read once a day (followed.js).
+  try { followedStart(); } catch { /* optional */ }
   // Listening resumes by itself where it left off, if it was switched on — after the first
   // paint. (On a first run the analysis above starts it.)
   if (audioSettings().on && !FIRST_RUN) setTimeout(() => audioStart({ quiet: true }), 3000);

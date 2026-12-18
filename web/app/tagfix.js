@@ -83,7 +83,7 @@ async function saveArtistTags(id, tags) {
   extra[id] = { tags, checkedAt: Date.now() };
   await idb.set('tags_extra', extra);
   TAGS[id] = { tags };
-  R = buildReports(LIB, CFG, TAGS);
+  await refreshReports();   // in the worker, not a freeze on a big library
   await noteCorrection(id, tags);
 }
 
@@ -92,7 +92,7 @@ async function resetArtistTags(id) {
   delete extra[id];
   await idb.set('tags_extra', extra);
   TAGS[id] = RAW_TAGS?.[id] ? { tags: [...RAW_TAGS[id].tags] } : { tags: [] };
-  R = buildReports(LIB, CFG, TAGS);
+  await refreshReports();   // in the worker, not a freeze on a big library
   await noteCorrection(id, null);
 }
 
