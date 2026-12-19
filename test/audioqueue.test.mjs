@@ -188,3 +188,22 @@ test('pure: the inputs are not modified', () => {
 function libIds(lib) {
   return new Set(lib.playlists.flatMap(p => p.tracks.map(t => t.id)));
 }
+
+test('M2: a playlist a few heard tracks short of twelve gets those few ahead of the inbox, with a spare or three', async () => {
+  const { SMALL_HEARD, NEAR_GAP, NEAR_SPARE } = await import('../core/audio/queue.mjs');
+  assert.equal(SMALL_HEARD, 12); assert.equal(NEAR_GAP, 6); assert.equal(NEAR_SPARE, 3);
+  const gym = Array.from({ length: 20 }, (_, i) => trk(`gym${i}`));     // 9 heard: 3 short
+  const far = Array.from({ length: 20 }, (_, i) => trk(`far${i}`));     // 2 heard: 10 short, not "almost"
+  const done = Array.from({ length: 14 }, (_, i) => trk(`done${i}`));   // 12 heard: nothing needed
+  const inbox = Array.from({ length: 5 }, (_, i) => trk(`in${i}`));
+  const lib = { liked: inbox, playlists: [pl('p-gym', gym), pl('p-far', far), pl('p-done', done)] };
+  const store = new Map([...gym.slice(0, 9), ...far.slice(0, 2), ...done.slice(0, 12)].map(t => [t.id, current(t.id)]));
+  const q = audioQueue(lib, { store, mel: MEL, now: NOW, targets: ['p-gym', 'p-far', 'p-done'], leftovers: true });
+  const first = q.slice(0, 6);
+  assert.equal(first.length, 6);
+  assert.ok(first.every(id => id.startsWith('gym')), `3 short + 3 spare from Gym first: ${first}`);
+  assert.equal(q[6], 'in0', 'then the inbox, as before');
+  assert.ok(!q.slice(0, 6).some(id => id.startsWith('far') || id.startsWith('done')));
+  // Without leftovers (the old callers): unchanged order, inbox first.
+  assert.equal(audioQueue(lib, { store, mel: MEL, now: NOW, targets: ['p-gym', 'p-far', 'p-done'] })[0], 'in0');
+});

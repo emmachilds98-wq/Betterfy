@@ -443,10 +443,14 @@ export function weakSheetHTML(c, id) {
   const pc = x => `${Math.round((x ?? 0) * 100)}%`;
   const merge = d.fix === 'merge' && d.partner
     ? `<div class="rowbtns"><button class="b sm p" data-act="wizmerge" data-a="${esc(id)}" data-b="${esc(d.partner)}">Merge with ${esc(weakName(c, d.partner))}…</button></div>` : '';
+  // S2: "add tracks" is something to do, not only something to read: a tap to the Fill section below.
+  const pl = c.LIB?.playlists?.find(x => x.id === id);
+  const go = d.fix === 'add' && pl && (pl.tracks?.length ?? 0) >= FILL_MIN && !c.isMirrorPlaylist?.(pl)
+    ? `<div class="rowbtns"><button class="b sm p" data-act="plfillgo">Find tracks for it</button></div>` : '';
   return `<section class="pls-sec" id="plweak"><h3>Help it learn this one</h3>
     <p class="hint">Offered in its top three for ${pc(d.inTop3)} of the ${d.n} tracks it was checked on${esc(weakWhen(c.weakSaved?.()?.at))}.${d.calls != null && d.top1 != null
       ? esc(` ${d.calls ? `When Betterfy names it first, it is right ${pc(d.precision)} of ${d.calls} times` : 'Betterfy never named it first'}; it finds ${pc(d.top1)} of its own tracks.`) : ''} ${esc(w.why)}</p>
-    <p class="hint"><b>${esc(w.fix)}</b></p>${merge}</section>`;
+    <p class="hint"><b>${esc(w.fix)}</b></p>${merge}${go}</section>`;
 }
 export function weakListHTML(c) {
   const { esc } = c;
@@ -471,7 +475,9 @@ export function weakListHTML(c) {
  * `bf_fill`; `bf_fill_force` = '1' is the owner's flag to show it anyway. */
 export const FILL_BAR = 0.4;          // mirrors core/recommend/fill.mjs FILL.bar (test/fill-ui.test.mjs holds them equal)
 export const FILL_SHOW = 10;
-const FILL_MIN = 10;
+// A playlist the engine can define at all (space.mjs MIN_DEFINITION_TRACKS) gets Fill: the small ones
+// are the ones that most need examples (BUILD-8 S2), and they borrow a sound until they have their own.
+const FILL_MIN = 5;
 const FILL = new Map();               // playlist id → { status, rows, err, for }
 let FILL_MODEL = null;                // { key, model }, one per library state
 let FILL_CHECK = null;                // null | 'working' | error text
@@ -836,6 +842,13 @@ export const actions = {
   plshuffle(c, el) { return plShuffle(c, el.dataset.pl, ''); },
   /** The sheet's DJ order: the same, in the first DJ-order mode. */
   pldj(c, el) { return plShuffle(c, el.dataset.pl, Object.keys(c.MIX_MODES)[0]); },
+
+  /** "Find tracks for it" on a weak playlist (S2): the sheet's Fill section, just below. */
+  plfillgo(c, el) {
+    const h = el.closest('.pls-body')?.querySelector('#plfill-h') ?? globalThis.document?.getElementById('plfill-h');
+    h?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    h?.closest('section')?.querySelector('button')?.focus?.({ preventScroll: true });
+  },
 
   /** Merge and split (F4): open the wizard on twins, or on a playlist's split. */
   wizmerge(c, el) { return wizardOpen(c, { kind: 'merge', a: el.dataset.a, b: el.dataset.b }); },

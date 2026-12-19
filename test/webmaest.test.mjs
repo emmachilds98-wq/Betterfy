@@ -38,15 +38,15 @@ function sandbox({ choice = null, fb = {}, deep = { maest: true, clap: false, me
   return ctx.T;
 }
 
-test('page: no Score verdict, the engine hears with the first ear exactly as before', () => {
+test('page: no Score verdict, the engine hears with the first ear, small playlists borrowing a sound (S2)', () => {
   const recs = [rec('a', true), rec('b', false)];
   const T = sandbox();
   const a = T.engineAudioIn(recs);
-  assert.deepEqual(Object.keys(a), ['records', 'model'], 'no ear key: exactly what main passed');
+  assert.deepEqual(Object.keys(a), ['records', 'model', 'prior'], 'no ear key; prior on until a Score run judges it');
   assert.equal(a.records, recs);
   assert.equal(T.engineEar(recs), 'effnet');
   const withFb = sandbox({ fb: { a: { rejected: ['p'] } } }).engineAudioIn(recs);
-  assert.deepEqual(Object.keys(withFb), ['records', 'model', 'feedback']);
+  assert.deepEqual(Object.keys(withFb), ['records', 'model', 'feedback', 'prior']);
   assert.equal(T.engineAudioIn(null), null);
 });
 
@@ -63,11 +63,11 @@ test('page: a passed Score choice for the second ear hands the engine that ear',
 test('page: the Score run gets the ear arms only when some records have a second ear, and never an ear', () => {
   const T = sandbox({ choice: { ear: 'maest', gate: { pass: true } } });
   const plain = [rec('b', false)];
-  assert.deepEqual([...T.engineAudioScore(plain).arms], ['near', 'centres'], 'only nearest tracks and several sounds without a second ear');
+  assert.deepEqual([...T.engineAudioScore(plain).arms], ['near', 'centres', 'prior'], 'only nearest tracks and several sounds without a second ear');
   const { arms, ...rest } = T.engineAudioScore(plain);
   assert.equal(JSON.stringify(rest), JSON.stringify(T.engineAudioIn(plain)));
   const s = T.engineAudioScore([rec('a', true), rec('b', false)]);
-  assert.deepEqual([...s.arms], ['maest', 'both', 'near', 'centres']);
+  assert.deepEqual([...s.arms], ['maest', 'both', 'near', 'centres', 'prior']);
   assert.equal(s.ear, undefined, 'the Score run always scores the first ear as its first arm');
 });
 

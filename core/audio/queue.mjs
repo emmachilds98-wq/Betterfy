@@ -28,6 +28,7 @@
 //   5. Everything else.
 //
 // F2 adds a tier after the unfiled songs: members of small playlists.
+// M2 adds one before them: the last few a nearly-big-enough playlist needs.
 //
 // Inside every tier, most-listened artists first (profile.mjs byListening,
 // stable), so the weighting is the same one the tag-gap fetch uses.
@@ -48,6 +49,16 @@ export const FOCUS_MAX = 60;
 
 /** F2: a playlist with fewer heard members than this has all its members heard next. */
 export const SMALL_HEARD = 12;
+
+/**
+ * BUILD-8 M2: a playlist within this many heard members of SMALL_HEARD is
+ * "almost there": a few more heard tracks and it earns a sound of its own (and,
+ * for a mood or activity playlist, a chip, core/intrinsic/mood.mjs needs 12).
+ * Those few are heard before the unfiled liked songs, with NEAR_SPARE extra in
+ * case some cannot be found on Deezer. A few tracks per playlist, never more.
+ */
+export const NEAR_GAP = 6;
+export const NEAR_SPARE = 3;
 
 /** listeningWeights() gives the library floor at most this much per artist. */
 const LIBRARY_FLOOR_MAX = 1;
@@ -115,6 +126,19 @@ export function audioQueue(lib, { listening = null, filedIds = null, untaggedArt
   // 1. Being played.
   const played = t => names(t).some(n => active?.has?.(n) || (weights.get?.(n) ?? 0) > LIBRARY_FLOOR_MAX);
   if (take(ordered(all.filter(played)))) return out;
+
+  // 1b. M2, almost there: the few unheard members that take a playlist to
+  // SMALL_HEARD heard, ahead of the inbox, for the playlists closest to it.
+  if (leftovers) {
+    const near = [];
+    for (const p of playlists) {
+      const own = [];
+      for (const t of p.tracks ?? []) { const x = tracks.get(t?.id); if (x && !own.includes(x)) own.push(x); }
+      const got = own.filter(t => heard(t.id)).length, gap = SMALL_HEARD - got;
+      if (gap > 0 && gap <= NEAR_GAP) near.push(...spread(own.filter(t => !heard(t.id)), gap + NEAR_SPARE));
+    }
+    if (take(ordered(near))) return out;
+  }
 
   // 2. Unfiled liked songs.
   const filed = filedIds ? new Set(filedIds)

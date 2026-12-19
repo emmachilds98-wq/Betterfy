@@ -11,7 +11,7 @@
 <meta name="description" content="Find duplicates, catch misfiled tracks and empty your liked-songs backlog across a large Spotify library.">
 <!-- Read back over the network by the update check, to tell whether the copy in
      this browser is the one currently published. Keep the name and quoting. -->
-<meta name="bf-build" content="2026-12-18-1704">
+<meta name="bf-build" content="2026-12-19-0436">
 <!-- Matched to the page background rather than the accent, so the iOS status
      bar blends into the app instead of sitting on a coloured strip. Kept in
      sync with the chosen theme at runtime by applyTheme(). -->
@@ -2320,7 +2320,7 @@ main:focus{outline:none}
          that exists. -->
     <a href="?setup">Use your own Spotify app</a>
     <span class="dot">·</span>
-    <span class="mono">build 2026-12-18-1704</span>
+    <span class="mono">build 2026-12-19-0436</span>
   </p>
 
   <div class="feat">
@@ -2422,7 +2422,7 @@ main:focus{outline:none}
          and so invisible — until something calls setListen() with a ListenVM. -->
     <div class="listenslot" id="listenSlot"></div>
     <div class="railfoot">
-      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-18-1704</span>
+      <span class="mono" style="font-size:10.5px; color:var(--ink-3)">build 2026-12-19-0436</span>
     </div>
   </aside>
   <main id="main" tabindex="-1"></main>
@@ -2500,7 +2500,7 @@ main:focus{outline:none}
         <button class="uhhead" type="button" id="uh-about-h" data-uhtoggle="about" aria-expanded="false" aria-controls="uh-about-b">
           <span class="uht"><b>About &amp; updates</b><span class="uhs"></span></span><span class="chev" aria-hidden="true"></span></button>
         <div class="uhbody" id="uh-about-b" role="region" aria-labelledby="uh-about-h" hidden>
-          <p class="hint">Betterfy, build 2026-12-18-1704. <span id="sheetWho" class="mono"></span></p>
+          <p class="hint">Betterfy, build 2026-12-19-0436. <span id="sheetWho" class="mono"></span></p>
           <div class="rowbtns"><button class="b" id="btnUpdate" type="button" title="Check for a newer version of Betterfy">Check for updates</button></div>
           <!-- Re-sync used to be a ⟳ sitting next to ⬇ Check for updates, which read as "get the latest
                Betterfy". It is not: it re-reads every playlist from Spotify, hundreds of calls against a
@@ -7587,6 +7587,7 @@ function audioCard(v, p, esc, maestScoreText) {
     ${w.arms?.maest && maestScoreText ? `<p class="why eng-mt8" id="maestScore">${esc(maestScoreText(w))}</p>` : ''}
     ${w.nearChoice?.text ? `<p class="why eng-mt8" id="nearScore">${esc(w.nearChoice.text)}</p>` : ''}
     ${w.centresChoice?.text ? `<p class="why eng-mt8" id="centresScore">${esc(w.centresChoice.text)}</p>` : ''}
+    ${w.priorChoice?.text ? `<p class="why eng-mt8" id="priorScore">${esc(w.priorChoice.text)}</p>` : ''}
     ${identifyHTML(v.identify, p, esc)}
   </div>`;
 }
@@ -7658,7 +7659,7 @@ function summary({ ENG, LIB, maestScoreText, measureLines, TUNE, tuneBlock, hear
   if (!v || v.error) return '';
   const pc = x => x == null ? '—' : Math.round(x * 100) + '%';
   const lines = [
-    `Betterfy engine score — build 2026-12-18-1704`,
+    `Betterfy engine score — build 2026-12-19-0436`,
     `Library: ${LIB.playlists.length} playlists, ${(LIB.liked ?? []).length} liked songs`,
     r ? `Rung: ${r.name} — ${r.reason}` : null,
     r ? `Destinations ${r.destinations}, artists with neighbours ${r.artistsConnected}, in 2+ playlists ${pc(r.connectedShare)}` : null,
@@ -7911,6 +7912,15 @@ function splitsLine(w, nameOf = () => null) {
   return `Holds several sounds: ${shown.join('; ')}${s.length > 6 ? `; and ${s.length - 6} more` : ''}. Each could be split into one playlist per sound.`;
 }
 
+/** BUILD-8 S2: the small playlists that borrowed a sound, and from where. */
+function borrowedLine(w, nameOf = () => null) {
+  const b = w?.priorChoice?.borrowed ?? w?.arms?.prior?.borrowed ?? [];
+  if (!b.length) return null;
+  const from = f => (f === 'both' ? 'family and name' : f === 'name' ? 'its name' : 'its family');
+  const shown = b.slice(0, 6).map(x => `${nameOf(x.id) ?? 'a playlist'} (${x.members} heard, from ${from(x.from)})`);
+  return `Small playlists borrowing a sound: ${shown.join('; ')}${b.length > 6 ? `; and ${b.length - 6} more` : ''}.`;
+}
+
 /** Sound's part of the pasteable summary. Counts and rates only. */
 function audioLines(v, pc, maestScoreText, nameOf = () => null) {
   const w = v.mine?.withAudio;
@@ -7926,6 +7936,8 @@ function audioLines(v, pc, maestScoreText, nameOf = () => null) {
     ...(w.nearChoice?.text ? [w.nearChoice.text] : []),
     ...(w.centresChoice?.text ? [w.centresChoice.text] : []),
     ...(splitsLine(w, nameOf) ? [splitsLine(w, nameOf)] : []),
+    ...(w.priorChoice?.text ? [w.priorChoice.text] : []),
+    ...(borrowedLine(w, nameOf) ? [borrowedLine(w, nameOf)] : []),
     ...(v.identify?.scored ? [
       `Naming genres by sound (${v.identify.scored} filed tracks): genre ${pc(v.identify.genre)}, sub-genre ${pc(v.identify.specific)}; `
         + `model alone ${pc(v.identify.modelOnly.genre)} / ${pc(v.identify.modelOnly.specific)}; `
@@ -8292,7 +8304,7 @@ const actions = {
     c.render();
   },
 };
-return { bridgeVerdict, decisionHtml, familyLine, agreeText, audioCard, weakCard, weakBuckets, summary, fillLine, teachLine, onlineLine, situationLine, tempoRangeLine, ROUTE_NAMES, routeLines, blendVerdict, splitsLine, pastRunsCard, view, tuneCardHtml, actions };
+return { bridgeVerdict, decisionHtml, familyLine, agreeText, audioCard, weakCard, weakBuckets, summary, fillLine, teachLine, onlineLine, situationLine, tempoRangeLine, ROUTE_NAMES, routeLines, blendVerdict, splitsLine, borrowedLine, pastRunsCard, view, tuneCardHtml, actions };
 })();
 /* ---- web/screens/sources.mjs ---- */
 __mod["web/screens/sources.mjs"] = (function () {
@@ -10633,10 +10645,14 @@ function weakSheetHTML(c, id) {
   const pc = x => `${Math.round((x ?? 0) * 100)}%`;
   const merge = d.fix === 'merge' && d.partner
     ? `<div class="rowbtns"><button class="b sm p" data-act="wizmerge" data-a="${esc(id)}" data-b="${esc(d.partner)}">Merge with ${esc(weakName(c, d.partner))}…</button></div>` : '';
+  // S2: "add tracks" is something to do, not only something to read: a tap to the Fill section below.
+  const pl = c.LIB?.playlists?.find(x => x.id === id);
+  const go = d.fix === 'add' && pl && (pl.tracks?.length ?? 0) >= FILL_MIN && !c.isMirrorPlaylist?.(pl)
+    ? `<div class="rowbtns"><button class="b sm p" data-act="plfillgo">Find tracks for it</button></div>` : '';
   return `<section class="pls-sec" id="plweak"><h3>Help it learn this one</h3>
     <p class="hint">Offered in its top three for ${pc(d.inTop3)} of the ${d.n} tracks it was checked on${esc(weakWhen(c.weakSaved?.()?.at))}.${d.calls != null && d.top1 != null
       ? esc(` ${d.calls ? `When Betterfy names it first, it is right ${pc(d.precision)} of ${d.calls} times` : 'Betterfy never named it first'}; it finds ${pc(d.top1)} of its own tracks.`) : ''} ${esc(w.why)}</p>
-    <p class="hint"><b>${esc(w.fix)}</b></p>${merge}</section>`;
+    <p class="hint"><b>${esc(w.fix)}</b></p>${merge}${go}</section>`;
 }
 function weakListHTML(c) {
   const { esc } = c;
@@ -10661,7 +10677,9 @@ function weakListHTML(c) {
  * `bf_fill`; `bf_fill_force` = '1' is the owner's flag to show it anyway. */
 const FILL_BAR = 0.4;          // mirrors core/recommend/fill.mjs FILL.bar (test/fill-ui.test.mjs holds them equal)
 const FILL_SHOW = 10;
-const FILL_MIN = 10;
+// A playlist the engine can define at all (space.mjs MIN_DEFINITION_TRACKS) gets Fill: the small ones
+// are the ones that most need examples (BUILD-8 S2), and they borrow a sound until they have their own.
+const FILL_MIN = 5;
 const FILL = new Map();               // playlist id → { status, rows, err, for }
 let FILL_MODEL = null;                // { key, model }, one per library state
 let FILL_CHECK = null;                // null | 'working' | error text
@@ -11027,6 +11045,13 @@ const actions = {
   /** The sheet's DJ order: the same, in the first DJ-order mode. */
   pldj(c, el) { return plShuffle(c, el.dataset.pl, Object.keys(c.MIX_MODES)[0]); },
 
+  /** "Find tracks for it" on a weak playlist (S2): the sheet's Fill section, just below. */
+  plfillgo(c, el) {
+    const h = el.closest('.pls-body')?.querySelector('#plfill-h') ?? globalThis.document?.getElementById('plfill-h');
+    h?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    h?.closest('section')?.querySelector('button')?.focus?.({ preventScroll: true });
+  },
+
   /** Merge and split (F4): open the wizard on twins, or on a playlist's split. */
   wizmerge(c, el) { return wizardOpen(c, { kind: 'merge', a: el.dataset.a, b: el.dataset.b }); },
   wizsplit(c, el) { return wizardOpen(c, { kind: 'split', id: el.dataset.pl, src: el.dataset.src }); },
@@ -11201,7 +11226,7 @@ __mod["core/ontology/genres.mjs"] = (function () {
 // unknown candidate, so a gap here costs recall, never data.
 
 /** Bumped whenever a genre is added, removed, re-parented or re-aliased. */
-const GENRE_ONTOLOGY_VERSION = '3.1.0';
+const GENRE_ONTOLOGY_VERSION = '3.2.0';
 
 /** @typedef {{parent: string|null, aliases?: string[], related?: string[], contradicts?: string[]}} GenreNode */
 
@@ -11286,8 +11311,8 @@ const GENRES = {
   // flags any alias the two vocabularies disagree about.
   'downtempo': { parent: 'electronic', aliases: ['trip hop', 'trip-hop', 'triphop', 'lounge'], related: ['ambient', 'hip-hop'] },
   'idm': { parent: 'electronic', aliases: ['intelligent dance music', 'braindance', 'glitch'] },
-  'electro': { parent: 'electronic', aliases: ['electro funk', 'electrofunk', 'miami bass'], related: ['hip-hop', 'electro-house'] },
-  'synthwave': { parent: 'electronic', aliases: ['retrowave', 'outrun', 'darksynth'] },
+  'electro': { parent: 'electronic', aliases: ['electro funk', 'electrofunk', 'miami bass', 'electroclash'], related: ['hip-hop', 'electro-house'] },
+  'synthwave': { parent: 'electronic', aliases: ['retrowave', 'outrun', 'darksynth', 'vaporwave', 'future funk'] },
   'synth-pop': { parent: 'electronic', aliases: ['synthpop', 'new wave', 'electropop', 'electro pop'], related: ['pop'] },
   'eurodance': { parent: 'electronic', aliases: ['euro dance', 'euro house', 'hands up'] },
 
@@ -11314,7 +11339,7 @@ const GENRES = {
   'rock': { parent: null, aliases: ['rock music', 'classic rock'] },
   'indie-rock': { parent: 'rock', aliases: ['indie', 'indie music'] },
   'alternative-rock': { parent: 'rock', aliases: ['alternative', 'alt rock', 'alternative music'] },
-  'punk': { parent: 'rock', aliases: ['punk rock'] },
+  'punk': { parent: 'rock', aliases: ['punk rock', 'emo', 'emo rock', 'midwest emo', 'emocore'] },
   'pop-punk': { parent: 'punk', aliases: ['poppunk'] },
   'hardcore-punk': { parent: 'punk', aliases: ['post hardcore', 'post-hardcore'], contradicts: ['hardcore'] },
   'metal': { parent: 'rock', aliases: ['heavy metal'] },
@@ -11324,7 +11349,7 @@ const GENRES = {
   'psychedelic-rock': { parent: 'rock', aliases: ['psych rock', 'psychedelic'] },
   'shoegaze': { parent: 'rock', aliases: ['dream pop', 'dreampop'] },
   'post-rock': { parent: 'rock', aliases: ['postrock', 'math rock'] },
-  'britpop': { parent: 'rock', aliases: ['brit pop'], related: ['indie-rock'] },
+  'britpop': { parent: 'rock', aliases: ['brit pop', 'madchester', 'baggy'], related: ['indie-rock'] },
   'grunge': { parent: 'rock', aliases: [] },
   'garage-rock': { parent: 'rock', aliases: ['garage punk'], contradicts: ['uk-garage'] },
 
@@ -11339,11 +11364,16 @@ const GENRES = {
   'jazz-funk': { parent: 'jazz', aliases: ['jazz fusion', 'fusion'], related: ['funk'] },
   'nu-jazz': { parent: 'jazz', aliases: ['broken beat', 'acid jazz'], related: ['downtempo'] },
 
-  'reggae': { parent: null, aliases: ['roots reggae'] },
+  'reggae': { parent: null, aliases: ['roots reggae', 'soca', 'calypso'] },
   'dub': { parent: 'reggae', aliases: ['dub music'] },
-  'dancehall': { parent: 'reggae', aliases: ['ragga'] },
-  'afrobeats': { parent: null, aliases: ['afrobeat', 'afro beats', 'amapiano'] },
-  'latin': { parent: null, aliases: ['latin music', 'reggaeton', 'salsa', 'bossa nova'] },
+  'dancehall': { parent: 'reggae', aliases: ['ragga', 'bashment', 'dancehall reggae'] },
+  'afrobeats': { parent: null, aliases: ['afrobeat', 'afro beats', 'amapiano', 'afropop', 'afro pop', 'highlife'] },
+  // 3.2.0: names people give playlists that fell through to no genre at all, so a
+  // new account's "Bashment", "Highlife" or "Soca" playlist had no family and no
+  // sound to borrow (S2). Aliases only, the same places the ear's Discogs styles
+  // already land (audio-vocab.mjs: Emo → punk, Highlife → afrobeats, Soca → Reggae's
+  // parent), so the CLAP prompt table needs no new genre.
+  'latin': { parent: null, aliases: ['latin music', 'reggaeton', 'salsa', 'bossa nova', 'cumbia', 'dembow', 'bachata', 'merengue', 'latin pop', 'urbano latino'] },
 
   'folk': { parent: null, aliases: ['folk music', 'singer songwriter', 'singer-songwriter'] },
   'country': { parent: null, aliases: ['country music', 'americana'] },
@@ -11967,6 +11997,42 @@ function playlistConcepts(name) {
 }
 
 /**
+ * The genres a playlist's name names. playlistConcepts first (whole name, or
+ * its "&" / "/" parts); failing that, every phrase of up to four words, longest
+ * first, so "Dancehall Emma" or "Late Night House" still find their genre.
+ */
+function namedGenres(name) {
+  const direct = playlistConcepts(name);
+  // A name in parts ("Dancehall & Early Jungle alarms") whose other parts did
+  // not resolve whole: each such part is read phrase by phrase too, so the
+  // second genre is not lost to the words around it.
+  const parts = String(name ?? '').split(/\s*(?:&|\+|\/|,|\||\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
+  if (direct.length && parts.length > 1) {
+    const out = [...direct];
+    for (const part of parts) if (!playlistConcepts(part).length) for (const c of phrasesIn(part)) if (!out.includes(c)) out.push(c);
+    return out;
+  }
+  if (direct.length) return direct;
+  return phrasesIn(name);
+}
+
+/** Every genre named by a phrase of up to four words, longest first. */
+function phrasesIn(name) {
+  const words = String(name ?? '').split(/[\s/|,+]+/).filter(Boolean);
+  const out = [], used = new Set();
+  for (let len = Math.min(4, words.length); len >= 1; len--)
+    for (let i = 0; i + len <= words.length; i++) {
+      if ([...Array(len).keys()].some(k => used.has(i + k))) continue;
+      const r = resolveConcept(words.slice(i, i + len).join(' '));
+      if (r?.facet === 'genre' && r.concept) {
+        if (!out.includes(r.concept)) out.push(r.concept);
+        for (let k = 0; k < len; k++) used.add(i + k);
+      }
+    }
+  return out;
+}
+
+/**
  * Which genre playlists each track is in, and what each playlist's name says.
  * Only `targets` (the genre playlists) count; mirrors are left out.
  * @returns {{ playlists: Map<string, {name: string, concepts: string[]}>, of: Map<string, string[]> }}
@@ -11977,7 +12043,9 @@ function genreMembership(lib, { targets = null, isMirror = null } = {}) {
   const playlists = new Map(), of = new Map();
   for (const p of lib?.playlists ?? []) {
     if (!p?.id || mirror(p) || (allowed && !allowed.has(p.id))) continue;
-    playlists.set(p.id, { name: p.name ?? p.id, concepts: playlistConcepts(p.name) });
+    // Names read in parts and phrase by phrase ("Jungle Alarms", "Dancehall & Early Jungle alarms"):
+    // a playlist whose name the whole-name reading missed still says its genre to identify().
+    playlists.set(p.id, { name: p.name ?? p.id, concepts: namedGenres(p.name) });
     for (const t of p.tracks ?? []) {
       if (!t?.id) continue;
       const list = of.get(t.id) ?? [];
@@ -12175,11 +12243,11 @@ const TEMPO_UNKNOWN_TEXT = Object.freeze({
   'octave': 'Could be half or double: file it to a playlist and it will settle',
   'unsure': 'A pulse, but the reading isn\u2019t reliable enough to show',
 });
-return { MATCH_VERSION, MIX_TOLERANCE, MIX_MIN_CONF, KEY_MIN_CONF, KEY_RANK_BONUS, keyOfRecord, keyFit, nearest, playlistConcepts, genreMembership, filedNeighbours, DEEZER_BPM_TOL, deezerBpmOf, deezerAgreement, tempoOf, tempoRelation, mixesWith, BPM_MIN_CONF, BPM_NO_BEAT_CONF, foldIntoRange, displayTempo, tempoShown, TEMPO_UNKNOWN_TEXT };
+return { MATCH_VERSION, MIX_TOLERANCE, MIX_MIN_CONF, KEY_MIN_CONF, KEY_RANK_BONUS, keyOfRecord, keyFit, nearest, playlistConcepts, namedGenres, genreMembership, filedNeighbours, DEEZER_BPM_TOL, deezerBpmOf, deezerAgreement, tempoOf, tempoRelation, mixesWith, BPM_MIN_CONF, BPM_NO_BEAT_CONF, foldIntoRange, displayTempo, tempoShown, TEMPO_UNKNOWN_TEXT };
 })();
 /* ---- web/screens/shuffle.mjs ---- */
 __mod["web/screens/shuffle.mjs"] = (function () {
-const { tempoShown, playlistConcepts } = __mod["core/audio/match.mjs"];
+const { tempoShown, namedGenres } = __mod["core/audio/match.mjs"];
 /* The Shuffle screen (docs/archive/BUILD-5-PLAN.md A4): view and actions only. The spacing, DJ-order and
  * All Songs mirror code stays classic in web/app/shuffle-engine.js; ctx comes from SCREEN_CTX.shuffle. */
 const mixPct = x => `${Math.round(x * 100)}%`;
@@ -12190,7 +12258,7 @@ function mixBpmOf(index, id, ctx = {}) {
   return t.state === 'sure' ? Math.round(t.bpm) : null;
 }
 /** The genre ctx a playlist's name gives its rows (so 87 reads 174 in a Drum & Bass playlist). */
-const mixTempoCtx = p => ({ genres: playlistConcepts(p?.name) });
+const mixTempoCtx = p => ({ genres: namedGenres(p?.name) });
 /** The energy along the mix as a row of bars; only once energy labels have been checked. */
 function mixEnergyHTML(energy, { labelsShownNow, esc }) {
   const shown = labelsShownNow();
@@ -13773,7 +13841,7 @@ const autoConnectDue = () => standalone()
  * signed in. The build stamp is baked into a meta tag at build time; the check
  * re-fetches the page over the network and compares the two stamps. */
 
-const BUILD = '2026-12-18-1704';
+const BUILD = '2026-12-19-0436';
 
 async function publishedBuild() {
   // Cache-busted *and* no-store: this has to be what the server holds right
@@ -14111,7 +14179,7 @@ const NET_TRIES = 3;         // a dropped, hung or 5xx call is just asked again
 async function fetchTags() {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetchDeadline('tags.json?v=2026-12-18-1704', {}, 45000);
+      const r = await fetchDeadline('tags.json?v=2026-12-19-0436', {}, 45000);
       if (!r.ok) throw new Error(String(r.status));
       return await r.json();
     } catch {
@@ -14678,7 +14746,7 @@ async function syncLibrary(force, onProgress, onPartial) {
  * the listener has saved.
  *
  * Every name the ontology knows a genre by (core/playlists/genre-words.mjs). */
-const GENRE_WORDS = new Set(["2 step","acid","acid house","acid jazz","acid techno","afro beats","afro house","afro tech","afrobeat","afrobeats","alt rock","alternative","alternative hip hop","alternative music","alternative rock","amapiano","ambient","ambient music","americana","baltimore club","bass","bass house","bass music","basshouse","bassline","bassline house","big beat","big room","big room house","bigbeat","black metal","blues","blues music","bmore club","boogie","boom bap","boombap","bossa nova","braindance","brazilian phonk","break beat","breakbeat","breakcore","breaks","brit pop","british hip hop","britpop","broken beat","brostep","chicago juke","chill phonk","classic house","classic rock","classical","classical music","cloud phonk","conscious hip hop","contemporary classical","contemporary r and b","country","country music","dance","dance music","dance pop","dancefloor drum and bass","dancehall","dancepop","dark ambient","darksynth","death metal","deep drum and bass","deep house","detroit techno","disco","disco house","donk","downtempo","dream pop","dreampop","drift phonk","drill","drone","drum and bass","drum and bass rollers","drum n' bass","dub","dub music","dub techno","dubstep","dubtechno","east coast hip hop","edm","electro","electro dance","electro funk","electro house","electro pop","electrofunk","electronic","electronic music","electronica","electropop","epic trance","euro dance","euro house","eurodance","film score","filter house","folk","folk music","footwork","footwork juke","french house","funk","funk music","future bass","future garage","futuregarage","g funk","gabba","gabber","gangsta rap","garage","garage house","garage punk","garage rock","glitch","goa trance","golden age hip hop","gqom","grime","grunge","halftime","hands up","happy hardcore","hard house","hard nrg","hard techno","hard trance","hardcore","hardcore punk","hardcore techno","hardjump","hardstyle","heavy metal","hip hop","house","house music","hyperpop","idm","indie","indie music","indie pop","indie rock","indiepop","industrial techno","intelligent dance music","italo disco","jazz","jazz funk","jazz fusion","jazz music","jazz rap","jersey club","jerseyclub","juke","jump up","jumpstyle","jungle","jungle techno","k pop","kpop","latin","latin music","liquid drum and bass","lo fi","lo fi hip hop","lofi hip hop","mainstream pop","makina","math rock","melodic house","melodic house and techno","memphis phonk","metal","metalcore","miami bass","micro house","microhouse","minimal","minimal house","minimal tech","minimal techno","motown","neo soul","neoclassical","neosoul","neurofunk","new jersey sound","new wave","northern soul","nrg","nu disco","nu jazz","nu skool breaks","old school","old school hip hop","old school rap","old skool rave","orchestral","organic house","ost","outrun","p funk","phonk","phonk house","pop","pop music","pop punk","poppunk","post hardcore","post rock","postrock","prog house","progressive breaks","progressive house","progressive trance","psych rock","psychedelic","psychedelic rock","psytrance","pumping house","punk","punk rock","r and b","ragga","ragga jungle","randb","rap","rap music","rave","rawstyle","real phonk","reggae","reggaeton","retrowave","rhythm and blues","riddim","rock","rock music","rollers","roots reggae","salsa","shoegaze","singer songwriter","soul","soul music","soulful house","soundtrack","speed garage","synth pop","synthwave","tech house","techno","techno music","techstep","trance","trance music","trap","trap music","trip hop","uk bass","uk breaks","uk drill","uk funky","uk garage","uk hip hop","uk rap","underground hip hop","uplifting trance","video game music","vocal house","west coast hip hop"]);
+const GENRE_WORDS = new Set(["2 step","acid","acid house","acid jazz","acid techno","afro beats","afro house","afro pop","afro tech","afrobeat","afrobeats","afropop","alt rock","alternative","alternative hip hop","alternative music","alternative rock","amapiano","ambient","ambient music","americana","bachata","baggy","baltimore club","bashment","bass","bass house","bass music","basshouse","bassline","bassline house","big beat","big room","big room house","bigbeat","black metal","blues","blues music","bmore club","boogie","boom bap","boombap","bossa nova","braindance","brazilian phonk","break beat","breakbeat","breakcore","breaks","brit pop","british hip hop","britpop","broken beat","brostep","calypso","chicago juke","chill phonk","classic house","classic rock","classical","classical music","cloud phonk","conscious hip hop","contemporary classical","contemporary r and b","country","country music","cumbia","dance","dance music","dance pop","dancefloor drum and bass","dancehall","dancehall reggae","dancepop","dark ambient","darksynth","death metal","deep drum and bass","deep house","dembow","detroit techno","disco","disco house","donk","downtempo","dream pop","dreampop","drift phonk","drill","drone","drum and bass","drum and bass rollers","drum n' bass","dub","dub music","dub techno","dubstep","dubtechno","east coast hip hop","edm","electro","electro dance","electro funk","electro house","electro pop","electroclash","electrofunk","electronic","electronic music","electronica","electropop","emo","emo rock","emocore","epic trance","euro dance","euro house","eurodance","film score","filter house","folk","folk music","footwork","footwork juke","french house","funk","funk music","future bass","future funk","future garage","futuregarage","g funk","gabba","gabber","gangsta rap","garage","garage house","garage punk","garage rock","glitch","goa trance","golden age hip hop","gqom","grime","grunge","halftime","hands up","happy hardcore","hard house","hard nrg","hard techno","hard trance","hardcore","hardcore punk","hardcore techno","hardjump","hardstyle","heavy metal","highlife","hip hop","house","house music","hyperpop","idm","indie","indie music","indie pop","indie rock","indiepop","industrial techno","intelligent dance music","italo disco","jazz","jazz funk","jazz fusion","jazz music","jazz rap","jersey club","jerseyclub","juke","jump up","jumpstyle","jungle","jungle techno","k pop","kpop","latin","latin music","latin pop","liquid drum and bass","lo fi","lo fi hip hop","lofi hip hop","madchester","mainstream pop","makina","math rock","melodic house","melodic house and techno","memphis phonk","merengue","metal","metalcore","miami bass","micro house","microhouse","midwest emo","minimal","minimal house","minimal tech","minimal techno","motown","neo soul","neoclassical","neosoul","neurofunk","new jersey sound","new wave","northern soul","nrg","nu disco","nu jazz","nu skool breaks","old school","old school hip hop","old school rap","old skool rave","orchestral","organic house","ost","outrun","p funk","phonk","phonk house","pop","pop music","pop punk","poppunk","post hardcore","post rock","postrock","prog house","progressive breaks","progressive house","progressive trance","psych rock","psychedelic","psychedelic rock","psytrance","pumping house","punk","punk rock","r and b","ragga","ragga jungle","randb","rap","rap music","rave","rawstyle","real phonk","reggae","reggaeton","retrowave","rhythm and blues","riddim","rock","rock music","rollers","roots reggae","salsa","shoegaze","singer songwriter","soca","soul","soul music","soulful house","soundtrack","speed garage","synth pop","synthwave","tech house","techno","techno music","techstep","trance","trance music","trap","trap music","trip hop","uk bass","uk breaks","uk drill","uk funky","uk garage","uk hip hop","uk rap","underground hip hop","uplifting trance","urbano latino","vaporwave","video game music","vocal house","west coast hip hop"]);
 
 function classify(lib, tags = null, now = Date.now()) {
   const cfg = classifyAxes(lib, { tags, now, genreWords: GENRE_WORDS, isMirror: isMirrorPlaylist });
@@ -15033,7 +15101,7 @@ function reportsWorker() {
   if (REPORTS_WORKER !== null) return REPORTS_WORKER;
   try {
     if (typeof Worker !== 'function') return REPORTS_WORKER = false;
-    const w = new Worker('reports-worker.js?v=2026-12-18-1704');
+    const w = new Worker('reports-worker.js?v=2026-12-19-0436');
     w.onmessage = e => {
       const wait = REPORTS_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19359,7 +19427,7 @@ function engineLoad() {
   return ENGINE_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyIntrinsic) return ok(true);
     const s = document.createElement('script');
-    s.src = 'engine.js?v=2026-12-18-1704';
+    s.src = 'engine.js?v=2026-12-19-0436';
     s.onload = () => globalThis.BetterfyIntrinsic ? ok(true)
       : bad(new Error('engine.js loaded but defined nothing'));
     s.onerror = () => { ENGINE_JS = null; bad(new Error('could not fetch engine.js')); };
@@ -19381,7 +19449,7 @@ function engineWorker() {
   if (ENGINE_WORKER !== null) return ENGINE_WORKER;
   try {
     if (typeof Worker !== 'function') return ENGINE_WORKER = false;
-    const w = new Worker('engine-worker.js?v=2026-12-18-1704');
+    const w = new Worker('engine-worker.js?v=2026-12-19-0436');
     w.onmessage = e => {
       const wait = ENGINE_WAIT.get(e.data?.id);
       if (!wait) return;
@@ -19675,8 +19743,14 @@ async function engineCalibrate(v) {
   const centresOk = choice?.ear === 'effnet' && mine.withAudio?.centresChoice?.use === true;
   const centres = centresOk && (!nearOk || (mine.withAudio.arms?.centres?.top1 ?? 0) >= (mine.withAudio.arms?.near?.top1 ?? 0));
   const near = nearOk && !centres;
+  // Small playlists borrowing a sound (S2) touch only playlists under a dozen heard members, so they go with either.
+  const prior = choice?.ear === 'effnet' && mine.withAudio?.priorChoice?.use === true;
+  // Until a run can judge it (too few held-out tracks in small playlists, or no arm), it stays on (maest-run.mjs priorInUse).
+  const priorDefault = !prior && choice?.ear === 'effnet'
+    && ['UNDECIDED', 'NO_ARM', 'NO_SMALL'].includes(mine.withAudio?.priorChoice?.reason ?? 'NO_ARM');
   const soundChoice = choice ? { ear: choice.ear, reason: choice.reason, gate: choice.gate ?? null,
-                                 ...(near ? { near: true } : {}), ...(centres ? { centres: true } : {}) } : null;
+                                 ...(near ? { near: true } : {}), ...(centres ? { centres: true } : {}),
+                                 ...(prior ? { prior: true } : {}), ...(priorDefault ? { priorDefault: true } : {}) } : null;
   // Calibrated on the engine that will place: the chosen ear, or the first ear with its nearest tracks.
   const soundRows = choice && choice.ear !== 'effnet' ? mine.withAudio.arms?.[choice.ear]?.rows
     : centres ? mine.withAudio.arms?.centres?.rows : near ? mine.withAudio.arms?.near?.rows : mine.withAudio?.rows;
@@ -20191,7 +20265,7 @@ function audioLoad() {
   return AUDIO_JS ??= new Promise((ok, bad) => {
     if (globalThis.BetterfyAudio) return ok(true);
     const s = document.createElement('script');
-    s.src = 'audio.js?v=2026-12-18-1704';
+    s.src = 'audio.js?v=2026-12-19-0436';
     s.onload = () => globalThis.BetterfyAudio ? ok(true) : bad(new Error('audio.js loaded but defined nothing'));
     s.onerror = () => bad(new Error('could not fetch audio.js'));
     document.head.appendChild(s);
@@ -20245,7 +20319,7 @@ let AUDIO_EARS = null;
 function audioEars() {
   return AUDIO_EARS ??= (async () => {
     const A = BetterfyAudio;
-    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-18-1704', { type: 'module' });
+    AUDIO.worker = new Worker('audio-worker.js?v=2026-12-19-0436', { type: 'module' });
     const w = A.createWorkerEar(AUDIO.worker, { modelUrl: audioModelUrl(AUDIO_MODEL_FILE), ortBase: ORT_BASE,
       headUrls: Object.fromEntries(Object.entries(AUDIO_HEAD_FILES).map(([k, f]) => [k, audioModelUrl(f)])) });
     AUDIO.wear = w; // CLAP (WP-C2) loads into this same Worker
@@ -20416,11 +20490,15 @@ const engineAudioIn = audio => {
   const ear = audio ? engineEar(audio) : 'effnet';
   // Nearest tracks (ENGINE-REVIEW layer 1): only once a Score run chose them.
   // Several sounds per big mixed playlist (BUILD-8 B1): likewise, only once a Score run chose it.
+  // Small playlists borrowing their family's or name's sound (BUILD-8 S2): likewise, and with either.
+  const prior = ear === 'effnet' && audio && globalThis.BetterfyAudio?.priorInUse?.(ENG.calib?.soundChoice ?? null, ear)
+    ? { prior: BetterfyAudio.PRIOR_SETTING } : {};
   if (ear === 'effnet' && audio && globalThis.BetterfyAudio?.centresInUse?.(ENG.calib?.soundChoice ?? null, ear))
-    return { ...base, centres: BetterfyAudio.CENTRES_SETTING };
+    return { ...base, ...prior, centres: BetterfyAudio.CENTRES_SETTING };
   if (ear === 'effnet' && audio && globalThis.BetterfyAudio?.nearInUse?.(ENG.calib?.soundChoice ?? null, ear))
-    return { ...base, near: BetterfyAudio.NEAR_SETTING };
-  return ear === 'effnet' ? base : { ...base, ear };
+    return { ...base, ...prior, near: BetterfyAudio.NEAR_SETTING };
+  if (!audio) return base;
+  return ear === 'effnet' ? { ...base, ...prior } : { ...base, ear };
 };
 /** Which ear places tracks: the first, unless a Score run chose a second ear. */
 const engineEar = audio => (globalThis.BetterfyAudio?.chosenEar ? BetterfyAudio.chosenEar(ENG.calib?.soundChoice ?? null, audio) : 'effnet');
@@ -21647,7 +21725,7 @@ async function maestStart({ quiet = false } = {}) {
     fetchPreview: url => A.fetchPreview(url, { fetch: (u, init) => fetch(u, init) }),
     decode: buf => A.decodeTo16k(buf),
     loadMaest: async () => {
-      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-18-1704', { type: 'module' }),
+      const w = A.createWorkerMaest(new Worker('maest-worker.js?v=2026-12-19-0436', { type: 'module' }),
         { modelUrl: audioModelUrl(A.MAEST_FILE), ortBase: ORT_BASE });
       try { await w.ready; } catch (e) { w.release(); throw e; }
       return w;

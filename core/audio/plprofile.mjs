@@ -21,7 +21,7 @@
 // device, nothing is pooled across accounts. With no records, nothing at all.
 
 import { identify, genreLevel, TEMPO_CONF } from './identify.mjs';
-import { nearest, genreMembership, playlistConcepts } from './match.mjs';
+import { nearest, genreMembership, namedGenres } from './match.mjs';
 import { tempoRangeOf } from '../ontology/tempo.mjs';
 import { audioIndex } from '../intrinsic/audio.mjs';
 import { tempoRange } from '../intrinsic/tempo.mjs';
@@ -202,7 +202,7 @@ export function createProfiler(lib, records, { index = null, targets = null, isM
       out.bpm = [Math.round(quantile(bpms, 0.1)), Math.round(quantile(bpms, 0.9))];
     }
     // T2: at the octave the playlist's own genre is played at, when its name says one.
-    const gRange = playlistConcepts(p.name).map(tempoRangeOf).find(Boolean) ?? null;
+    const gRange = namedGenres(p.name).map(tempoRangeOf).find(Boolean) ?? null;
     const settle = r => {
       if (!r || !gRange) return r;
       const mid = (r[0] + r[1]) / 2;
@@ -226,7 +226,7 @@ export function createProfiler(lib, records, { index = null, targets = null, isM
     const sa = a.n / identified, sb = b.n / identified;
     if (sb < SPLIT_MIN_SHARE || b.n < SPLIT_MIN_TRACKS || sa + sb < SPLIT_MIN_PAIR) return null;
     // Named for both on purpose: a mix, not a mistake.
-    const says = new Set(playlistConcepts(p.name).map(genreLevel).filter(Boolean));
+    const says = new Set(namedGenres(p.name).map(genreLevel).filter(Boolean));
     if (says.has(a.slug) && says.has(b.slug)) return null;
     const sep = separation(a.ids, b.ids, idx);
     if (!sep || sep.sep < SPLIT_MIN_SEP || sep.clean < SPLIT_MIN_CLEAN) return null;

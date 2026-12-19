@@ -99,6 +99,42 @@ export function playlistConcepts(name) {
 }
 
 /**
+ * The genres a playlist's name names. playlistConcepts first (whole name, or
+ * its "&" / "/" parts); failing that, every phrase of up to four words, longest
+ * first, so "Dancehall Emma" or "Late Night House" still find their genre.
+ */
+export function namedGenres(name) {
+  const direct = playlistConcepts(name);
+  // A name in parts ("Dancehall & Early Jungle alarms") whose other parts did
+  // not resolve whole: each such part is read phrase by phrase too, so the
+  // second genre is not lost to the words around it.
+  const parts = String(name ?? '').split(/\s*(?:&|\+|\/|,|\||\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
+  if (direct.length && parts.length > 1) {
+    const out = [...direct];
+    for (const part of parts) if (!playlistConcepts(part).length) for (const c of phrasesIn(part)) if (!out.includes(c)) out.push(c);
+    return out;
+  }
+  if (direct.length) return direct;
+  return phrasesIn(name);
+}
+
+/** Every genre named by a phrase of up to four words, longest first. */
+function phrasesIn(name) {
+  const words = String(name ?? '').split(/[\s/|,+]+/).filter(Boolean);
+  const out = [], used = new Set();
+  for (let len = Math.min(4, words.length); len >= 1; len--)
+    for (let i = 0; i + len <= words.length; i++) {
+      if ([...Array(len).keys()].some(k => used.has(i + k))) continue;
+      const r = resolveConcept(words.slice(i, i + len).join(' '));
+      if (r?.facet === 'genre' && r.concept) {
+        if (!out.includes(r.concept)) out.push(r.concept);
+        for (let k = 0; k < len; k++) used.add(i + k);
+      }
+    }
+  return out;
+}
+
+/**
  * Which genre playlists each track is in, and what each playlist's name says.
  * Only `targets` (the genre playlists) count; mirrors are left out.
  * @returns {{ playlists: Map<string, {name: string, concepts: string[]}>, of: Map<string, string[]> }}
@@ -109,7 +145,9 @@ export function genreMembership(lib, { targets = null, isMirror = null } = {}) {
   const playlists = new Map(), of = new Map();
   for (const p of lib?.playlists ?? []) {
     if (!p?.id || mirror(p) || (allowed && !allowed.has(p.id))) continue;
-    playlists.set(p.id, { name: p.name ?? p.id, concepts: playlistConcepts(p.name) });
+    // Names read in parts and phrase by phrase ("Jungle Alarms", "Dancehall & Early Jungle alarms"):
+    // a playlist whose name the whole-name reading missed still says its genre to identify().
+    playlists.set(p.id, { name: p.name ?? p.id, concepts: namedGenres(p.name) });
     for (const t of p.tracks ?? []) {
       if (!t?.id) continue;
       const list = of.get(t.id) ?? [];

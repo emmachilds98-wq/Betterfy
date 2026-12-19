@@ -21,6 +21,7 @@ import { bonusIndex, bonusProfileOf, bonusScores } from './bonus-rekordbox.mjs';
 import { bridgeIndex, artistHomes, bridgeScores } from './bridge.mjs';
 import { audioIndex, buildAudioProfiles, audioScores } from './audio.mjs';
 import { trainLearner } from './audio-learn.mjs';
+import { playlistFamilies, conceptsIn } from './family.mjs';
 import { tempoOf, tempoRelation, MIX_MIN_CONF } from '../audio/match.mjs';
 import { profileTempoRange, tempoPenalty } from './tempo.mjs';
 
@@ -285,7 +286,10 @@ function audioLayer(audio, destinations, skip) {
   // `near` (nearest members, ENGINE-REVIEW layer 1): only once a Score run picked it.
   const layer = buildAudioProfiles(destinations, index, { skip, ...(opts.near ? { near: opts.near } : {}),
     // `centres` (several sounds per playlist, BUILD-8 B1): only once a Score run picked it.
-    ...(opts.centres ? { centres: opts.centres } : {}) });
+    ...(opts.centres ? { centres: opts.centres } : {}),
+    // `prior` (small playlists borrow their family's sound, BUILD-8 S2): only once a Score run picked it.
+    ...(opts.prior ? { prior: { ...opts.prior, families: playlistFamilies(destinations),
+                                named: new Map([...destinations.values()].map(d => [d.id, conceptsIn(d.name)])) } } : {}) });
   // Which ear the index holds (WP-C1), so hearMore adds rows from the same
   // ear. Only set for a second ear: a first-ear layer is key for key as before.
   if (opts.ear && opts.ear !== 'effnet') layer.ear = opts.ear;

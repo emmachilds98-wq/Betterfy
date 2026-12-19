@@ -80,7 +80,8 @@ function engineOutputs(extra = {}) {
 }
 
 const sha = s => createHash('sha256').update(s).digest('hex');
-const PINNED = '358c68c16ffc545290d37505e3d24e360d4089e127a59df30f0e4a19bf42f955';
+// genres@3.2.0 (playlist-name aliases): outputs unchanged except the ontology version they carry.
+const PINNED = 'dc8d89a3ed5e076f75ee4ddcdf04e0e27c87e0237070bfdb0203c9ca68e3635f';
 
 test('BYTE-IDENTICAL: with no audio, engine outputs on the existing fixtures are unchanged', () => {
   const json = engineOutputs();

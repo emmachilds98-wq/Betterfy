@@ -383,7 +383,7 @@ __mod["core/ontology/genres.mjs"] = (function () {
 // unknown candidate, so a gap here costs recall, never data.
 
 /** Bumped whenever a genre is added, removed, re-parented or re-aliased. */
-const GENRE_ONTOLOGY_VERSION = '3.1.0';
+const GENRE_ONTOLOGY_VERSION = '3.2.0';
 
 /** @typedef {{parent: string|null, aliases?: string[], related?: string[], contradicts?: string[]}} GenreNode */
 
@@ -468,8 +468,8 @@ const GENRES = {
   // flags any alias the two vocabularies disagree about.
   'downtempo': { parent: 'electronic', aliases: ['trip hop', 'trip-hop', 'triphop', 'lounge'], related: ['ambient', 'hip-hop'] },
   'idm': { parent: 'electronic', aliases: ['intelligent dance music', 'braindance', 'glitch'] },
-  'electro': { parent: 'electronic', aliases: ['electro funk', 'electrofunk', 'miami bass'], related: ['hip-hop', 'electro-house'] },
-  'synthwave': { parent: 'electronic', aliases: ['retrowave', 'outrun', 'darksynth'] },
+  'electro': { parent: 'electronic', aliases: ['electro funk', 'electrofunk', 'miami bass', 'electroclash'], related: ['hip-hop', 'electro-house'] },
+  'synthwave': { parent: 'electronic', aliases: ['retrowave', 'outrun', 'darksynth', 'vaporwave', 'future funk'] },
   'synth-pop': { parent: 'electronic', aliases: ['synthpop', 'new wave', 'electropop', 'electro pop'], related: ['pop'] },
   'eurodance': { parent: 'electronic', aliases: ['euro dance', 'euro house', 'hands up'] },
 
@@ -496,7 +496,7 @@ const GENRES = {
   'rock': { parent: null, aliases: ['rock music', 'classic rock'] },
   'indie-rock': { parent: 'rock', aliases: ['indie', 'indie music'] },
   'alternative-rock': { parent: 'rock', aliases: ['alternative', 'alt rock', 'alternative music'] },
-  'punk': { parent: 'rock', aliases: ['punk rock'] },
+  'punk': { parent: 'rock', aliases: ['punk rock', 'emo', 'emo rock', 'midwest emo', 'emocore'] },
   'pop-punk': { parent: 'punk', aliases: ['poppunk'] },
   'hardcore-punk': { parent: 'punk', aliases: ['post hardcore', 'post-hardcore'], contradicts: ['hardcore'] },
   'metal': { parent: 'rock', aliases: ['heavy metal'] },
@@ -506,7 +506,7 @@ const GENRES = {
   'psychedelic-rock': { parent: 'rock', aliases: ['psych rock', 'psychedelic'] },
   'shoegaze': { parent: 'rock', aliases: ['dream pop', 'dreampop'] },
   'post-rock': { parent: 'rock', aliases: ['postrock', 'math rock'] },
-  'britpop': { parent: 'rock', aliases: ['brit pop'], related: ['indie-rock'] },
+  'britpop': { parent: 'rock', aliases: ['brit pop', 'madchester', 'baggy'], related: ['indie-rock'] },
   'grunge': { parent: 'rock', aliases: [] },
   'garage-rock': { parent: 'rock', aliases: ['garage punk'], contradicts: ['uk-garage'] },
 
@@ -521,11 +521,16 @@ const GENRES = {
   'jazz-funk': { parent: 'jazz', aliases: ['jazz fusion', 'fusion'], related: ['funk'] },
   'nu-jazz': { parent: 'jazz', aliases: ['broken beat', 'acid jazz'], related: ['downtempo'] },
 
-  'reggae': { parent: null, aliases: ['roots reggae'] },
+  'reggae': { parent: null, aliases: ['roots reggae', 'soca', 'calypso'] },
   'dub': { parent: 'reggae', aliases: ['dub music'] },
-  'dancehall': { parent: 'reggae', aliases: ['ragga'] },
-  'afrobeats': { parent: null, aliases: ['afrobeat', 'afro beats', 'amapiano'] },
-  'latin': { parent: null, aliases: ['latin music', 'reggaeton', 'salsa', 'bossa nova'] },
+  'dancehall': { parent: 'reggae', aliases: ['ragga', 'bashment', 'dancehall reggae'] },
+  'afrobeats': { parent: null, aliases: ['afrobeat', 'afro beats', 'amapiano', 'afropop', 'afro pop', 'highlife'] },
+  // 3.2.0: names people give playlists that fell through to no genre at all, so a
+  // new account's "Bashment", "Highlife" or "Soca" playlist had no family and no
+  // sound to borrow (S2). Aliases only, the same places the ear's Discogs styles
+  // already land (audio-vocab.mjs: Emo → punk, Highlife → afrobeats, Soca → Reggae's
+  // parent), so the CLAP prompt table needs no new genre.
+  'latin': { parent: null, aliases: ['latin music', 'reggaeton', 'salsa', 'bossa nova', 'cumbia', 'dembow', 'bachata', 'merengue', 'latin pop', 'urbano latino'] },
 
   'folk': { parent: null, aliases: ['folk music', 'singer songwriter', 'singer-songwriter'] },
   'country': { parent: null, aliases: ['country music', 'americana'] },
@@ -2956,9 +2961,517 @@ function fromBase64(str) {
 }
 return { RECORD_VERSION, MIN_RECORD_VERSION, MODEL, N_STYLES, EMB_DIM, TOP_STYLES, SECTION_TOP, MAEST_MODEL, MAEST_DIM, MAEST_N_STYLES, CLAP_MODEL, CLAP_DIM, EARS, MISS, CACHEABLE_MISS, MISS_TTL_MS, packEmbedding, unpackEmbedding, makeRecord, makeEar, withEar, earCurrent, makeMiss, isCurrent, validRecord };
 })();
+/* ---- core/sources/audio-vocab.mjs ---- */
+__mod["core/sources/audio-vocab.mjs"] = (function () {
+// The audio model's style vocabulary, mapped once to the ontology (WP-V1).
+//
+// Discogs-EffNet outputs 400 fixed "Genre---Style" labels, the same for every
+// listener, so they map through a reviewed static table rather than through
+// resolveConcept() at runtime (docs/AUDIO-ANALYSIS-PLAN.md §4.2). Two reasons:
+//   - resolveConcept() gets some of them wrong in ways only a person catches
+//     (Rock---Hardcore is hardcore punk, not rave hardcore; Reggae---Lovers
+//     Rock is reggae, not rock; Electronic---Hi NRG is disco, not hard NRG).
+//   - an unmapped label must never reach unknownConcepts(), or every
+//     listener's review queue fills with the same 200 model labels.
+//
+// The labels are HINTS AND NAMES, not verdicts. Phase 0 measured them at 29%
+// top-1 on scene genres (§0); placement learned from the account's own
+// playlists is what decides. This table is for naming proposals and for v3
+// evidence at a discount.
+//
+// How the table was made: seeded from resolveConcept() on the style name
+// (203/400 resolved), then every row reviewed by hand. `null` is explicit:
+// no ontology concept fits, so the label falls back to its parent genre
+// (PARENT_MAP) at FALLBACK_RELIABILITY, the same discount discogs.mjs gives
+// Discogs' coarse genre field. Parents that are not music (Non-Music,
+// Children's) or have no concept (Brass & Military) fall back to nothing.
+//
+// STYLE_LABELS is in the model's output order: class index i in an
+// AudioRecord's `styles` is STYLE_LABELS[i]. Source: the label list shipped
+// with discogs-effnet-bsdynamic-1 (MTG). Change the order and every stored
+// record is misread, so a test pins its length and a few known positions.
+
+const AUDIO_VOCAB_VERSION = '1.0.0';
+const FALLBACK_RELIABILITY = 0.5;
+
+/** Style label -> genre concept slug, or null (fall back to the parent). Every label has an entry. */
+const STYLE_MAP = Object.freeze({
+  // Blues
+  "Blues---Boogie Woogie": null,
+  "Blues---Chicago Blues": 'blues',
+  "Blues---Country Blues": 'blues',
+  "Blues---Delta Blues": 'blues',
+  "Blues---Electric Blues": 'blues',
+  "Blues---Harmonica Blues": 'blues',
+  "Blues---Jump Blues": 'blues',
+  "Blues---Louisiana Blues": 'blues',
+  "Blues---Modern Electric Blues": 'blues',
+  "Blues---Piano Blues": 'blues',
+  "Blues---Rhythm & Blues": 'rnb',
+  "Blues---Texas Blues": 'blues',
+  // Brass & Military
+  "Brass & Military---Brass Band": null,
+  "Brass & Military---Marches": null,
+  "Brass & Military---Military": null,
+  // Children's
+  "Children's---Educational": null,
+  "Children's---Nursery Rhymes": null,
+  "Children's---Story": null,
+  // Classical
+  "Classical---Baroque": 'classical',
+  "Classical---Choral": 'classical',
+  "Classical---Classical": 'classical',
+  "Classical---Contemporary": 'classical',
+  "Classical---Impressionist": 'classical',
+  "Classical---Medieval": 'classical',
+  "Classical---Modern": 'classical',
+  "Classical---Neo-Classical": 'classical',
+  "Classical---Neo-Romantic": 'classical',
+  "Classical---Opera": 'classical',
+  "Classical---Post-Modern": 'classical',
+  "Classical---Renaissance": 'classical',
+  "Classical---Romantic": 'classical',
+  // Electronic
+  "Electronic---Abstract": null,
+  "Electronic---Acid": 'acid-house',
+  "Electronic---Acid House": 'acid-house',
+  "Electronic---Acid Jazz": 'nu-jazz',
+  "Electronic---Ambient": 'ambient',
+  "Electronic---Bassline": 'bassline',
+  "Electronic---Beatdown": 'deep-house',
+  "Electronic---Berlin-School": 'ambient',
+  "Electronic---Big Beat": 'big-beat',
+  "Electronic---Bleep": 'techno',
+  "Electronic---Breakbeat": 'breakbeat',
+  "Electronic---Breakcore": 'breakcore',
+  "Electronic---Breaks": 'breakbeat',
+  "Electronic---Broken Beat": 'nu-jazz',
+  "Electronic---Chillwave": 'synth-pop',
+  "Electronic---Chiptune": null,
+  "Electronic---Dance-pop": 'dance-pop',
+  "Electronic---Dark Ambient": 'ambient',
+  "Electronic---Darkwave": 'synth-pop',
+  "Electronic---Deep House": 'deep-house',
+  "Electronic---Deep Techno": 'techno',
+  "Electronic---Disco": 'disco',
+  "Electronic---Disco Polo": 'eurodance',
+  "Electronic---Donk": 'donk',
+  "Electronic---Downtempo": 'downtempo',
+  "Electronic---Drone": 'ambient',
+  "Electronic---Drum n Bass": 'drum-and-bass',
+  "Electronic---Dub": 'dub',
+  "Electronic---Dub Techno": 'dub-techno',
+  "Electronic---Dubstep": 'dubstep',
+  "Electronic---Dungeon Synth": 'ambient',
+  "Electronic---EBM": null,
+  "Electronic---Electro": 'electro',
+  "Electronic---Electro House": 'electro-house',
+  "Electronic---Electroclash": 'electro',
+  "Electronic---Euro House": 'eurodance',
+  "Electronic---Euro-Disco": 'disco',
+  "Electronic---Eurobeat": 'eurodance',
+  "Electronic---Eurodance": 'eurodance',
+  "Electronic---Experimental": null,
+  "Electronic---Freestyle": 'electro',
+  "Electronic---Future Jazz": 'nu-jazz',
+  "Electronic---Gabber": 'gabber',
+  "Electronic---Garage House": 'garage-house',
+  "Electronic---Ghetto": 'house',
+  "Electronic---Ghetto House": 'house',
+  "Electronic---Glitch": 'idm',
+  "Electronic---Goa Trance": 'psytrance',
+  "Electronic---Grime": 'grime',
+  "Electronic---Halftime": 'halftime',
+  "Electronic---Hands Up": 'eurodance',
+  "Electronic---Happy Hardcore": 'hardcore',
+  "Electronic---Hard House": 'hard-house',
+  "Electronic---Hard Techno": 'hard-techno',
+  "Electronic---Hard Trance": 'hard-trance',
+  "Electronic---Hardcore": 'hardcore',
+  "Electronic---Hardstyle": 'hardstyle',
+  "Electronic---Hi NRG": 'disco',
+  "Electronic---Hip Hop": 'hip-hop',
+  "Electronic---Hip-House": 'house',
+  "Electronic---House": 'house',
+  "Electronic---IDM": 'idm',
+  "Electronic---Illbient": 'downtempo',
+  "Electronic---Industrial": null,
+  "Electronic---Italo House": 'house',
+  "Electronic---Italo-Disco": 'disco',
+  "Electronic---Italodance": 'eurodance',
+  "Electronic---Jazzdance": 'nu-jazz',
+  "Electronic---Juke": 'footwork',
+  "Electronic---Jumpstyle": 'jumpstyle',
+  "Electronic---Jungle": 'jungle',
+  "Electronic---Latin": 'latin',
+  "Electronic---Leftfield": null,
+  "Electronic---Makina": 'makina',
+  "Electronic---Minimal": 'minimal-techno',
+  "Electronic---Minimal Techno": 'minimal-techno',
+  "Electronic---Modern Classical": 'classical',
+  "Electronic---Musique Concrète": null,
+  "Electronic---Neofolk": 'folk',
+  "Electronic---New Age": 'ambient',
+  "Electronic---New Beat": null,
+  "Electronic---New Wave": 'synth-pop',
+  "Electronic---Noise": null,
+  "Electronic---Nu-Disco": 'disco-house',
+  "Electronic---Power Electronics": null,
+  "Electronic---Progressive Breaks": 'uk-breaks',
+  "Electronic---Progressive House": 'progressive-house',
+  "Electronic---Progressive Trance": 'progressive-trance',
+  "Electronic---Psy-Trance": 'psytrance',
+  "Electronic---Rhythmic Noise": null,
+  "Electronic---Schranz": 'hard-techno',
+  "Electronic---Sound Collage": null,
+  "Electronic---Speed Garage": 'uk-garage',
+  "Electronic---Speedcore": 'gabber',
+  "Electronic---Synth-pop": 'synth-pop',
+  "Electronic---Synthwave": 'synthwave',
+  "Electronic---Tech House": 'tech-house',
+  "Electronic---Tech Trance": 'trance',
+  "Electronic---Techno": 'techno',
+  "Electronic---Trance": 'trance',
+  "Electronic---Tribal": null,
+  "Electronic---Tribal House": 'house',
+  "Electronic---Trip Hop": 'downtempo',
+  "Electronic---Tropical House": 'house',
+  "Electronic---UK Garage": 'uk-garage',
+  "Electronic---Vaporwave": 'synthwave',
+  // Folk, World, & Country
+  "Folk, World, & Country---African": null,
+  "Folk, World, & Country---Bluegrass": 'country',
+  "Folk, World, & Country---Cajun": 'folk',
+  "Folk, World, & Country---Canzone Napoletana": 'folk',
+  "Folk, World, & Country---Catalan Music": 'folk',
+  "Folk, World, & Country---Celtic": 'folk',
+  "Folk, World, & Country---Country": 'country',
+  "Folk, World, & Country---Fado": 'folk',
+  "Folk, World, & Country---Flamenco": 'folk',
+  "Folk, World, & Country---Folk": 'folk',
+  "Folk, World, & Country---Gospel": null,
+  "Folk, World, & Country---Highlife": 'afrobeats',
+  "Folk, World, & Country---Hillbilly": 'country',
+  "Folk, World, & Country---Hindustani": 'folk',
+  "Folk, World, & Country---Honky Tonk": 'country',
+  "Folk, World, & Country---Indian Classical": 'classical',
+  "Folk, World, & Country---Laïkó": 'folk',
+  "Folk, World, & Country---Nordic": 'folk',
+  "Folk, World, & Country---Pacific": 'folk',
+  "Folk, World, & Country---Polka": 'folk',
+  "Folk, World, & Country---Raï": 'folk',
+  "Folk, World, & Country---Romani": 'folk',
+  "Folk, World, & Country---Soukous": null,
+  "Folk, World, & Country---Séga": 'folk',
+  "Folk, World, & Country---Volksmusik": 'folk',
+  "Folk, World, & Country---Zouk": null,
+  "Folk, World, & Country---Éntekhno": 'folk',
+  // Funk / Soul
+  "Funk / Soul---Afrobeat": 'afrobeats',
+  "Funk / Soul---Boogie": 'disco',
+  "Funk / Soul---Contemporary R&B": 'rnb',
+  "Funk / Soul---Disco": 'disco',
+  "Funk / Soul---Free Funk": 'funk',
+  "Funk / Soul---Funk": 'funk',
+  "Funk / Soul---Gospel": 'soul',
+  "Funk / Soul---Neo Soul": 'neo-soul',
+  "Funk / Soul---New Jack Swing": 'rnb',
+  "Funk / Soul---P.Funk": 'funk',
+  "Funk / Soul---Psychedelic": 'funk',
+  "Funk / Soul---Rhythm & Blues": 'rnb',
+  "Funk / Soul---Soul": 'soul',
+  "Funk / Soul---Swingbeat": 'rnb',
+  "Funk / Soul---UK Street Soul": 'soul',
+  // Hip Hop
+  "Hip Hop---Bass Music": 'uk-bass',
+  "Hip Hop---Boom Bap": 'boom-bap',
+  "Hip Hop---Bounce": 'hip-hop',
+  "Hip Hop---Britcore": 'uk-hip-hop',
+  "Hip Hop---Cloud Rap": 'hip-hop',
+  "Hip Hop---Conscious": 'conscious-hip-hop',
+  "Hip Hop---Crunk": 'hip-hop',
+  "Hip Hop---Cut-up/DJ": 'hip-hop',
+  "Hip Hop---DJ Battle Tool": 'hip-hop',
+  "Hip Hop---Electro": 'electro',
+  "Hip Hop---G-Funk": 'g-funk',
+  "Hip Hop---Gangsta": 'hip-hop',
+  "Hip Hop---Grime": 'grime',
+  "Hip Hop---Hardcore Hip-Hop": 'hip-hop',
+  "Hip Hop---Horrorcore": 'hip-hop',
+  "Hip Hop---Instrumental": 'hip-hop',
+  "Hip Hop---Jazzy Hip-Hop": 'hip-hop',
+  "Hip Hop---Miami Bass": 'electro',
+  "Hip Hop---Pop Rap": 'hip-hop',
+  "Hip Hop---Ragga HipHop": 'hip-hop',
+  "Hip Hop---RnB/Swing": 'rnb',
+  "Hip Hop---Screw": 'hip-hop',
+  "Hip Hop---Thug Rap": 'hip-hop',
+  "Hip Hop---Trap": 'trap',
+  "Hip Hop---Trip Hop": 'downtempo',
+  "Hip Hop---Turntablism": 'hip-hop',
+  // Jazz
+  "Jazz---Afro-Cuban Jazz": 'jazz',
+  "Jazz---Afrobeat": 'afrobeats',
+  "Jazz---Avant-garde Jazz": 'jazz',
+  "Jazz---Big Band": 'jazz',
+  "Jazz---Bop": 'jazz',
+  "Jazz---Bossa Nova": 'latin',
+  "Jazz---Contemporary Jazz": 'jazz',
+  "Jazz---Cool Jazz": 'jazz',
+  "Jazz---Dixieland": 'jazz',
+  "Jazz---Easy Listening": null,
+  "Jazz---Free Improvisation": 'jazz',
+  "Jazz---Free Jazz": 'jazz',
+  "Jazz---Fusion": 'jazz-funk',
+  "Jazz---Gypsy Jazz": 'jazz',
+  "Jazz---Hard Bop": 'jazz',
+  "Jazz---Jazz-Funk": 'jazz-funk',
+  "Jazz---Jazz-Rock": 'jazz',
+  "Jazz---Latin Jazz": 'jazz',
+  "Jazz---Modal": 'jazz',
+  "Jazz---Post Bop": 'jazz',
+  "Jazz---Ragtime": 'jazz',
+  "Jazz---Smooth Jazz": 'jazz',
+  "Jazz---Soul-Jazz": 'jazz',
+  "Jazz---Space-Age": null,
+  "Jazz---Swing": 'jazz',
+  // Latin
+  "Latin---Afro-Cuban": 'latin',
+  "Latin---Baião": 'latin',
+  "Latin---Batucada": 'latin',
+  "Latin---Beguine": 'latin',
+  "Latin---Bolero": 'latin',
+  "Latin---Boogaloo": 'latin',
+  "Latin---Bossanova": 'latin',
+  "Latin---Cha-Cha": 'latin',
+  "Latin---Charanga": 'latin',
+  "Latin---Compas": 'latin',
+  "Latin---Cubano": 'latin',
+  "Latin---Cumbia": 'latin',
+  "Latin---Descarga": 'latin',
+  "Latin---Forró": 'latin',
+  "Latin---Guaguancó": 'latin',
+  "Latin---Guajira": 'latin',
+  "Latin---Guaracha": 'latin',
+  "Latin---MPB": 'latin',
+  "Latin---Mambo": 'latin',
+  "Latin---Mariachi": 'latin',
+  "Latin---Merengue": 'latin',
+  "Latin---Norteño": 'latin',
+  "Latin---Nueva Cancion": 'latin',
+  "Latin---Pachanga": 'latin',
+  "Latin---Porro": 'latin',
+  "Latin---Ranchera": 'latin',
+  "Latin---Reggaeton": 'latin',
+  "Latin---Rumba": 'latin',
+  "Latin---Salsa": 'latin',
+  "Latin---Samba": 'latin',
+  "Latin---Son": 'latin',
+  "Latin---Son Montuno": 'latin',
+  "Latin---Tango": 'latin',
+  "Latin---Tejano": 'latin',
+  "Latin---Vallenato": 'latin',
+  // Non-Music
+  "Non-Music---Audiobook": null,
+  "Non-Music---Comedy": null,
+  "Non-Music---Dialogue": null,
+  "Non-Music---Education": null,
+  "Non-Music---Field Recording": null,
+  "Non-Music---Interview": null,
+  "Non-Music---Monolog": null,
+  "Non-Music---Poetry": null,
+  "Non-Music---Political": null,
+  "Non-Music---Promotional": null,
+  "Non-Music---Radioplay": null,
+  "Non-Music---Religious": null,
+  "Non-Music---Spoken Word": null,
+  // Pop
+  "Pop---Ballad": 'pop',
+  "Pop---Bollywood": 'pop',
+  "Pop---Bubblegum": 'pop',
+  "Pop---Chanson": 'pop',
+  "Pop---City Pop": 'pop',
+  "Pop---Europop": 'dance-pop',
+  "Pop---Indie Pop": 'indie-pop',
+  "Pop---J-pop": 'pop',
+  "Pop---K-pop": 'k-pop',
+  "Pop---Kayōkyoku": 'pop',
+  "Pop---Light Music": null,
+  "Pop---Music Hall": null,
+  "Pop---Novelty": null,
+  "Pop---Parody": null,
+  "Pop---Schlager": 'pop',
+  "Pop---Vocal": 'pop',
+  // Reggae
+  "Reggae---Calypso": null,
+  "Reggae---Dancehall": 'dancehall',
+  "Reggae---Dub": 'dub',
+  "Reggae---Lovers Rock": 'reggae',
+  "Reggae---Ragga": 'dancehall',
+  "Reggae---Reggae": 'reggae',
+  "Reggae---Reggae-Pop": 'reggae',
+  "Reggae---Rocksteady": 'reggae',
+  "Reggae---Roots Reggae": 'reggae',
+  "Reggae---Ska": 'reggae',
+  "Reggae---Soca": null,
+  // Rock
+  "Rock---AOR": 'rock',
+  "Rock---Acid Rock": 'rock',
+  "Rock---Acoustic": null,
+  "Rock---Alternative Rock": 'alternative-rock',
+  "Rock---Arena Rock": 'rock',
+  "Rock---Art Rock": 'rock',
+  "Rock---Atmospheric Black Metal": 'black-metal',
+  "Rock---Avantgarde": null,
+  "Rock---Beat": 'rock',
+  "Rock---Black Metal": 'black-metal',
+  "Rock---Blues Rock": 'rock',
+  "Rock---Brit Pop": 'britpop',
+  "Rock---Classic Rock": 'rock',
+  "Rock---Coldwave": null,
+  "Rock---Country Rock": 'rock',
+  "Rock---Crust": 'hardcore-punk',
+  "Rock---Death Metal": 'death-metal',
+  "Rock---Deathcore": 'metalcore',
+  "Rock---Deathrock": 'punk',
+  "Rock---Depressive Black Metal": 'black-metal',
+  "Rock---Doo Wop": 'soul',
+  "Rock---Doom Metal": 'metal',
+  "Rock---Dream Pop": 'shoegaze',
+  "Rock---Emo": 'punk',
+  "Rock---Ethereal": null,
+  "Rock---Experimental": null,
+  "Rock---Folk Metal": 'metal',
+  "Rock---Folk Rock": 'rock',
+  "Rock---Funeral Doom Metal": 'metal',
+  "Rock---Funk Metal": 'metal',
+  "Rock---Garage Rock": 'garage-rock',
+  "Rock---Glam": 'rock',
+  "Rock---Goregrind": 'death-metal',
+  "Rock---Goth Rock": 'rock',
+  "Rock---Gothic Metal": 'metal',
+  "Rock---Grindcore": 'death-metal',
+  "Rock---Grunge": 'grunge',
+  "Rock---Hard Rock": 'rock',
+  "Rock---Hardcore": 'hardcore-punk',
+  "Rock---Heavy Metal": 'metal',
+  "Rock---Indie Rock": 'indie-rock',
+  "Rock---Industrial": null,
+  "Rock---Krautrock": 'psychedelic-rock',
+  "Rock---Lo-Fi": 'indie-rock',
+  "Rock---Lounge": null,
+  "Rock---Math Rock": 'post-rock',
+  "Rock---Melodic Death Metal": 'death-metal',
+  "Rock---Melodic Hardcore": 'hardcore',
+  "Rock---Metalcore": 'metalcore',
+  "Rock---Mod": 'rock',
+  "Rock---Neofolk": 'folk',
+  "Rock---New Wave": 'synth-pop',
+  "Rock---No Wave": 'punk',
+  "Rock---Noise": null,
+  "Rock---Noisecore": 'hardcore-punk',
+  "Rock---Nu Metal": 'metal',
+  "Rock---Oi": 'punk',
+  "Rock---Parody": null,
+  "Rock---Pop Punk": 'pop-punk',
+  "Rock---Pop Rock": 'rock',
+  "Rock---Pornogrind": 'death-metal',
+  "Rock---Post Rock": 'post-rock',
+  "Rock---Post-Hardcore": 'hardcore-punk',
+  "Rock---Post-Metal": 'metal',
+  "Rock---Post-Punk": 'punk',
+  "Rock---Power Metal": 'metal',
+  "Rock---Power Pop": 'pop',
+  "Rock---Power Violence": 'hardcore-punk',
+  "Rock---Prog Rock": 'rock',
+  "Rock---Progressive Metal": 'metal',
+  "Rock---Psychedelic Rock": 'psychedelic-rock',
+  "Rock---Psychobilly": 'punk',
+  "Rock---Pub Rock": 'rock',
+  "Rock---Punk": 'punk',
+  "Rock---Rock & Roll": 'rock',
+  "Rock---Rockabilly": 'rock',
+  "Rock---Shoegaze": 'shoegaze',
+  "Rock---Ska": 'reggae',
+  "Rock---Sludge Metal": 'metal',
+  "Rock---Soft Rock": 'rock',
+  "Rock---Southern Rock": 'rock',
+  "Rock---Space Rock": 'rock',
+  "Rock---Speed Metal": 'metal',
+  "Rock---Stoner Rock": 'rock',
+  "Rock---Surf": 'rock',
+  "Rock---Symphonic Rock": 'rock',
+  "Rock---Technical Death Metal": 'death-metal',
+  "Rock---Thrash": 'metal',
+  "Rock---Twist": 'rock',
+  "Rock---Viking Metal": 'metal',
+  "Rock---Yé-Yé": 'pop',
+  // Stage & Screen
+  "Stage & Screen---Musical": 'soundtrack',
+  "Stage & Screen---Score": 'soundtrack',
+  "Stage & Screen---Soundtrack": 'soundtrack',
+  "Stage & Screen---Theme": 'soundtrack',
+});
+
+/** The Discogs top-level genre -> concept, for labels whose style has no concept. */
+const PARENT_MAP = Object.freeze({
+  'Blues': 'blues',
+  'Brass & Military': null,
+  "Children's": null,
+  'Classical': 'classical',
+  'Electronic': 'electronic',
+  'Folk, World, & Country': 'folk',
+  'Funk / Soul': 'soul',
+  'Hip Hop': 'hip-hop',
+  'Jazz': 'jazz',
+  'Latin': 'latin',
+  'Non-Music': null,
+  'Pop': 'pop',
+  'Reggae': 'reggae',
+  'Rock': 'rock',
+  'Stage & Screen': 'soundtrack',
+});
+
+/** The 400 labels in model output order. */
+const STYLE_LABELS = Object.freeze(Object.keys(STYLE_MAP));
+
+/** "Electronic---Deep House" -> "Deep House", for showing a label to a person. */
+const styleName = label => String(label).split('---')[1] ?? String(label);
+
+/**
+ * What a label means to the ontology.
+ * @param {string|number} labelOrIndex  a label, or a class index into STYLE_LABELS
+ * @returns {{ label: string, concept: string|null, reliability: number, via: 'style'|'parent'|'none' }}
+ */
+function styleConcept(labelOrIndex) {
+  const label = typeof labelOrIndex === 'number' ? STYLE_LABELS[labelOrIndex] : labelOrIndex;
+  if (label === undefined || !(label in STYLE_MAP)) return { label: label ?? null, concept: null, reliability: 0, via: 'none' };
+  const c = STYLE_MAP[label];
+  if (c) return { label, concept: c, reliability: 1, via: 'style' };
+  const p = PARENT_MAP[label.split('---')[0]] ?? null;
+  return p ? { label, concept: p, reliability: FALLBACK_RELIABILITY, via: 'parent' }
+           : { label, concept: null, reliability: 0, via: 'none' };
+}
+
+/**
+ * A record's top styles as named, mapped hints: [{ label, name, p, concept, reliability }].
+ * Unmapped labels are dropped here, never passed on as unknown concepts.
+ */
+function styleHints(styles = []) {
+  const out = [];
+  for (const [i, p] of styles) {
+    const m = styleConcept(i);
+    if (m.concept) out.push({ label: m.label, name: styleName(m.label), p, concept: m.concept, reliability: m.reliability });
+  }
+  return out;
+}
+return { AUDIO_VOCAB_VERSION, FALLBACK_RELIABILITY, STYLE_MAP, PARENT_MAP, STYLE_LABELS, styleName, styleConcept, styleHints };
+})();
 /* ---- core/intrinsic/audio.mjs ---- */
 __mod["core/intrinsic/audio.mjs"] = (function () {
 const { validRecord, isCurrent, unpackEmbedding, earCurrent, EMB_DIM, MAEST_DIM } = __mod["core/audio/record.mjs"];
+const { styleHints } = __mod["core/sources/audio-vocab.mjs"];
+const { lineageOf } = __mod["core/ontology/index.mjs"];
 // What a track sounds like, against what each of this account's playlists
 // sounds like.
 //
@@ -2987,6 +3500,8 @@ const { validRecord, isCurrent, unpackEmbedding, earCurrent, EMB_DIM, MAEST_DIM 
 // emit one in), so importing `MIN_DEFINITION_TRACKS` from there would make the
 // wiring unbuildable. The value is restated as `MIN_AUDIO_MEMBERS` and a test
 // pins the two equal, so they cannot drift apart silently.
+
+
 
 
 // 1.1.0 (WP-C1): `audioIndex(records, { ear })` can read the second ear.
@@ -3142,7 +3657,124 @@ function profileWithout(profile, trackId, index) {
   for (let i = 0; i < sum.length; i++) sum[i] -= row.emb[i];
   const ids = new Set(profile.ids);
   ids.delete(id);
-  return { centroid: unit(sum), members: ids.size, sum, ids };
+  return { centroid: unit(sum), members: ids.size, sum, ids, ...(profile.prior ? { prior: profile.prior, priorFrom: profile.priorFrom } : {}) };
+}
+
+/**
+ * Small playlists borrow their family's sound (BUILD-8 S2). Seven heard tracks
+ * are seven tracks, not a sound: Dancehall (0 of 7 right) and Late Night House
+ * (1 of 7) lose to bigger siblings because their own average is mostly noise.
+ * With `prior`, a playlist with fewer than `under` heard members is scored
+ * against its own members *plus* `strength` virtual members at its family's
+ * sound (the heard members of the other playlists whose names name the same
+ * genre family, family.mjs playlistFamilies), so the borrowed part shrinks as
+ * its own members arrive and is gone at `under`. A playlist whose name names
+ * no genre (family `own:…`) has no family to borrow from.
+ *
+ * A small playlist with no siblings (Dancehall, alone in its family) can still
+ * borrow from what its *name* means to the ear: the sound model was trained on
+ * hundreds of named styles (core/sources/audio-vocab.mjs), so the account's
+ * own heard tracks that the model itself hears as that genre (at least
+ * `namedShare` of their mapped style weight inside the genre's lineage) give
+ * the genre a sound, whether or not they were ever filed. With both, the two
+ * are averaged. Nothing is trained: an average of pretrained embeddings of
+ * this account's own tracks (SMARTER-GENRES §3).
+ *
+ *   under     heard members below which a playlist borrows
+ *   strength  virtual members at the family's sound
+ *   minOwn    own heard members it needs before it is judged at all, with a
+ *             family to lean on (without one, MIN_AUDIO_MEMBERS as before)
+ *   minFamily heard members the family's other playlists must have between them
+ *   namedShare share of a track's mapped style weight that must name the genre
+ *   minNamed  tracks the ear must hear as the genre before the name lends a sound
+ *
+ * Off unless a Score run chose it (gate.mjs priorChoice), like `near` and `centres`.
+ */
+const PRIOR_DEFAULT = Object.freeze({ under: 12, strength: 4, minOwn: 3, minFamily: 10, namedShare: 0.3, minNamed: 5 });
+
+/** Share of a style list's mapped weight whose concept falls inside `genre`'s lineage. */
+function namedShareOf(styles, genre) {
+  let all = 0, inside = 0;
+  for (const h of styleHints(styles ?? [])) {
+    if (h.reliability < 1) continue;
+    all += h.p;
+    if (lineageOf(h.concept).includes(genre)) inside += h.p;
+  }
+  return all > 0 ? inside / all : 0;
+}
+
+/**
+ * The sound the ear gives a genre's name: unit average of the heard tracks it
+ * hears as that genre, weighted by how much. `skip` (a Score fold) is left
+ * out, so a held-out track never lends its own sound. Null below `minNamed`.
+ */
+function namedSound(index, genres, { skip = null, namedShare = PRIOR_DEFAULT.namedShare, minNamed = PRIOR_DEFAULT.minNamed } = {}) {
+  if (!index?.size || !genres?.length) return null;
+  let sum = null, n = 0;
+  for (const [id, row] of index) {
+    if (skip?.has(id) || !row?.emb) continue;
+    const w = Math.max(...genres.map(g => namedShareOf(row.styles, g)));
+    if (!(w >= namedShare)) continue;
+    sum ??= new Float64Array(row.emb.length);
+    for (let i = 0; i < sum.length; i++) sum[i] += w * row.emb[i];
+    n++;
+  }
+  return n >= minNamed ? { centroid: unit(sum), n } : null;
+}
+
+/**
+ * Give each small profile its family's sound, in place. `families` is
+ * destination id → family key (family.mjs playlistFamilies). The family's
+ * sound is the unit average of every heard member of its *other* playlists
+ * (track-weighted, so one big sibling counts for what it holds), scaled by
+ * `strength` and kept on the profile as `prior`.
+ */
+function addPriors(profiles, families, opts = {}) {
+  const o = { ...PRIOR_DEFAULT, ...opts };
+  if (!(families instanceof Map) || !profiles?.size) return 0;
+  // Each small playlist's own genres (from its name), for the named sound; one lookup per genre set.
+  const named = o.named instanceof Map && o.index?.size ? o.named : null;
+  const namedMemo = new Map();
+  const namedOf = pid => {
+    const gs = named?.get(pid);
+    if (!gs?.length) return null;
+    const key = [...gs].sort().join('|');
+    if (!namedMemo.has(key)) namedMemo.set(key, namedSound(o.index, gs, o));
+    return namedMemo.get(key);
+  };
+  const famSum = new Map(), famN = new Map();
+  for (const [pid, prof] of profiles) {
+    const f = families.get(pid);
+    if (!f || String(f).startsWith('own:') || !prof?.sum) continue;
+    const s = famSum.get(f) ?? famSum.set(f, new Float64Array(prof.sum.length)).get(f);
+    for (let i = 0; i < s.length; i++) s[i] += prof.sum[i];
+    famN.set(f, (famN.get(f) ?? 0) + prof.members);
+  }
+  let n = 0;
+  for (const [pid, prof] of profiles) {
+    if (!prof?.sum || prof.members >= o.under) continue;
+    const f = families.get(pid);
+    const fam = famSum.has(f) && famN.get(f) - prof.members >= o.minFamily
+      ? unit(Float64Array.from(famSum.get(f), (v, i) => v - prof.sum[i])) : null;
+    const nm = namedOf(pid)?.centroid ?? null;
+    const u = fam && nm ? unit(Float64Array.from(fam, (v, i) => v + nm[i])) : (fam ?? nm);
+    if (!u) continue;
+    prof.prior = Float64Array.from(u, v => v * o.strength);
+    prof.priorFrom = fam && nm ? 'both' : fam ? 'family' : 'name';
+    n++;
+  }
+  return n;
+}
+
+/** A profile's centroid with its family's sound mixed in, worked out once per membership. */
+function priorCentroid(prof) {
+  if (prof._pc && prof._pcN === prof.members && prof._pcS === prof.sum) return prof._pc;
+  const s = Float64Array.from(prof.sum, (v, i) => v + prof.prior[i]);
+  const c = unit(s);
+  Object.defineProperties(prof, { _pc: { value: c, writable: true, configurable: true, enumerable: false },
+    _pcN: { value: prof.members, writable: true, configurable: true, enumerable: false },
+    _pcS: { value: prof.sum, writable: true, configurable: true, enumerable: false } });
+  return c;
 }
 
 /**
@@ -3251,7 +3883,7 @@ function memberIdsOf(d) {
  * @returns {{ index: Map, profiles: Map<string, object>, size: number, version: string, minMembers: number }}
  *          `size` counts destinations with enough analysed members to judge.
  */
-function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null } = {}) {
+function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null, prior = null } = {}) {
   const profiles = new Map();
   let size = 0;
   if (index?.size) {
@@ -3269,10 +3901,13 @@ function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN
       profiles.set(d.id, prof);
       if (prof.members >= minMembers && prof.centroid) size++;
     }
+    // Small playlists borrow their family's sound (S2): only once a Score run picked it.
+    if (prior?.families) addPriors(profiles, prior.families, { ...prior, index, skip: prior.skip ?? skip });
   }
   return { index: index ?? new Map(), profiles, size, version: AUDIO_COMPONENT_VERSION, minMembers,
            ...(near && near.mix > 0 ? { near: { k: near.k, mix: near.mix } } : {}),
-           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}) };
+           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}),
+           ...(prior?.families ? { prior: { under: prior.under ?? PRIOR_DEFAULT.under, minOwn: prior.minOwn ?? PRIOR_DEFAULT.minOwn } } : {}) };
 }
 
 /**
@@ -3335,11 +3970,14 @@ function audioScores(track, space, { leaveOneOut = false, minMembers = null } = 
     if (!simOf.has(mid)) { const r = audio.index.get(mid); simOf.set(mid, r ? dot(row.emb, r.emb) : null); }
     return simOf.get(mid);
   };
+  const prior = audio.prior ?? null;
   const out = new Map();
   for (const [destId, base] of audio.profiles) {
     const prof = leaveOneOut ? profileWithout(base, id, audio.index) : base;
-    if (!(prof?.centroid && prof.members >= floor)) { out.set(destId, null); continue; }
-    let c = dot(row.emb, prof.centroid);
+    // S2: a small playlist with a family leans on the family's sound, and is judged from fewer members.
+    const lean = !!(prior && prof?.prior && prof.members < prior.under);
+    if (!(prof?.centroid && prof.members >= (lean ? Math.min(prior.minOwn, floor) : floor))) { out.set(destId, null); continue; }
+    let c = dot(row.emb, lean ? (priorCentroid(prof) ?? prof.centroid) : prof.centroid);
     // Several sounds (B1): the nearest of them counts too. Not on the
     // leave-one-out path, whose sounds would still hold the track itself.
     if (audio.centres && prof.centres && !leaveOneOut) {
@@ -3354,7 +3992,7 @@ function audioScores(track, space, { leaveOneOut = false, minMembers = null } = 
   }
   return out;
 }
-return { AUDIO_COMPONENT_VERSION, EARS, MIN_AUDIO_MEMBERS, audioIndex, audioProfileOf, profileWithout, CENTRES_DEFAULT, soundClusters, buildAudioProfiles, nearMix, NEAR_DEFAULT, audioScores };
+return { AUDIO_COMPONENT_VERSION, EARS, MIN_AUDIO_MEMBERS, audioIndex, audioProfileOf, profileWithout, PRIOR_DEFAULT, namedShareOf, namedSound, addPriors, CENTRES_DEFAULT, soundClusters, buildAudioProfiles, nearMix, NEAR_DEFAULT, audioScores };
 })();
 /* ---- core/intrinsic/audio-feedback.mjs ---- */
 __mod["core/intrinsic/audio-feedback.mjs"] = (function () {
@@ -4431,6 +5069,42 @@ function playlistConcepts(name) {
 }
 
 /**
+ * The genres a playlist's name names. playlistConcepts first (whole name, or
+ * its "&" / "/" parts); failing that, every phrase of up to four words, longest
+ * first, so "Dancehall Emma" or "Late Night House" still find their genre.
+ */
+function namedGenres(name) {
+  const direct = playlistConcepts(name);
+  // A name in parts ("Dancehall & Early Jungle alarms") whose other parts did
+  // not resolve whole: each such part is read phrase by phrase too, so the
+  // second genre is not lost to the words around it.
+  const parts = String(name ?? '').split(/\s*(?:&|\+|\/|,|\||\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
+  if (direct.length && parts.length > 1) {
+    const out = [...direct];
+    for (const part of parts) if (!playlistConcepts(part).length) for (const c of phrasesIn(part)) if (!out.includes(c)) out.push(c);
+    return out;
+  }
+  if (direct.length) return direct;
+  return phrasesIn(name);
+}
+
+/** Every genre named by a phrase of up to four words, longest first. */
+function phrasesIn(name) {
+  const words = String(name ?? '').split(/[\s/|,+]+/).filter(Boolean);
+  const out = [], used = new Set();
+  for (let len = Math.min(4, words.length); len >= 1; len--)
+    for (let i = 0; i + len <= words.length; i++) {
+      if ([...Array(len).keys()].some(k => used.has(i + k))) continue;
+      const r = resolveConcept(words.slice(i, i + len).join(' '));
+      if (r?.facet === 'genre' && r.concept) {
+        if (!out.includes(r.concept)) out.push(r.concept);
+        for (let k = 0; k < len; k++) used.add(i + k);
+      }
+    }
+  return out;
+}
+
+/**
  * Which genre playlists each track is in, and what each playlist's name says.
  * Only `targets` (the genre playlists) count; mirrors are left out.
  * @returns {{ playlists: Map<string, {name: string, concepts: string[]}>, of: Map<string, string[]> }}
@@ -4441,7 +5115,9 @@ function genreMembership(lib, { targets = null, isMirror = null } = {}) {
   const playlists = new Map(), of = new Map();
   for (const p of lib?.playlists ?? []) {
     if (!p?.id || mirror(p) || (allowed && !allowed.has(p.id))) continue;
-    playlists.set(p.id, { name: p.name ?? p.id, concepts: playlistConcepts(p.name) });
+    // Names read in parts and phrase by phrase ("Jungle Alarms", "Dancehall & Early Jungle alarms"):
+    // a playlist whose name the whole-name reading missed still says its genre to identify().
+    playlists.set(p.id, { name: p.name ?? p.id, concepts: namedGenres(p.name) });
     for (const t of p.tracks ?? []) {
       if (!t?.id) continue;
       const list = of.get(t.id) ?? [];
@@ -4639,7 +5315,1747 @@ const TEMPO_UNKNOWN_TEXT = Object.freeze({
   'octave': 'Could be half or double: file it to a playlist and it will settle',
   'unsure': 'A pulse, but the reading isn\u2019t reliable enough to show',
 });
-return { MATCH_VERSION, MIX_TOLERANCE, MIX_MIN_CONF, KEY_MIN_CONF, KEY_RANK_BONUS, keyOfRecord, keyFit, nearest, playlistConcepts, genreMembership, filedNeighbours, DEEZER_BPM_TOL, deezerBpmOf, deezerAgreement, tempoOf, tempoRelation, mixesWith, BPM_MIN_CONF, BPM_NO_BEAT_CONF, foldIntoRange, displayTempo, tempoShown, TEMPO_UNKNOWN_TEXT };
+return { MATCH_VERSION, MIX_TOLERANCE, MIX_MIN_CONF, KEY_MIN_CONF, KEY_RANK_BONUS, keyOfRecord, keyFit, nearest, playlistConcepts, namedGenres, genreMembership, filedNeighbours, DEEZER_BPM_TOL, deezerBpmOf, deezerAgreement, tempoOf, tempoRelation, mixesWith, BPM_MIN_CONF, BPM_NO_BEAT_CONF, foldIntoRange, displayTempo, tempoShown, TEMPO_UNKNOWN_TEXT };
+})();
+/* ---- core/audio/sections.mjs ---- */
+__mod["core/audio/sections.mjs"] = (function () {
+// Sections and hybrids: what changes inside one clip (WP-H1).
+//
+// A record keeps, per patch (~2 s of audio, hop ~1 s), its top SECTION_TOP
+// styles in time order. Phase 0 saw patch-level top-1 agreement inside one
+// preview range from 17% to 100%: an intro that is one thing and a drop that
+// is another shows up clearly. That is what a hybrid proposal is built from
+// (WP-H2), so this file turns the raw timeline into runs and a verdict.
+//
+// Labels are hints (29% top-1 on scene genres). "Hybrid" here means the model
+// heard two different styles lead different parts of the clip, or could not
+// separate two styles overall — not that the track IS two genres. The
+// proposals that use it ask the listener.
+
+const SECTIONS_VERSION = '1.0.0';
+/** Each of two styles must lead at least this share of sections. */
+const HYBRID_SHARE = 0.3;
+/** Or the overall top two must be this close (absolute probability). */
+const HYBRID_MARGIN = 0.05;
+/** And the second style must be a real signal, not two near-zero sigmoids. */
+const MIN_STYLE_P = 0.1;
+
+/**
+ * Runs of consistent top-1 style over time.
+ * @param {{ sections?: Array<Array<[number, number]>> }} record
+ * @returns {Array<{ style: number, from: number, to: number, length: number, meanP: number }>}  patch indices, `to` inclusive
+ */
+function sectionsOf(record) {
+  const secs = record?.sections ?? [];
+  const runs = [];
+  secs.forEach((sec, i) => {
+    const top = sec?.[0];
+    if (!top) return;
+    const [style, p] = top;
+    const last = runs[runs.length - 1];
+    if (last && last.style === style && last.to === i - 1) {
+      last.to = i; last.length++; last._sum += p;
+    } else runs.push({ style, from: i, to: i, length: 1, _sum: p });
+  });
+  return runs.map(({ _sum, ...r }) => ({ ...r, meanP: +(_sum / r.length).toFixed(4) }));
+}
+
+/** Share of sections each style leads, highest first: [[style, share], ...]. */
+function leadShares(record) {
+  const secs = (record?.sections ?? []).filter(s => s?.[0]);
+  if (!secs.length) return [];
+  const n = new Map();
+  for (const s of secs) n.set(s[0][0], (n.get(s[0][0]) ?? 0) + 1);
+  return [...n].map(([k, c]) => [k, c / secs.length]).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+}
+
+/** Fraction of sections whose top style is the record's overall top style. 1 = one style throughout. */
+function agreement(record) {
+  const top = record?.styles?.[0]?.[0];
+  const secs = (record?.sections ?? []).filter(s => s?.[0]);
+  if (top == null || !secs.length) return null;
+  return secs.filter(s => s[0][0] === top).length / secs.length;
+}
+
+/**
+ * Is this clip a hybrid of two styles?
+ * True when two styles each lead ≥ HYBRID_SHARE of sections, or when the
+ * overall top two are within HYBRID_MARGIN of each other (and both above
+ * MIN_STYLE_P). A miss or a record with no styles is never a hybrid.
+ * @returns {{ hybrid: boolean, styles: [number, number]|null, why: 'sections'|'margin'|null }}
+ */
+function hybridOf(record) {
+  const none = { hybrid: false, styles: null, why: null };
+  if (!record || record.miss || !record.styles?.length) return none;
+  const shares = leadShares(record);
+  if (shares.length >= 2 && shares[0][1] >= HYBRID_SHARE && shares[1][1] >= HYBRID_SHARE && (record.sections?.length ?? 0) >= 2)
+    return { hybrid: true, styles: [shares[0][0], shares[1][0]], why: 'sections' };
+  const [a, b] = record.styles;
+  if (a && b && b[1] >= MIN_STYLE_P && a[1] - b[1] <= HYBRID_MARGIN)
+    return { hybrid: true, styles: [a[0], b[0]], why: 'margin' };
+  return none;
+}
+
+const isHybrid = record => hybridOf(record).hybrid;
+return { SECTIONS_VERSION, HYBRID_SHARE, HYBRID_MARGIN, MIN_STYLE_P, sectionsOf, leadShares, agreement, hybridOf, isHybrid };
+})();
+/* ---- core/playlists/name.mjs ---- */
+__mod["core/playlists/name.mjs"] = (function () {
+const { resolveConcept } = __mod["core/ontology/index.mjs"];
+// What a playlist's name says — §14's "extract semantic clues".
+//
+// The hard constraint here is the one v1 fails. axes.mjs reads playlist names
+// through a regex naming Drumsheds, Fabric, Printworks and E1, plus an
+// OVERRIDE table of one person's exact playlist titles. That is a excellent
+// classifier for one library and worth nothing for the next account, which is
+// the opposite of what this project needs.
+//
+// So nothing here names a venue, a festival or a playlist. Two things are
+// read instead, and both are universal:
+//
+//  1. The ontology. A name's words go through the same resolveConcept() every
+//     provider tag does, so "Deep House Vibes" yields a genre and a mood from
+//     a global vocabulary rather than from a list somebody maintained.
+//  2. Structure. A date is a date in every library; "vol. 2" and "b2b" are
+//     DJ-set words everywhere; a qualifier after a dash is a variant marker
+//     whatever the words either side happen to be. An event is recognised by
+//     *shape* — a name with a date in it and words the ontology does not know
+//     — because the unknown word is exactly the venue we cannot enumerate.
+//
+// Artists are the third universal source, and they come from the listener's
+// own library rather than from this module (see `knownArtists`).
+
+
+const NAME_VERSION = '3.0.0';
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
+                'august', 'september', 'october', 'november', 'december'];
+const MONTH_RE = new RegExp(`\\b(${MONTHS.map(m => `${m}|${m.slice(0, 3)}`).join('|')})\\.?\\b`, 'i');
+const YEAR_RE = /\b(19|20)\d{2}\b/;
+const SHORT_YEAR_RE = /\b'\d{2}\b/;
+const NUMERIC_DATE_RE = /\b\d{1,2}[./\-]\d{1,2}(?:[./\-]\d{2,4})?\b/;
+const SEASON_RE = /\b(spring|summer|autumn|fall|winter)\b/i;
+
+// DJ-set vocabulary. These are words about the *form* of a collection, not
+// about music, and they mean the same thing in every language community that
+// uses them — unlike a venue name.
+const DJSET_RE = /\b(mix|mixtape|set|setlist|b2b|back to back|vol\.?|volume|pt\.?|part|live at|recorded|rekordbox|promo|warm ?up|closing|opening)\b|\b\d{2,3}\s?bpm\b/i;
+
+// An inflow, not a destination. Every one of these is a Spotify-generated
+// playlist name or a near-universal convention, so unlike a venue list this
+// does generalise — these exact strings appear in millions of accounts.
+const INBOX_RE = /^(discover weekly|release radar|on repeat|repeat rewind|daily mix|your top songs|new music friday|you may have missed|time capsule|inbox|liked (songs )?from radio)\b|\bshazam\b|^to (sort|file|listen)\b/i;
+
+/** Variant markers: "Tech House — Favourites", "Jungle (old)", "Techno: new". */
+const SEPARATOR_RE = /\s*[—–\-:|/]+\s*|\s*[(\[]/;
+
+const words = s => String(s ?? '').toLowerCase().split(/[^a-z0-9'&]+/i).filter(Boolean);
+
+/**
+ * Every concept the ontology can find in a name, longest phrase first.
+ *
+ * Longest-first matters: "deep house" must win over "house", and "drum and
+ * bass" over "bass". Once a phrase matches, its words are consumed so the
+ * same ground is not claimed twice.
+ */
+function conceptsIn(name, { maxPhrase = 4 } = {}) {
+  const w = words(name);
+  const taken = new Array(w.length).fill(false);
+  const found = [];
+  for (let len = Math.min(maxPhrase, w.length); len >= 1; len--) {
+    for (let i = 0; i + len <= w.length; i++) {
+      if (taken.slice(i, i + len).some(Boolean)) continue;
+      const phrase = w.slice(i, i + len).join(' ');
+      const c = resolveConcept(phrase);
+      if (!c.concept) continue;
+      // A suffix match ("nostalgia rock" -> rock) is rejected at phrase
+      // length, not accepted: taking it would consume "nostalgia" as part of
+      // a genre and lose the era the name is actually carrying. Left alone,
+      // the shorter passes below find both halves — which for a playlist
+      // NAME is the right reading, since "Dark Techno" really is a techno
+      // playlist with a mood qualifier. (Inside a provider's tag cloud the
+      // opposite is true, which is why resolveConcept still offers it.)
+      if (c.via === 'suffix') continue;
+      for (let k = i; k < i + len; k++) taken[k] = true;
+      found.push({ ...c, phrase, at: i, length: len });
+    }
+  }
+  return found.sort((a, b) => a.at - b.at);
+}
+
+/** The date-ish material in a name, if any. */
+function datesIn(name) {
+  const s = String(name ?? '');
+  const year = s.match(YEAR_RE)?.[0] ?? null;
+  const out = {
+    year: year ? Number(year) : null,
+    shortYear: SHORT_YEAR_RE.test(s),
+    month: s.match(MONTH_RE)?.[0]?.toLowerCase() ?? null,
+    numeric: s.match(NUMERIC_DATE_RE)?.[0] ?? null,
+    season: s.match(SEASON_RE)?.[0]?.toLowerCase() ?? null,
+  };
+  out.any = !!(out.year || out.shortYear || out.month || out.numeric || out.season);
+  // A year on its own is an era ("1994", "2010s"); a year with a month or a
+  // day is an occasion ("Fabric September 2026", "12.04 Warehouse").
+  out.specific = !!(out.month || out.numeric);
+  return out;
+}
+
+/**
+ * The words in a name that nothing could account for — not a concept, not a
+ * date, not set vocabulary, not a known artist.
+ *
+ * This is the signal that stands in for a venue list. A name carrying a date
+ * and a word the ontology has never heard of is the universal shape of
+ * "Fabric September 2026", and it stays that shape for a club in Seoul that
+ * no hand-written regex would ever have contained.
+ */
+function unaccountedWords(name, { concepts = [], knownArtists = null } = {}) {
+  const claimed = new Set(concepts.flatMap(c => c.phrase.split(' ')));
+  const s = String(name ?? '');
+  return words(name).filter(w =>
+    !claimed.has(w)
+    && w.length > 2
+    && !DJSET_RE.test(w)
+    && !YEAR_RE.test(w)
+    && !MONTH_RE.test(w)
+    && !SEASON_RE.test(w)
+    && !/^\d+$/.test(w)
+    && !(knownArtists?.has?.(w)));
+}
+
+/**
+ * Split a name into a base and a qualifier: "Tech House — Favourites" ->
+ * { base: "Tech House", qualifier: "Favourites" }. §19's "views of a parent
+ * collection" is detected from these, not from the words in them.
+ */
+function splitQualifier(name) {
+  const s = String(name ?? '').trim();
+  const m = s.split(SEPARATOR_RE);
+  if (m.length < 2 || !m[0]?.trim()) return { base: s, qualifier: null };
+  const qualifier = m.slice(1).join(' ').replace(/[)\]]/g, '').trim();
+  return { base: m[0].trim(), qualifier: qualifier || null };
+}
+
+/**
+ * Everything a name has to say, as dimensions rather than one verdict.
+ *
+ * §15: a playlist can carry several dimensions without being wrongly labelled
+ * as one genre. "Summer 2026" is an era and a context; saying it is one or
+ * the other is a lie either way. So this returns them all and lets the
+ * classifier weigh them against what the tracks actually are.
+ *
+ * @param {string} name
+ * @param {{knownArtists?: Set<string>}} [opts] lowercased artist names from
+ *   the listener's own library — universal, since every account has one.
+ */
+function readName(name, { knownArtists = null } = {}) {
+  const raw = String(name ?? '').trim();
+  const concepts = conceptsIn(raw);
+  const dates = datesIn(raw);
+  const { base, qualifier } = splitQualifier(raw);
+  const unaccounted = unaccountedWords(raw, { concepts, knownArtists });
+
+  const byFacet = f => concepts.filter(c => c.facet === f).map(c => c.concept);
+  const dimensions = [];
+  const add = (kind, value, confidence, why) => dimensions.push({ kind, value, confidence, why });
+
+  if (INBOX_RE.test(raw)) add('inbox', null, 0.95, 'a generated or staging playlist name');
+
+  for (const g of byFacet('genre')) add('genre', g, 0.8, `"${g}" in the name`);
+  for (const m of byFacet('mood')) add('mood', m, 0.7, `"${m}" in the name`);
+  for (const c of byFacet('context')) add('context', c, 0.7, `"${c}" in the name`);
+  for (const e of byFacet('era')) add('era', e, 0.75, `"${e}" in the name`);
+
+  // Only when no era concept already covered it — "Summer 2026" should not
+  // report both "2020s" and "2026" as separate era claims.
+  if (dates.year && !dates.specific && !byFacet('era').length)
+    add('era', String(dates.year), 0.6, `the year ${dates.year}`);
+  if (DJSET_RE.test(raw)) add('djset', null, 0.7, 'set or mix vocabulary in the name');
+
+  // The event shape: a date, plus at least one word nothing else accounted
+  // for. Either half alone is much weaker — "Summer 2026" is a date with no
+  // unknown word, "Warehouse" is an unknown word with no date.
+  if (dates.any && unaccounted.length)
+    add('event', unaccounted.join(' '), dates.specific ? 0.8 : 0.6,
+        `a date and "${unaccounted.join(' ')}", which names nothing the ontology knows`);
+  else if (dates.specific)
+    add('event', null, 0.5, 'a specific date in the name');
+
+  if (knownArtists && unaccounted.length === 0) {
+    const artist = words(raw).filter(w => knownArtists.has(w));
+    if (artist.length && artist.length === words(raw).filter(w => w.length > 2).length)
+      add('artist', artist.join(' '), 0.6, 'the whole name is an artist you own');
+  }
+
+  return {
+    raw, base, qualifier,
+    concepts, dates, unaccounted,
+    dimensions,
+    // A name that said nothing is a real and common answer, and the caller
+    // must be able to tell it from a name that said something weak.
+    silent: dimensions.length === 0,
+    version: NAME_VERSION,
+  };
+}
+return { NAME_VERSION, conceptsIn, datesIn, unaccountedWords, splitQualifier, readName };
+})();
+/* ---- core/recommend/gaps.mjs ---- */
+__mod["core/recommend/gaps.mjs"] = (function () {
+const { resolveConcept, lineageOf } = __mod["core/ontology/index.mjs"];
+const { conceptsIn } = __mod["core/playlists/name.mjs"];
+// Gaps — genres this account plays but has no genre playlist for, and genre
+// playlists that are really two genres. docs/SMARTER-GENRES-PLAN.md §5.
+//
+// The question is the owner's, word for word: "make new playlists where I'm not
+// covering genres". Two halves, both proposals and nothing more — the screen
+// that shows them creates a playlist only on a tap, and never moves or removes
+// a track from one that exists.
+//
+//  - **Uncovered genres.** Every track outside the genre playlists gets a genre
+//    from its artist's tags, read through the ontology, rolled up to the level
+//    people name playlists at, most specific first, so forty bassline tracks
+//    become "Bassline" rather than disappearing into "UK Garage". A genre a
+//    playlist names is covered. One that only sits *under* a playlist's genre
+//    (donk under a "House" playlist) is still proposed when there is enough of
+//    it — marked as such, after the genres nothing covers.
+//  - **Two genres in one playlist.** A genre playlist whose tracks split into
+//    two genres, neither inside the other, each a real share of it.
+//
+// Ranked by listening, as CLAUDE.md asks: a gap in what you are playing right
+// now comes before a gap in what you liked four years ago. Spotify's top
+// artists and recently-played are the one listening signal every account has.
+//
+// Works for any account with tags for its artists — the shared table, Last.fm
+// if they have a key, Discogs if they have a token. Artists with no genre at all
+// are counted and said, not guessed at; the unnamed clusters on the same screen
+// are where those go.
+
+
+
+const GAPS_VERSION = '1.1.0';
+
+/** Fewer tracks than this is not a playlist anybody needs proposing. */
+const MIN_GAP = 12;
+
+/** Each half of a split must be at least this share of the playlist, and this many tracks. */
+const SPLIT = { minShare: 0.25, minTracks: 10 };
+
+/** How many of an artist's tags are read for a genre, strongest first. */
+const TAGS_READ = 8;
+
+/** A genre under a top-level one wins over it when tagged at least this share as strongly. */
+const UMBRELLA_YIELD = 0.5;
+
+const SMALL = new Set(['and', 'of', 'the']);
+const UPPER = new Map([['uk', 'UK'], ['us', 'US'], ['edm', 'EDM'], ['ebm', 'EBM'], ['idm', 'IDM'],
+                       ['rnb', 'R&B'], ['dnb', 'DnB'], ['nrg', 'NRG'], ['lo', 'Lo'], ['fi', 'Fi']]);
+
+/** A concept id as a playlist name: 'drum-and-bass' → 'Drum & Bass', 'uk-garage' → 'UK Garage'. */
+function conceptLabel(concept) {
+  return String(concept ?? '').split('-').filter(Boolean).map((w, i) => {
+    if (w === 'and') return '&';
+    if (UPPER.has(w)) return UPPER.get(w);
+    if (i > 0 && SMALL.has(w)) return w;
+    return w[0].toUpperCase() + w.slice(1);
+  }).join(' ').replace(/\bLo Fi\b/, 'Lo-Fi').replace(/\bHip Hop\b/, 'Hip-Hop');
+}
+
+/**
+ * The genre an artist is tagged with most strongly: the first of their tags,
+ * strongest first, that the ontology reads as a genre. Null for an artist with
+ * no genre in their tags — a "british, 90s, chill" artist has none, and is
+ * left unnamed rather than given one.
+ *
+ * @param {Array<[string, number]>} tags   [[tag, count], …], strongest first
+ */
+function artistGenre(tags) {
+  // Sorted here rather than trusted: a listener's own tag corrections are
+  // appended at the end of a cloud, at whatever count they were given.
+  const strongest = (tags ?? []).filter(Array.isArray).slice().sort((a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0));
+  let umbrella = null;
+  for (const [t, count] of strongest.slice(0, TAGS_READ)) {
+    const r = resolveConcept(String(t));
+    if (r.facet !== 'genre' || !r.concept) continue;
+    if (!umbrella) {
+      // A top-level genre ("electronic") leads the tag cloud of most artists
+      // filed under it, often tied with the tag that says what they are. Read
+      // on for a genre under it tagged nearly as strongly: an artist tagged
+      // electronic 10, idm 10 is IDM. On the owner's table this alone moved 17
+      // of the 71 artists tagged IDM out of "Electronic".
+      if (lineageOf(r.concept).length > 1) return r.concept;
+      umbrella = { concept: r.concept, count: Number(count) || 0 };
+      continue;
+    }
+    if ((Number(count) || 0) < umbrella.count * UMBRELLA_YIELD) break;
+    if (r.concept !== umbrella.concept && lineageOf(r.concept).includes(umbrella.concept)) return r.concept;
+  }
+  return umbrella?.concept ?? null;
+}
+
+/** artistGenre over an account's tag lookup, worked out once per artist. */
+function genreLookup(tagsOf) {
+  const memo = new Map();
+  return id => {
+    if (!memo.has(id)) memo.set(id, artistGenre(tagsOf(id)));
+    return memo.get(id);
+  };
+}
+
+/** A track's genre: its first-billed artist's, else the next credit that has one.
+ *  `tagsOf` may be a genreLookup() result's source; pass `lookup` to reuse one. */
+function trackGenre(track, tagsOf, lookup = null) {
+  const genreOf = lookup ?? (id => artistGenre(tagsOf(id)));
+  for (const a of track?.artists ?? []) {
+    if (!a?.id) continue;
+    const g = genreOf(a.id);
+    if (g) return g;
+  }
+  return null;
+}
+
+/** The genres a playlist's name says it is. "D&B Rollers" → drum-and-bass. */
+function playlistGenres(name) {
+  return conceptsIn(name).filter(c => c.facet === 'genre' && c.concept).map(c => c.concept);
+}
+
+/** Every distinct track the account has, liked and filed, mirrors aside. */
+function libraryTracks(lib, isMirror) {
+  const seen = new Map();
+  for (const t of lib?.liked ?? []) if (t?.id && !seen.has(t.id)) seen.set(t.id, t);
+  for (const p of lib?.playlists ?? []) {
+    if (!p?.id || isMirror?.(p)) continue;
+    for (const t of p.tracks ?? []) if (t?.id && !seen.has(t.id)) seen.set(t.id, t);
+  }
+  return seen;
+}
+
+const playedBy = (track, active) => !!active?.size && (track.artists ?? []).some(a => a?.name && active.has(a.name));
+
+/**
+ * Genres the account has music in and no genre playlist for — counted over the
+ * tracks that are in none of its genre playlists (liked and unfiled, or only in
+ * mood, event and other playlists).
+ *
+ * @param {object} p
+ * @param {object} p.lib
+ * @param {Iterable<string>} p.targets     ids of the account's genre playlists
+ * @param {(artistId: string) => Array<[string, number]>} p.tagsOf
+ * @param {Set<string>} [p.active]         artist names Spotify says are being played
+ * @param {Function} [p.isMirror]
+ * @param {number} [p.minTracks]
+ * @returns {{ gaps: object[], covered: string[], tracks: number, homeless: number, untagged: number,
+ *             version: string }}
+ */
+function uncoveredGenres({ lib, targets, tagsOf, active = null, isMirror = null, minTracks = MIN_GAP } = {}) {
+  const genrePlaylists = new Set(targets ?? []);
+  const lookup = genreLookup(tagsOf);
+  const covered = new Set();
+  for (const p of lib?.playlists ?? []) if (genrePlaylists.has(p.id)) for (const c of playlistGenres(p.name)) covered.add(c);
+  // The nearest genre playlist above a genre, if any. A broad "House" playlist
+  // *could* take donk — and treating that as covered is exactly the lumping that
+  // started this work, so such a genre is still proposed when there is enough of
+  // it, marked as sitting inside that playlist's genre and ranked after genres
+  // nothing covers at all.
+  const coveredBy = concept => lineageOf(concept).slice(1).find(c => covered.has(c)) ?? null;
+
+  const tracks = libraryTracks(lib, isMirror);
+  const liked = new Set((lib?.liked ?? []).map(t => t?.id));
+  // A track already in one of the genre playlists has a home. Whether that
+  // playlist is really two genres is splitCandidates()' question; counting the
+  // same tracks here too proposed "UK Garage" and "split Bass into UK Garage
+  // and Dubstep" for one pile of records.
+  const homed = new Set();
+  for (const p of lib?.playlists ?? []) if (genrePlaylists.has(p.id)) for (const t of p.tracks ?? []) if (t?.id) homed.add(t.id);
+  // concept -> ids of uncovered tracks at or below it
+  const under = new Map();
+  let untagged = 0;
+  const genreOf = new Map();
+  let homeless = 0;
+  for (const t of tracks.values()) {
+    if (homed.has(t.id)) continue;
+    homeless++;
+    const g = trackGenre(t, tagsOf, lookup);
+    if (!g) { untagged++; continue; }
+    genreOf.set(t.id, g);
+    for (const c of lineageOf(g)) {
+      // A genre a playlist names outright is covered, and so is everything
+      // above it: those tracks already have a playlist of exactly their genre.
+      if (covered.has(c)) break;
+      if (!under.has(c)) under.set(c, []);
+      under.get(c).push(t.id);
+    }
+  }
+
+  // Most specific first: a genre is proposed for the tracks its more specific
+  // proposals have not already claimed, and only if that is still enough.
+  const depth = c => lineageOf(c).length;
+  const candidates = [...under].filter(([, ids]) => ids.length >= minTracks)
+    .sort((a, b) => depth(b[0]) - depth(a[0]) || b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1));
+  const claimed = new Set();
+  const gaps = [];
+  for (const [concept, ids] of candidates) {
+    const mine = ids.filter(id => !claimed.has(id));
+    if (mine.length < minTracks) continue;
+    for (const id of mine) claimed.add(id);
+    const rows = mine.map(id => tracks.get(id));
+    const played = rows.filter(t => playedBy(t, active)).length;
+    // The tracks a person would want first: what they are playing, then what
+    // they liked, then the rest — and within each, the exact genre before ones
+    // that only sit under it.
+    const order = t => (playedBy(t, active) ? 0 : 2) + (liked.has(t.id) ? 0 : 1);
+    const ranked = rows.slice().sort((a, b) => order(a) - order(b)
+      || (genreOf.get(a.id) === concept ? 0 : 1) - (genreOf.get(b.id) === concept ? 0 : 1)
+      || String(a.name ?? '').localeCompare(String(b.name ?? '')));
+    const within = coveredBy(concept);
+    gaps.push({
+      concept, label: conceptLabel(concept), size: mine.length, played,
+      within, withinLabel: within ? conceptLabel(within) : null,
+      liked: rows.filter(t => liked.has(t.id)).length,
+      ids: ranked.map(t => t.id),
+      artists: [...new Set(ranked.flatMap(t => (t.artists ?? []).slice(0, 1).map(a => a?.name).filter(Boolean)))].slice(0, 5),
+    });
+  }
+  gaps.sort((a, b) => b.played - a.played || (a.within ? 1 : 0) - (b.within ? 1 : 0)
+    || b.size - a.size || (a.concept < b.concept ? -1 : 1));
+  return { gaps, covered: [...covered].sort(), tracks: tracks.size, homeless, untagged, version: GAPS_VERSION };
+}
+
+/**
+ * Genres with no playlist of their own whose tracks are already filed, spread
+ * across other genre playlists — the IDM that sits a few tracks at a time in
+ * "Ambient", "Techno" and "Electronic". uncoveredGenres() never sees these,
+ * since it counts only tracks with no genre playlist; splitCandidates() sees
+ * one only when it is a quarter of a single playlist.
+ *
+ * A filed track counts towards a genre when no playlist names that genre and
+ * the playlist it sits in is not already its home: one naming a genre above it
+ * is, unless that is a top-level genre ("Electronic" holds IDM; "Techno" is
+ * where minimal techno belongs). Its unfiled tracks of the same genre are
+ * counted alongside, so one proposal carries all of it, and a genre proposed
+ * here should not also be shown as an uncovered gap. Tracks a split proposal
+ * already offers for a playlist, either half (pass `splits`), are left to it.
+ *
+ * Nothing moves: making one copies the tracks into a new playlist.
+ *
+ * @param {object} p  as uncoveredGenres, plus
+ * @param {object[]} [p.splits]  splitCandidates().splits
+ * @param {number} [p.minFiled]  filed tracks needed, so a plain gap is not re-proposed here
+ * @returns {{ scattered: object[], version: string }}  each as an uncoveredGenres gap, plus
+ *          from: [{ id, name, size }], filed, unfiled
+ */
+function scatteredGenres({ lib, targets, tagsOf, active = null, isMirror = null, splits = [],
+                                  minTracks = MIN_GAP, minFiled = 3 } = {}) {
+  const genrePlaylists = new Set(targets ?? []);
+  const lookup = genreLookup(tagsOf);
+  const covered = new Set();
+  const lists = (lib?.playlists ?? []).filter(p => p?.id && genrePlaylists.has(p.id) && !isMirror?.(p));
+  for (const p of lists) for (const c of playlistGenres(p.name)) covered.add(c);
+  const carved = new Map();   // playlist id -> concepts a split already takes out of it
+  for (const s of splits ?? []) carved.set(s.playlistId, new Set(s.parts.map(x => x.concept)));
+
+  const tracks = libraryTracks(lib, isMirror);
+  const liked = new Set((lib?.liked ?? []).map(t => t?.id));
+  const homed = new Map();     // track id -> playlists it is filed in
+  for (const p of lists) for (const t of p.tracks ?? []) if (t?.id) {
+    if (!homed.has(t.id)) homed.set(t.id, []);
+    homed.get(t.id).push(p);
+  }
+  // The most specific uncovered genre a track has, above the top level.
+  const targetOf = id => {
+    const g = trackGenre(tracks.get(id), tagsOf, lookup);
+    if (!g) return null;
+    const line = lineageOf(g);
+    if (line.length < 2 || line.some(c => covered.has(c) && c !== line[line.length - 1])) {
+      // Covered at or under the top level: this genre, or one above it below
+      // the top, has a playlist, so the track has a home.
+      return null;
+    }
+    return g;
+  };
+  // concept -> { filed: Map(playlistId -> ids), unfiled: ids }
+  const by = new Map();
+  const slot = c => { if (!by.has(c)) by.set(c, { filed: new Map(), unfiled: [] }); return by.get(c); };
+  for (const id of tracks.keys()) {
+    const g = targetOf(id);
+    if (!g) continue;
+    const ps = homed.get(id);
+    if (!ps) { slot(g).unfiled.push(id); continue; }
+    for (const p of ps) {
+      if (carved.get(p.id)?.has(g)) continue;
+      const names = playlistGenres(p.name);
+      // Not counted where it already belongs: in a playlist for a genre above
+      // it that is not just the top level.
+      const home = names.some(c => lineageOf(g).includes(c) && lineageOf(c).length > 1);
+      if (home) continue;
+      const f = slot(g).filed;
+      if (!f.has(p.id)) f.set(p.id, []);
+      f.get(p.id).push(id);
+    }
+  }
+
+  const byId = new Map(lists.map(p => [p.id, p]));
+  const out = [];
+  for (const [concept, { filed, unfiled }] of by) {
+    const filedIds = new Set([...filed.values()].flat());
+    if (filedIds.size < minFiled) continue;
+    const all = [...new Set([...filedIds, ...unfiled])];
+    if (all.length < minTracks) continue;
+    const rows = all.map(id => tracks.get(id));
+    const order = t => (playedBy(t, active) ? 0 : 2) + (liked.has(t.id) ? 0 : 1);
+    const ranked = rows.slice().sort((a, b) => order(a) - order(b)
+      || String(a.name ?? '').localeCompare(String(b.name ?? '')));
+    const within = lineageOf(concept).slice(1).find(c => covered.has(c)) ?? null;
+    out.push({
+      concept, label: conceptLabel(concept), size: all.length,
+      played: rows.filter(t => playedBy(t, active)).length,
+      liked: rows.filter(t => liked.has(t.id)).length,
+      within, withinLabel: within ? conceptLabel(within) : null,
+      filed: filedIds.size, unfiled: unfiled.length,
+      from: [...filed].map(([id, ids]) => ({ id, name: byId.get(id)?.name ?? id, size: ids.length }))
+        .sort((a, b) => b.size - a.size || String(a.name).localeCompare(String(b.name))),
+      ids: ranked.map(t => t.id),
+      artists: [...new Set(ranked.flatMap(t => (t.artists ?? []).slice(0, 1).map(a => a?.name).filter(Boolean)))].slice(0, 5),
+    });
+  }
+  out.sort((a, b) => b.played - a.played || b.size - a.size || (a.concept < b.concept ? -1 : 1));
+  return { scattered: out, version: GAPS_VERSION };
+}
+
+/**
+ * Genre playlists that are really two genres.
+ *
+ * Two kinds of pair count:
+ *  - side by side: neither genre is inside the other (UKG and grime);
+ *  - one inside the other, split as "the inner one" and "the rest of the outer
+ *    one" (bassline, and the rest of UK garage) — the case the owner's library
+ *    is full of, and one a sibling-only rule can never see.
+ * Each half must be at least `minShare` of the playlist and `minTracks` tracks.
+ * Top-level genres ("Electronic") are never a half: "electronic, and the rest"
+ * is not a playlist anybody wants proposed. The most balanced pair wins, then
+ * the most specific.
+ *
+ * The playlist's own name decides the wording, not whether it is offered: a
+ * "Jungle" playlist that is 40% other drum & bass is as worth knowing about as
+ * a "Bass" playlist that is UKG and bassline.
+ */
+function splitCandidates({ lib, targets, tagsOf, isMirror = null, ...opts } = {}) {
+  const { minShare, minTracks } = { ...SPLIT, ...opts };
+  const genrePlaylists = new Set(targets ?? []);
+  const lookup = genreLookup(tagsOf);
+  const out = [];
+  for (const p of lib?.playlists ?? []) {
+    if (!genrePlaylists.has(p.id) || isMirror?.(p)) continue;
+    let total = 0;
+    // concept -> ids of this playlist's tracks at or below it
+    const rolled = new Map();
+    for (const t of p.tracks ?? []) {
+      if (!t?.id) continue;
+      total++;
+      const g = trackGenre(t, tagsOf, lookup);
+      if (!g) continue;
+      for (const c of lineageOf(g)) {
+        if (!rolled.has(c)) rolled.set(c, new Set());
+        rolled.get(c).add(t.id);
+      }
+    }
+    if (total < 2 * minTracks) continue;
+    const enough = n => n >= minTracks && n / total >= minShare;
+    const nodes = [...rolled].filter(([c, set]) => lineageOf(c).length > 1 && enough(set.size));
+
+    let best = null;
+    for (let i = 0; i < nodes.length; i++) for (let j = 0; j < nodes.length; j++) {
+      if (i === j) continue;
+      const [a, sa] = nodes[i], [b, sb] = nodes[j];
+      const bInA = lineageOf(b).includes(a), aInB = lineageOf(a).includes(b);
+      if (aInB) continue;                       // handled when the roles are swapped
+      if (!bInA && a > b) continue;             // a side-by-side pair, counted once
+      const outer = bInA ? [...sa].filter(id => !sb.has(id)) : [...sa];
+      const inner = [...sb];
+      if (!enough(outer.length) || !enough(inner.length)) continue;
+      const score = Math.min(outer.length, inner.length);
+      const deep = lineageOf(a).length + lineageOf(b).length;
+      if (!best || score > best.score || (score === best.score && deep > best.deep))
+        best = { score, deep, nested: bInA, parts: [[a, outer], [b, inner]] };
+    }
+    if (!best) continue;
+    const own = playlistGenres(p.name);
+    out.push({
+      playlistId: p.id, name: p.name ?? p.id, total, nested: best.nested,
+      named: own.find(c => best.parts.some(([g]) => lineageOf(g).includes(c))) ?? null,
+      parts: best.parts.map(([concept, ids], k) => ({
+        concept, label: conceptLabel(concept),
+        // The outer half of a nested pair is "the rest of" it, and says so.
+        rest: best.nested && k === 0,
+        size: ids.length, share: +(ids.length / total).toFixed(3), ids,
+      })),
+    });
+  }
+  out.sort((a, b) => Math.min(...b.parts.map(x => x.size)) - Math.min(...a.parts.map(x => x.size)));
+  return { splits: out, version: GAPS_VERSION };
+}
+return { GAPS_VERSION, MIN_GAP, SPLIT, UMBRELLA_YIELD, conceptLabel, artistGenre, genreLookup, trackGenre, playlistGenres, uncoveredGenres, scatteredGenres, splitCandidates };
+})();
+/* ---- core/audio/identify.mjs ---- */
+__mod["core/audio/identify.mjs"] = (function () {
+const { styleHints } = __mod["core/sources/audio-vocab.mjs"];
+const { GENRE_INDEX, lineageOf } = __mod["core/ontology/index.mjs"];
+const { tempoFit, resolveOctave, tempoRangeOf } = __mod["core/ontology/tempo.mjs"];
+const { hybridOf } = __mod["core/audio/sections.mjs"];
+const { tempoOf, filedNeighbours, genreMembership, displayTempo, deezerAgreement } = __mod["core/audio/match.mjs"];
+const { audioIndex } = __mod["core/intrinsic/audio.mjs"];
+const { conceptLabel } = __mod["core/recommend/gaps.mjs"];
+// What a heard track is: genre, sub-genre and tempo, with how sure, and why.
+//
+// Four sources, each a vote over the genre ontology (core/ontology/genres.mjs):
+//   model    the audio model's Discogs styles (core/sources/audio-vocab.mjs).
+//            Good at families, weak on scene genres: 29% top-1 on them in
+//            phase 0 (AUDIO-ANALYSIS-PLAN.md §0). Hears donk as "hard house".
+//   library  the heard tracks it sounds most like that you have already filed
+//            in a genre playlist, and what those playlists' names say
+//            (match.mjs `filedNeighbours`). This is what knows your scenes:
+//            if it sounds like the twelve tracks in your "Donk" playlist, it
+//            is donk, whatever the model calls it. Leads by default.
+//   tags     the artist's tag genres, at a discount: an artist is not a track.
+//   tempo    not a vote but a check (core/ontology/tempo.mjs): a genre whose
+//            working range excludes a confidently measured tempo is marked
+//            down, and a "87 or 174?" reading is settled by the genres heard.
+//
+// The votes are added up the hierarchy (a vote for jungle is a vote for drum
+// & bass), the genre is the best-supported top-level genre (inside electronic,
+// its children: house, techno, drum & bass…), and the path goes down while
+// a child holds at least SPECIFIC of its parent's support. So a track the
+// sources agree is "drum & bass" but split on which kind says "Drum & Bass",
+// not a coin-flip sub-genre.
+//
+// Nearest-neighbour lookups and counts on the account's own library only
+// (SMARTER-GENRES-PLAN.md §3, R3). Nothing is trained.
+
+
+
+
+
+
+
+
+
+const IDENTIFY_VERSION = '1.0.0';
+
+/** How much each source's (normalised) vote counts. */
+const SOURCES = Object.freeze({ model: 1.0, library: 1.6, tags: 0.5 });
+/** A child genre is named only when it holds at least this share of its parent's support. */
+const SPECIFIC = 0.5;
+/** Tempo at or above this confidence is used to check genres. */
+const TEMPO_CONF = 0.3;
+/** Worst a tempo mismatch can do to a genre's support: it keeps this share. */
+const TEMPO_FLOOR = 0.35;
+/** Below this share of all support, the genre is not named at all. */
+const MIN_GENRE = 0.25;
+
+const ROOT_FAMILY = 'electronic';
+
+/** The level a person calls "the genre": electronic's children, or a root elsewhere. */
+function genreLevel(slug) {
+  const line = lineageOf(slug);
+  if (!line.length) return null;
+  const root = line[line.length - 1];
+  if (root === ROOT_FAMILY) return line.length >= 2 ? line[line.length - 2] : root;
+  return root;
+}
+
+const nameOf = slug => conceptLabel(slug);
+
+function normalised(votes) {
+  let sum = 0;
+  for (const v of votes.values()) sum += v;
+  if (!(sum > 0)) return new Map();
+  return new Map([...votes].map(([k, v]) => [k, v / sum]));
+}
+
+function add(map, k, v) { if (k && v > 0) map.set(k, (map.get(k) ?? 0) + v); }
+
+/** Each source's vote, normalised to sum to 1 (empty when it has nothing to say). */
+function votesOf(record, { neighbours, tags }) {
+  const model = new Map();
+  for (const h of styleHints(record?.styles ?? [])) {
+    if (GENRE_INDEX.has(h.concept)) add(model, h.concept, h.p * h.reliability);
+  }
+  const library = new Map();
+  for (const n of neighbours ?? []) {
+    const cs = (n.concepts ?? []).filter(c => GENRE_INDEX.has(c));
+    const w = Math.max(0, n.sim) ** 2;
+    for (const c of cs) add(library, c, w / cs.length);
+  }
+  const tag = new Map();
+  for (const c of (tags ?? []).filter(c => GENRE_INDEX.has(c))) add(tag, c, 1);
+  return { model: normalised(model), library: normalised(library), tags: normalised(tag) };
+}
+
+/**
+ * @param {object} record  an AudioRecord (a miss gives null)
+ * @param {{ neighbours?: Array<{sim: number, concepts: string[], playlists?: string[]}>,
+ *           tags?: string[], playlistName?: (id: string) => string, weights?: object }} [o]
+ * @returns {null | {
+ *   genre: { slug: string, name: string, conf: number },
+ *   path: Array<{ slug: string, name: string, share: number }>,
+ *   sub: { slug: string, name: string, share: number } | null,
+ *   bpm: { value: number, conf: number, from: 'tracker'|'genre', fit: number|null,
+ *          shown?: number, settled?: boolean, shownFrom?: string } | null,  (shown: the BPM to display, T2)
+ *   blend: [string, string] | null,
+ *   support: { model: number, library: number, tags: number },
+ *   why: string[], version: string }}
+ */
+function identify(record, { neighbours = [], tags = [], playlistName = null, weights = SOURCES,
+                                   specific = SPECIFIC, minGenre = MIN_GENRE } = {}) {
+  if (!record || record.miss) return null;
+  const votes = votesOf(record, { neighbours, tags });
+
+  // One weighted vote per concept.
+  const flat = new Map();
+  for (const [src, w] of Object.entries(weights)) for (const [c, v] of votes[src] ?? []) add(flat, c, w * v);
+
+  // Tempo: settle the octave with the genres heard, then check each genre against it.
+  const t = tempoOf(record);
+  let bpm = null;
+  if (t) {
+    let octave = resolveOctave(t.bpm, t.alt, [...flat]);
+    if (!t.alt && t.conf >= TEMPO_CONF) {
+      // Confident readings too: let the genres heard pick between x2 and x1/2 of it.
+      for (const p of [t.bpm * 2, t.bpm / 2]) {
+        const o = resolveOctave(octave.bpm, p, [...flat]);
+        if (o.from === 'genre') { octave = o; break; }
+      }
+    }
+    bpm = { value: +octave.bpm.toFixed(1), conf: t.conf, from: octave.from, fit: null };
+    if (t.conf >= TEMPO_CONF) {
+      for (const [c, v] of flat) {
+        const f = tempoFit(bpm.value, c);
+        if (f) flat.set(c, v * (TEMPO_FLOOR + (1 - TEMPO_FLOOR) * f.fit));
+      }
+    }
+  }
+
+  // T2: the BPM a listener sees, in the DJ range of the genre it sounds like.
+  const flatTop = [...flat].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c);
+  const showTempo = slugs => {
+    if (!bpm) return;
+    const d = displayTempo(record, { genres: slugs });
+    if (d) { bpm.shown = d.bpm; bpm.settled = d.settled; bpm.shownFrom = d.from; }
+  };
+
+  // Up the hierarchy: a vote for a sub-genre is a vote for everything above it.
+  const tree = new Map();
+  let total = 0;
+  for (const [c, v] of flat) { total += v; for (const a of lineageOf(c)) add(tree, a, v); }
+  if (!(total > 0)) showTempo(flatTop);
+  if (!(total > 0)) return bpm ? { genre: null, path: [], sub: null, bpm, blend: null,
+                                   support: { model: 0, library: 0, tags: 0 }, why: [], version: IDENTIFY_VERSION } : null;
+
+  // The genre: the best-supported genre-level node.
+  const level = new Map();
+  for (const c of flat.keys()) { const g = genreLevel(c); if (g && !level.has(g)) level.set(g, tree.get(g) ?? 0); }
+  const [gSlug, gMass] = [...level].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  const conf = gMass / total;
+  if (conf < minGenre) {
+    showTempo(flatTop);
+    return { genre: null, path: [], sub: null, bpm, blend: null,
+             support: { model: 0, library: 0, tags: 0 }, why: ['The sources disagree too much to name a genre.'],
+             version: IDENTIFY_VERSION };
+  }
+
+  // Down while a child holds enough of its parent.
+  const path = [{ slug: gSlug, name: nameOf(gSlug), share: +conf.toFixed(3) }];
+  for (let at = gSlug; ;) {
+    const kids = (GENRE_INDEX.get(at)?.children ?? []).map(k => [k, tree.get(k) ?? 0]).filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    if (!kids.length) break;
+    const [k, v] = kids[0], share = v / (tree.get(at) ?? 1);
+    if (share < specific) break;
+    path.push({ slug: k, name: nameOf(k), share: +share.toFixed(3) });
+    at = k;
+  }
+  showTempo([...path].reverse().map(p => p.slug).concat(flatTop));
+  if (bpm && t.conf >= TEMPO_CONF) bpm.fit = tempoFit(bpm.value, path[path.length - 1].slug)?.fit ?? null;
+
+  // How much each source backs the genre chosen.
+  const backs = src => { let s = 0; for (const [c, v] of votes[src] ?? []) if (lineageOf(c).includes(gSlug)) s += v; return +s.toFixed(3); };
+  const support = { model: backs('model'), library: backs('library'), tags: backs('tags') };
+
+  // Two genres in one clip (sections, or a near-tie at the top).
+  let blend = null;
+  const h = hybridOf(record);
+  if (h.hybrid) {
+    const named = h.styles.map(i => styleHints([[i, 1]])[0]?.concept).filter(Boolean).map(genreLevel);
+    if (named.length === 2 && named[0] && named[1] && named[0] !== named[1]) blend = [nameOf(named[0]), nameOf(named[1])];
+  }
+
+  const why = [];
+  if (support.library > 0) {
+    const near = (neighbours ?? []).filter(n => (n.concepts ?? []).some(c => lineageOf(c).includes(gSlug)));
+    const counts = new Map();
+    for (const n of near) for (const p of n.playlists ?? []) counts.set(p, (counts.get(p) ?? 0) + 1);
+    const top = [...counts].sort((a, b) => b[1] - a[1])[0];
+    const label = top && playlistName ? playlistName(top[0]) : null;
+    why.push(`${near.length} of the ${neighbours.length} tracks it sounds most like${label ? `, mostly in ${label},` : ''} are ${nameOf(gSlug)}`);
+  }
+  if (support.model > 0) {
+    const heard = styleHints(record.styles ?? []).filter(x => lineageOf(x.concept).includes(gSlug)).slice(0, 2).map(x => x.name);
+    if (heard.length) why.push(`the sound model hears ${heard.join(', ')}`);
+  }
+  if (support.tags > 0) why.push(`the artist is tagged ${nameOf(gSlug)}`);
+  if (bpm?.fit != null) why.push(bpm.fit >= 0.8 ? `${Math.round(bpm.value)} BPM fits` : `${Math.round(bpm.value)} BPM is unusual for it`);
+
+  return { genre: { slug: gSlug, name: nameOf(gSlug), conf: +conf.toFixed(3) }, path,
+           sub: path.length > 1 ? path[path.length - 1] : null, bpm, blend, support, why, version: IDENTIFY_VERSION };
+}
+
+/**
+ * How well `identify` names the genres of tracks you have already filed, with
+ * each held out from its own neighbours. Only tracks in a genre playlist whose
+ * name the ontology reads are scored (a "Bangers" playlist says nothing).
+ *
+ *   genre     the genre named is the genre-level node of one of its playlists
+ *   specific  the most specific name is that playlist's genre, or inside it
+ *   modelOnly the same two with the sound model alone (no library votes)
+ *   tempo     share whose settled tempo fits one of its playlists' genres
+ *
+ * @param {{ index: Map, membership: {playlists: Map, of: Map}, k?: number, limit?: number }} o
+ */
+function identifyAccuracy({ index, membership, k = 12, limit = 600, weights = SOURCES, specific = SPECIFIC,
+                                  minGenre = MIN_GENRE, only = null } = {}) {
+  const ids = [...(index?.keys() ?? [])].filter(id => {
+    if (only && !only(id)) return false;
+    const pids = membership?.of?.get(id) ?? [];
+    return pids.some(p => membership.playlists.get(p)?.concepts?.length);
+  }).sort().slice(0, limit);
+  const tally = { scored: 0, genre: 0, specific: 0, model: { genre: 0, specific: 0 }, tempo: 0, tempoJudged: 0,
+                  bpmHeard: 0, dzBoth: 0, dzAgree: 0, bpmKnown: 0, bpmWhy: {}, bpmJudged: 0, bpmInRawRange: 0, bpmInShownRange: 0, bpmMoved: 0 };
+  const byGenre = new Map();
+  const judge = (res, truth) => {
+    if (!res?.genre) return { genre: false, specific: false };
+    const leaf = res.path[res.path.length - 1].slug;
+    return { genre: truth.some(c => genreLevel(c) === res.genre.slug),
+             specific: truth.some(c => leaf === c || lineageOf(leaf).includes(c)) };
+  };
+  for (const id of ids) {
+    const row = index.get(id);
+    const truth = [...new Set((membership.of.get(id) ?? []).flatMap(p => membership.playlists.get(p)?.concepts ?? []))];
+    const res = identify(row.rec, { neighbours: filedNeighbours(id, index, membership, { k }), weights, specific, minGenre });
+    const full = judge(res, truth);
+    const alone = judge(identify(row.rec, { specific, minGenre }), truth);
+    tally.scored++;
+    if (full.genre) tally.genre++;
+    if (full.specific) tally.specific++;
+    if (alone.genre) tally.model.genre++;
+    if (alone.specific) tally.model.specific++;
+    if (res?.bpm && res.bpm.conf >= TEMPO_CONF) {
+      const fits = truth.map(c => tempoFit(res.bpm.value, c)?.fit).filter(f => f != null);
+      if (fits.length) { tally.tempoJudged++; if (Math.max(...fits) >= 0.8) tally.tempo++; }
+    }
+    // T2/T3: how many tracks show a sure BPM, why the rest do not, and how many readings the fold moved into range.
+    tally.bpmHeard++;
+    { const ag = deezerAgreement(row.rec); if (ag) { tally.dzBoth++; if (ag === 'agree') tally.dzAgree++; } }
+    const sure = res?.bpm && res.bpm.conf >= TEMPO_CONF && res.bpm.settled !== false;
+    if (sure) {
+      tally.bpmKnown++;
+      const raw = tempoOf(row.rec)?.bpm, shown = res.bpm.shown ?? res.bpm.value;
+      const ranges = truth.map(c => tempoRangeOf(c)).filter(Boolean);
+      if (ranges.length) {
+        tally.bpmJudged++;
+        if (ranges.some(r => raw >= r[0] && raw <= r[1])) tally.bpmInRawRange++;
+        if (ranges.some(r => shown >= r[0] && shown <= r[1])) tally.bpmInShownRange++;
+        if (Math.abs(shown - raw) > 0.5) tally.bpmMoved++;
+      }
+    } else {
+      const why = !res?.bpm ? 'no-beat' : res.bpm.settled === false && res.bpm.conf >= TEMPO_CONF ? 'octave' : res.bpm.conf < 0.15 ? 'no-beat' : 'unsure';
+      tally.bpmWhy[why] = (tally.bpmWhy[why] ?? 0) + 1;
+    }
+    const g = genreLevel(truth[0]);
+    const b = byGenre.get(g) ?? { slug: g, name: nameOf(g), n: 0, right: 0 };
+    b.n++; if (full.genre) b.right++;
+    byGenre.set(g, b);
+  }
+  const rate = (a, n) => (n ? +(a / n).toFixed(4) : null);
+  return {
+    scored: tally.scored,
+    genre: rate(tally.genre, tally.scored), specific: rate(tally.specific, tally.scored),
+    modelOnly: { genre: rate(tally.model.genre, tally.scored), specific: rate(tally.model.specific, tally.scored) },
+    tempo: rate(tally.tempo, tally.tempoJudged), tempoJudged: tally.tempoJudged,
+    bpm: { heard: tally.bpmHeard, known: rate(tally.bpmKnown, tally.bpmHeard), why: tally.bpmWhy, judged: tally.bpmJudged,
+           inRangeRaw: rate(tally.bpmInRawRange, tally.bpmJudged), inRangeShown: rate(tally.bpmInShownRange, tally.bpmJudged), moved: tally.bpmMoved,
+           deezer: { both: tally.dzBoth, agree: tally.dzAgree, rate: rate(tally.dzAgree, tally.dzBoth) } },
+    byGenre: [...byGenre.values()].sort((a, b) => b.n - a.n).slice(0, 8),
+    version: IDENTIFY_VERSION,
+  };
+}
+
+/**
+ * `identifyAccuracy` from a library and its heard records, for the Score run.
+ * Null with nothing heard. `records` may be the engine's `{ records, feedback }`.
+ */
+function identifyAccuracyFor(lib, records, { targets = null, isMirror = null, limit = 600, k = 12, ...more } = {}) {
+  const recs = records && !Array.isArray(records) && !(records instanceof Map) && 'records' in records ? records.records : records;
+  const index = audioIndex(recs);
+  if (!index.size) return null;
+  const membership = genreMembership(lib, { targets, isMirror });
+  const out = identifyAccuracy({ index, membership, k, limit, ...more });
+  return out.scored ? out : null;
+}
+return { IDENTIFY_VERSION, SOURCES, SPECIFIC, TEMPO_CONF, TEMPO_FLOOR, MIN_GENRE, genreLevel, identify, identifyAccuracy, identifyAccuracyFor };
+})();
+/* ---- core/intrinsic/calibrate.mjs ---- */
+__mod["core/intrinsic/calibrate.mjs"] = (function () {
+// How sure the engine is allowed to be — measured on this account's own filing.
+//
+// docs/SMARTER-GENRES-PLAN.md §4.2. A score of 0.42 means nothing to anybody,
+// and the bands it used to come with (HIGH, LIKELY…) were thresholds somebody
+// picked. This replaces both with three answers whose meaning is checked:
+//
+//   confident  one playlist, and suggestions this sure were right at least
+//              `target` of the time on tracks this account already filed —
+//              with a lower confidence bound, not just an average, so a lucky
+//              handful cannot buy the label
+//   choose     a short list (at most `maxChoices`) that held the right playlist
+//              at least 1 − `alpha` of the time (split conformal prediction)
+//   unsure     neither: the engine says so rather than guessing
+//
+// Everything is fitted on held-out placements from `placementAccuracy(…,
+// { collect: true })`, so the account grades the engine with its own answer
+// key, as everywhere else in core/intrinsic. And the number shown to the
+// listener is never the number it was fitted on: `calibrationReport` fits on
+// one half of the tracks and checks on the other, then swaps.
+//
+// Nothing here is trained: it is a threshold and a quantile over this account's
+// own held-out scores, shown back to the same account (plan §3, R3).
+
+const CALIBRATE_VERSION = '1.0.0';
+
+const DEFAULTS = {
+  /** What "confident" must mean: right this often, as a lower bound. */
+  target: 0.9,
+  /** Conformal miss rate for the short list: it holds the answer 1 − alpha of the time. */
+  alpha: 0.1,
+  /** Fewer held-out tracks than this above a threshold cannot vouch for it. */
+  minConfident: 20,
+  /** A list longer than this is not a choice, it is a shrug. */
+  maxChoices: 3,
+  /** One-sided 95% for the Wilson bound. */
+  z: 1.645,
+  /** What "confident" must mean inside one agreement level (agree.mjs): a
+   *  little above `target`, so the held-out check (AGREE_GATE, 95%) has room. */
+  agreeTarget: 0.92,
+};
+
+/** Probability step the confident threshold is fitted on (see fitCalibration). */
+const BIN = 0.05;
+
+/**
+ * A track's raw scores, highest first: [[playlistId, score], …] over every
+ * destination that scored. Raw, not normalised: how sharply to read them is
+ * itself fitted (`fitTemperature`), because combine() scores are similarities
+ * whose spread differs from one library to the next. Measured on a simulated
+ * scene library: score/sum put the leader at ~0.2 for most tracks, which made
+ * every short list too long to be a choice.
+ */
+function scoresOf(results) {
+  return (results ?? [])
+    .filter(r => r && Number.isFinite(r.score))
+    .map(r => [r.playlistId, +r.score.toFixed(5)])
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+}
+
+/** Softmax at temperature T: [[playlistId, p], …], same order. */
+function softmax(scores, T) {
+  if (!scores?.length) return [];
+  const m = scores[0][1];
+  const e = scores.map(([id, x]) => [id, Math.exp((x - m) / T)]);
+  const z = e.reduce((s, [, v]) => s + v, 0);
+  return e.map(([id, v]) => [id, v / z]);
+}
+
+/** Temperatures tried. Low = trust small score gaps a lot; high = barely. */
+const TEMPERATURES = [0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.5, 1];
+
+/**
+ * The temperature that best explains where this account's held-out tracks
+ * really went: lowest mean −log P(truth), P(truth) being the mass on any of the
+ * track's real playlists. Temperature scaling — one number, fitted on held-out
+ * data, which changes how sure the engine sounds and never what it ranks first.
+ */
+function fitTemperature(rows) {
+  let best = null;
+  for (const T of TEMPERATURES) {
+    let nll = 0, n = 0;
+    for (const r of rows) {
+      const mass = softmax(r.scores, T).filter(([id]) => r.truth.includes(id)).reduce((s, [, p]) => s + p, 0);
+      nll -= Math.log(Math.max(mass, 1e-9));
+      n++;
+    }
+    if (n && (!best || nll / n < best.nll)) best = { T, nll: nll / n };
+  }
+  return best?.T ?? 0.1;
+}
+
+/**
+ * Isotonic regression of outcomes on a score: pool adjacent violators. Points
+ * are [x, y] for one 0/1 outcome, or [x, sum, n] for n of them pooled.
+ * Returns blocks in increasing score order, each { x: lowest score in it,
+ * sum, n }, whose rates sum/n never decrease. Equal scores are pooled first,
+ * so a threshold can never split a tie.
+ */
+function isotonic(points) {
+  const sorted = [...points].sort((a, b) => a[0] - b[0]);
+  const blocks = [];
+  for (const [x, y, w = 1] of sorted) {
+    const last = blocks[blocks.length - 1];
+    if (last && last.xmax === x) { last.sum += y; last.n += w; }
+    else blocks.push({ x, xmax: x, sum: y, n: w });
+    while (blocks.length > 1) {
+      const b = blocks[blocks.length - 1], a = blocks[blocks.length - 2];
+      if (a.sum / a.n < b.sum / b.n) break;
+      blocks.splice(-2, 2, { x: a.x, xmax: b.xmax, sum: a.sum + b.sum, n: a.n + b.n });
+    }
+  }
+  return blocks.map(({ x, sum, n }) => ({ x, sum, n }));
+}
+
+/** Wilson score interval, lower end: what a success rate of right/n is at
+ *  least, with one-sided confidence z. */
+function wilsonLower(right, n, z = DEFAULTS.z) {
+  if (!n) return 0;
+  const p = right / n, z2 = z * z;
+  return (p + z2 / (2 * n) - z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / (1 + z2 / n);
+}
+
+const inTruth = (row, id) => row.truth.includes(id);
+
+/**
+ * Fit the temperature and two thresholds on held-out rows: { scores, truth }.
+ *
+ * `tau`: the lowest top-probability whose own isotonic estimate of being right
+ * reaches `target`, and above which every track together was right with a
+ * Wilson lower bound of at least `target` over at least `minConfident` tracks.
+ * Null when nothing earns it, so nothing is ever called confident on hope.
+ *
+ * `pmin`: split-conformal (least-ambiguous sets). Nonconformity of a row is
+ * 1 − p of its best true playlist; the ⌈(n+1)(1−alpha)⌉-th smallest of those is
+ * q̂, and a playlist joins a track's set when 1 − p ≤ q̂.
+ */
+function fitCalibration(rows, opts = {}) {
+  const { target, alpha, minConfident } = { ...DEFAULTS, ...opts };
+  const usable = (rows ?? []).filter(r => r?.scores?.length && r.truth?.length);
+  const n = usable.length;
+  const T = fitTemperature(usable);
+  const probs = usable.map(r => ({ r, top: softmax(r.scores, T) }));
+
+  // Where "confident" starts. Not simply the lowest threshold whose tracks are
+  // right 90% of the time overall: that lets the easy tracks carry a band of
+  // coin-flips in just above the line, which then get called confident at 50%.
+  // Isotonic regression (pool adjacent violators) first estimates how often a
+  // track at each probability is right; only probabilities whose OWN estimate
+  // reaches the target qualify. Then the Wilson bound has to hold for
+  // everything at or above, over enough tracks, or the threshold moves up.
+  // Binned to steps of BIN first: probabilities that differ only by noise in
+  // the scores of also-rans must not form a block of their own — measured, a
+  // pile of coin-flips at p≈0.58 split into a "right" tail and a "wrong" one by
+  // differences in the third decimal, and the right tail qualified.
+  const bins = new Map();
+  for (const { r, top } of probs) {
+    const k = Math.min(Math.floor(top[0][1] / BIN), Math.round(1 / BIN) - 1);
+    const b = bins.get(k) ?? { x: Infinity, sum: 0, n: 0 };
+    b.x = Math.min(b.x, top[0][1]); b.sum += inTruth(r, top[0][0]) ? 1 : 0; b.n++;
+    bins.set(k, b);
+  }
+  const blocks = isotonic([...bins.values()].map(b => [b.x, b.sum, b.n]));
+  let tau = null, confidentN = 0, confidentRight = 0;
+  const start = blocks.findIndex(b => b.sum / b.n >= target);
+  if (start >= 0) {
+    for (let i = start; i < blocks.length; i++) {
+      const above = blocks.slice(i);
+      const k = above.reduce((s, b) => s + b.n, 0), right = above.reduce((s, b) => s + b.sum, 0);
+      if (k < minConfident) break;
+      if (wilsonLower(right, k) >= target) { tau = blocks[i].x; confidentN = k; confidentRight = right; break; }
+    }
+  }
+
+  const scores = probs.map(({ r, top }) => {
+    const best = Math.max(0, ...top.filter(([id]) => inTruth(r, id)).map(([, p]) => p));
+    return 1 - best;
+  }).sort((a, b) => a - b);
+  const rank = Math.ceil((n + 1) * (1 - alpha));
+  const qhat = n && rank <= n ? scores[rank - 1] : 1;
+
+  const out = { version: CALIBRATE_VERSION, n, T, tau: tau == null ? null : +tau.toFixed(5),
+                pmin: +(1 - qhat).toFixed(5), target, alpha, confidentN, confidentRight };
+  // Package 4 (docs/archive/NEXT-WORKPLAN.md): rows that carry an agreement level
+  // (core/intrinsic/agree.mjs) get a "confident" threshold of their own per
+  // level, fitted the same way on only that level's rows. A card where sound,
+  // filing history and tags all rank the same playlist first is right far
+  // more often than its margin says; this is where that is measured.
+  if (opts.byLevel !== false && usable.some(r => r.agree)) {
+    const byLevel = {};
+    for (const level of AGREE_LEVELS) {
+      const mine = usable.filter(r => r.agree === level);
+      if (mine.length < minConfident) continue;
+      const c = fitCalibration(mine, { ...opts, target: opts.agreeTarget ?? DEFAULTS.agreeTarget, byLevel: false });
+      if (c.tau != null) byLevel[level] = { T: c.T, tau: c.tau, n: c.n, confidentN: c.confidentN, confidentRight: c.confidentRight };
+    }
+    if (Object.keys(byLevel).length) out.byLevel = byLevel;
+  }
+  // Build 8 I2: the same idea for any pocket a row names (`pockets`, see
+  // pocketKeys): fitted on only that pocket's rows, kept when it earns a tau.
+  // Whether they are USED is decided on held-out rows in calibrationReport.
+  if (opts.pockets !== false && usable.some(r => r.pockets?.length)) {
+    const groups = new Map();
+    for (const r of usable) for (const k of r.pockets ?? []) {
+      if (opts.pocketAllow && !opts.pocketAllow.has(k)) continue;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(r);
+    }
+    const pockets = {};
+    for (const [k, mine] of groups) {
+      if (mine.length < minConfident) continue;
+      const c = fitCalibration(mine, { ...opts, target: opts.agreeTarget ?? DEFAULTS.agreeTarget, byLevel: false, pockets: false });
+      if (c.tau != null) pockets[k] = { T: c.T, tau: c.tau, n: c.n, confidentN: c.confidentN, confidentRight: c.confidentRight };
+    }
+    if (Object.keys(pockets).length) out.pockets = pockets;
+  }
+  return out;
+}
+
+/**
+ * Build 8 I2 (docs/BUILD-8-PLAN.md): pockets. A pocket is a group of tracks
+ * the account can name WITHOUT knowing the answer, so "Sure" can be fitted
+ * inside it (Mondrian calibration) instead of over everyone at once:
+ *   sit:filed | sit:fresh       the artist is already filed / never filed
+ *   fam:<family>                the leading playlist's family
+ *   size:small | mid | large    the leading playlist's size
+ *   agree:<level>|sit:<s>       how the sources line up, within a situation
+ * Most specific first: a card is credited to the first pocket that vouches.
+ * Anything not given is left out.
+ */
+function pocketKeys({ sit = null, fam = null, size = null, agree = null } = {}) {
+  const out = [];
+  if (agree && agree !== 'split' && sit) out.push(`agree:${agree}|sit:${sit}`);
+  if (fam) out.push(`fam:${fam}`);
+  if (size) out.push(`size:${size}`);
+  if (sit) out.push(`sit:${sit}`);
+  return out;
+}
+
+/** Size band of a playlist by its track count. */
+const sizeBand = n => (n < 25 ? 'small' : n < 80 ? 'mid' : 'large');
+
+/**
+ * Put `pockets` on held-out rows (copied). Context, all optional:
+ *   fresh(id)   true when the track's artist was never filed
+ *   famOf(pl)   the family of a playlist id
+ *   sizeOf(pl)  the playlist's track count
+ * Reads the row's own lead playlist (its top score), never its truth.
+ */
+function withPockets(rows, { fresh = null, famOf = null, sizeOf = null } = {}) {
+  return (rows ?? []).map(r => {
+    const lead = r.scores?.[0]?.[0] ?? null;
+    const n = lead != null && sizeOf ? sizeOf(lead) : null;
+    const pockets = pocketKeys({
+      sit: fresh ? (fresh(r.id) ? 'fresh' : 'filed') : null,
+      fam: lead != null && famOf ? famOf(lead) ?? null : null,
+      size: Number.isFinite(n) ? sizeBand(n) : null,
+      agree: r.agree ?? null,
+    });
+    return { ...r, pockets };
+  });
+}
+
+/**
+ * What pocket-earned Sure must do on held-out rows: every Sure card together
+ * (pockets included) right at least `minPrecision` of the time on at least
+ * `minN` cards covering at least `coverage` of tracks, and each pocket used
+ * right at least `minPrecision` on at least `minN` cards of its own. The same
+ * bar as AGREE_GATE and the plan's (ENGINE-REVIEW): grouping changes, strictness does not.
+ */
+const POCKET_GATE = Object.freeze({ minPrecision: 0.95, minN: 20, coverage: 0.25 });
+
+/** The agreement levels that may earn their own "confident" (agree.mjs LEVELS minus `split`). */
+const AGREE_LEVELS = Object.freeze(['agree', 'single']);
+
+/**
+ * What agreement-earned "Sure" must do on held-out rows before it is used:
+ * right at least `minPrecision` of the time over at least `minN` cards.
+ * Set before any owner run (docs/archive/NEXT-WORKPLAN.md package 4 gate).
+ */
+const AGREE_GATE = Object.freeze({ minPrecision: 0.95, minN: 20, coverage: 0.25 });
+
+/**
+ * What to say about one track: { kind, playlists, p }.
+ *
+ *   confident → one playlist        choose → one to `maxChoices` playlists
+ *   unsure    → none worth naming
+ */
+function decide(scores, cal, opts = {}) {
+  const { maxChoices } = { ...DEFAULTS, ...opts };
+  if (!scores?.length || !cal) return { kind: 'unsure', playlists: [], p: 0 };
+  const top = softmax(scores, cal.T);
+  const [lead, p] = top[0];
+  const r = x => +x.toFixed(4);
+  if (cal.tau != null && p >= cal.tau) return { kind: 'confident', playlists: [lead], p: r(p) };
+  // The sources agree (opts.agree, a level from agree.mjs) and this account's
+  // held-out cards at that level were right often enough: confident on that.
+  const lv = opts.agree ? cal.byLevel?.[opts.agree] : null;
+  if (lv && lv.tau != null) {
+    const pl = softmax(scores, lv.T)[0][1];
+    if (pl >= lv.tau) return { kind: 'confident', playlists: [lead], p: r(pl), via: 'agree' };
+  }
+  // Build 8 I2: a pocket this track belongs to that earned its own threshold.
+  for (const k of Array.isArray(opts.pockets) ? opts.pockets : []) {
+    const pk = cal.pockets?.[k];
+    if (!pk || pk.tau == null) continue;
+    const pl = softmax(scores, pk.T)[0][1];
+    if (pl >= pk.tau) return { kind: 'confident', playlists: [lead], p: r(pl), via: 'pocket', pocket: k };
+  }
+  const set = top.filter(([, q]) => q >= cal.pmin && q > 0).map(([id]) => id);
+  if (set.length >= 1 && set.length <= maxChoices) return { kind: 'choose', playlists: set, p: r(p) };
+  return { kind: 'unsure', playlists: [], p: r(p) };
+}
+
+/** How the decisions did on rows they were not fitted on. */
+function evaluate(rows, cal, opts = {}) {
+  const out = { n: 0, confident: { n: 0, right: 0 }, choose: { n: 0, contains: 0, size: 0 }, unsure: { n: 0 },
+                agree: { n: 0, right: 0 }, pocket: { n: 0, right: 0, byKey: {} }, levels: {} };
+  for (const r of rows ?? []) {
+    if (!r?.scores?.length || !r.truth?.length) continue;
+    out.n++;
+    if (r.agree) out.levels[r.agree] = (out.levels[r.agree] ?? 0) + 1;
+    const d = decide(r.scores, cal, { ...opts, ...(r.agree ? { agree: r.agree } : {}), ...(r.pockets?.length ? { pockets: r.pockets } : {}) });
+    if (d.kind === 'confident') {
+      const ok = inTruth(r, d.playlists[0]);
+      out.confident.n++; if (ok) out.confident.right++;
+      if (d.via === 'agree') { out.agree.n++; if (ok) out.agree.right++; }
+      if (d.via === 'pocket') {
+        out.pocket.n++; if (ok) out.pocket.right++;
+        const b = out.pocket.byKey[d.pocket] ??= { n: 0, right: 0 };
+        b.n++; if (ok) b.right++;
+      }
+    }
+    else if (d.kind === 'choose') {
+      out.choose.n++; out.choose.size += d.playlists.length;
+      if (d.playlists.some(id => inTruth(r, id))) out.choose.contains++;
+    } else out.unsure.n++;
+  }
+  return out;
+}
+
+const half = id => {
+  // Its own hash, salted, so the split is independent of the fold assignment.
+  let h = 0x811c9dc5;
+  const s = `calibrate:${id}`;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h & 1;
+};
+const rate = (a, b) => (b > 0 ? +(a / b).toFixed(4) : null);
+
+/**
+ * Fit for use on every row, and report how it does on tracks it never saw.
+ *
+ * Cross-fitted: thresholds fitted on half A are checked on half B and vice
+ * versa, and the two checks are pooled. The thresholds actually used are fitted
+ * on all rows, which can only make them steadier than the ones checked.
+ *
+ * `holds` is the plan's phase 2 gate (§7): the checked rate of confident
+ * suggestions within 3 points of the target, over enough tracks to mean it.
+ */
+function calibrationReport(rows, opts = {}) {
+  const o = { ...DEFAULTS, ...opts };
+  const usable = (rows ?? []).filter(r => r?.id && r.scores?.length && r.truth?.length);
+  const hasLevels = usable.some(r => r.agree);
+  let run = crossCheck(usable, { ...o, pockets: false });
+  let oBase = { ...o };
+  let agree = null;
+  if (hasLevels) {
+    // The agreement gate (AGREE_GATE): cards made "Sure" only by agreement,
+    // checked on the half they were not fitted on. When it fails, the
+    // per-level thresholds are not used, and everything reported (and the
+    // calibration handed back) is exactly what it would be without levels.
+    const { n, right } = run.agreeSure;
+    const precision = rate(right, n);
+    const fitted = !!run.cal.byLevel;
+    const use = fitted && n >= AGREE_GATE.minN && precision != null && precision >= AGREE_GATE.minPrecision;
+    const why = use ? null
+      : !fitted ? 'no agreement level cleared its bar'
+      : !n ? 'no held-out card earned it'
+      : n < AGREE_GATE.minN ? `only ${n} held-out cards, ${AGREE_GATE.minN} needed`
+      : `held-out precision ${Math.round(precision * 100)}%, ${Math.round(AGREE_GATE.minPrecision * 100)}% needed`;
+    const levels = Object.fromEntries(Object.entries(run.levels).map(([k, v]) => [k, rate(v, run.checked.n)]));
+    agree = { use, n, right: precision, share: rate(n, run.checked.n), why, levels };
+    if (!use) { oBase = { ...o, byLevel: false }; run = crossCheck(usable, { ...oBase, pockets: false }); }
+    // Every Sure card together (by margin or by agreement), as File shows them.
+    agree.sure = { share: run.checked.confidentShare, right: run.checked.confidentRight, n: run.checked.confidentN };
+  }
+  // Build 8 I2: pockets, on top of whatever the agreement stage settled on.
+  let pockets = null;
+  if (usable.some(r => r.pockets?.length)) {
+    const before = { n: run.checked.confidentN, right: run.checked.confidentRight, share: run.checked.confidentShare };
+    const G = POCKET_GATE;
+    const probe = crossCheck(usable, oBase);
+    const keep = Object.entries(probe.pocketSure.byKey)
+      .filter(([, v]) => v.n >= G.minN && v.right / v.n >= G.minPrecision).map(([k]) => k);
+    if (!keep.length) {
+      pockets = { use: false, keys: [], before, why: probe.pocketSure.n
+        ? `no pocket was right ${Math.round(G.minPrecision * 100)}% on ${G.minN} held-out cards`
+        : 'no pocket earned a threshold of its own', share: before.share, right: before.right, n: before.n };
+    } else {
+      const fin = crossCheck(usable, { ...oBase, pocketAllow: new Set(keep) });
+      const c = fin.checked;
+      const keys = Object.entries(fin.pocketSure.byKey).map(([key, v]) => ({ key, n: v.n, right: rate(v.right, v.n) }))
+        .sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : 1));
+      const pass = fin.pocketSure.n > 0 && c.confidentN >= G.minN && c.confidentRight != null
+        && c.confidentRight >= G.minPrecision && c.confidentShare != null && c.confidentShare >= G.coverage;
+      const pc = x => `${Math.round((x ?? 0) * 100)}%`;
+      const why = pass ? null
+        : fin.pocketSure.n === 0 ? 'no held-out card was earned by a pocket'
+        : c.confidentRight == null || c.confidentRight < G.minPrecision ? `Sure right ${pc(c.confidentRight)}, ${pc(G.minPrecision)} needed`
+        : `Sure on ${pc(c.confidentShare)} of tracks, ${pc(G.coverage)} needed`;
+      pockets = { use: pass, keys, before, why, share: c.confidentShare, right: c.confidentRight, n: c.confidentN };
+      if (pass) run = fin;
+    }
+  }
+  const { checked, cal } = run;
+  const holds = checked.confidentN >= o.minConfident && checked.confidentRight != null
+    ? checked.confidentRight >= o.target - 0.03 : null;
+  return { version: CALIBRATE_VERSION, cal, checked, holds, target: o.target, ...(agree ? { agree } : {}), ...(pockets ? { pockets } : {}) };
+}
+
+/** Fit on one half, check on the other, both ways, pooled; plus the fit on everything. */
+function crossCheck(usable, o) {
+  const a = usable.filter(r => half(r.id) === 0), b = usable.filter(r => half(r.id) === 1);
+  const ea = evaluate(a, fitCalibration(b, o), o), eb = evaluate(b, fitCalibration(a, o), o);
+  const pool = {
+    n: ea.n + eb.n,
+    confident: { n: ea.confident.n + eb.confident.n, right: ea.confident.right + eb.confident.right },
+    choose: { n: ea.choose.n + eb.choose.n, contains: ea.choose.contains + eb.choose.contains,
+              size: ea.choose.size + eb.choose.size },
+    unsure: { n: ea.unsure.n + eb.unsure.n },
+  };
+  const checked = {
+    n: pool.n,
+    confidentShare: rate(pool.confident.n, pool.n),
+    confidentRight: rate(pool.confident.right, pool.confident.n),
+    confidentN: pool.confident.n,
+    chooseShare: rate(pool.choose.n, pool.n),
+    chooseContains: rate(pool.choose.contains, pool.choose.n),
+    chooseSize: pool.choose.n ? +(pool.choose.size / pool.choose.n).toFixed(2) : null,
+    unsureShare: rate(pool.unsure.n, pool.n),
+  };
+  const levels = {};
+  for (const e of [ea, eb]) for (const [k, v] of Object.entries(e.levels)) levels[k] = (levels[k] ?? 0) + v;
+  const byKey = {};
+  for (const e of [ea, eb]) for (const [k, v] of Object.entries(e.pocket.byKey)) {
+    const b = byKey[k] ??= { n: 0, right: 0 };
+    b.n += v.n; b.right += v.right;
+  }
+  return { checked, cal: fitCalibration(usable, o), levels,
+           agreeSure: { n: ea.agree.n + eb.agree.n, right: ea.agree.right + eb.agree.right },
+           pocketSure: { n: ea.pocket.n + eb.pocket.n, right: ea.pocket.right + eb.pocket.right, byKey } };
+}
+
+/** A pocket key in words. `nameOf` can rename a family. */
+function pocketLabel(key, nameOf = x => x) {
+  const one = k => {
+    const [kind, v] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
+    if (kind === 'sit') return v === 'fresh' ? 'never-filed artists' : 'filed artists';
+    if (kind === 'fam') return String(nameOf(v));
+    if (kind === 'size') return `${v} playlists`;
+    if (kind === 'agree') return v === 'agree' ? 'sources agree' : 'one source';
+    return k;
+  };
+  return String(key).split('|').map(one).join(', ');
+}
+
+/**
+ * Score line for I2, from a calibrationReport's `pockets`:
+ *   "Sure earned: pockets X, Y — Z% of tracks at P%."
+ * or, when none cleared the bar, how close it got. '' when pockets were not tried.
+ */
+function pocketsLine(report, nameOf) {
+  const p = report?.pockets;
+  if (!p) return '';
+  const pc = x => `${Math.round((x ?? 0) * 100)}%`;
+  if (p.use) {
+    const names = p.keys.slice(0, 3).map(k => pocketLabel(k.key, nameOf)).join('; ');
+    return `Sure earned: pockets ${names} — ${pc(p.share)} of tracks at ${pc(p.right)}.`;
+  }
+  const close = p.n ? ` Closest: ${pc(p.share)} of tracks at ${pc(p.right)}.` : '';
+  return `Sure earned: none yet (${p.why}).${close}`;
+}
+return { CALIBRATE_VERSION, DEFAULTS, BIN, scoresOf, softmax, TEMPERATURES, fitTemperature, isotonic, wilsonLower, fitCalibration, pocketKeys, sizeBand, withPockets, POCKET_GATE, AGREE_LEVELS, AGREE_GATE, decide, evaluate, calibrationReport, pocketLabel, pocketsLine };
+})();
+/* ---- core/intrinsic/family.mjs ---- */
+__mod["core/intrinsic/family.mjs"] = (function () {
+const { namedGenres } = __mod["core/audio/match.mjs"];
+const { resolveConcept } = __mod["core/ontology/index.mjs"];
+const { genreLevel } = __mod["core/audio/identify.mjs"];
+const { softmax, fitTemperature, fitCalibration, decide, DEFAULTS } = __mod["core/intrinsic/calibrate.mjs"];
+// Family first, then sub-genre (docs/review/ENGINE-REVIEW.md layer 3).
+//
+// A flat choice among ~29 genre playlists counts Rollers-for-Jungle as wrong as
+// Rollers-for-Techno, and the measured confusions are almost all inside a
+// family. So the decision is made in two steps:
+//
+//   1. the family: drum & bass, garage, house, hip-hop… Its probability is the
+//      sum of its playlists' (softmax with the calibrated temperature);
+//   2. the playlist inside it.
+//
+// A card can then commit to the family and ask only the last step: "Drum &
+// bass: Rollers or Jungle?". And "Sure" can be checked at the family level,
+// on the account's own held-out filing, exactly like the playlist level.
+//
+// A playlist's family comes from the genre its name names (core/audio/match.mjs
+// namedGenres), read at the level a person calls "the genre"
+// (identify.mjs genreLevel: electronic's children, or a root elsewhere). A
+// playlist whose name names no known genre is a family of its own, so it is
+// never merged with anything it may not belong with.
+//
+// Nothing here is trained: a sum of probabilities and the same threshold fit
+// calibrate.mjs makes, on the account's own held-out rows (plan §3, R3).
+
+
+
+
+
+const FAMILY_VERSION = '1.0.0';
+
+/**
+ * Each playlist's family: `{ id, name }` (or a space's destinations, or `[id, name]`
+ * pairs) → Map id → family key. The key is a genre slug, or `own:<id>` for a
+ * playlist whose name names no genre.
+ */
+function playlistFamilies(playlists) {
+  const out = new Map();
+  const list = playlists instanceof Map ? [...playlists.values()] : (playlists ?? []);
+  for (const p of list) {
+    const [id, name] = Array.isArray(p) ? p : [p?.id, p?.name];
+    if (!id) continue;
+    const fams = [...new Set(conceptsIn(name).map(genreLevel).filter(Boolean))];
+    // A name that spans two families ("House & Garage") is its own family too:
+    // it would be wrong to count it inside either.
+    out.set(id, fams.length === 1 ? fams[0] : `own:${id}`);
+  }
+  return out;
+}
+
+/**
+ * The genres a playlist's name names: match.mjs namedGenres (it lives there so
+ * the sound side, which family.mjs imports, reads names the same way).
+ */
+const conceptsIn = name => namedGenres(name);
+
+const famOf = (map, id) => map.get(id) ?? `own:${id}`;
+
+/**
+ * One held-out row's family view: probabilities summed per family.
+ * @param {{scores: Array<[string, number]>, truth?: string[]}} row
+ * @returns {{ fams: Array<[string, number]>, truth: string[] }}  highest first
+ */
+function familyRow(row, families, T) {
+  const sum = new Map();
+  for (const [id, p] of softmax(row.scores, T)) { const f = famOf(families, id); sum.set(f, (sum.get(f) ?? 0) + p); }
+  return { fams: [...sum.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)),
+           truth: [...new Set((row.truth ?? []).map(id => famOf(families, id)))] };
+}
+
+/** Log-probabilities as scores, so calibrate.mjs can fit a threshold on families like on playlists. */
+const asScores = fams => fams.map(([f, p]) => [f, Math.log(Math.max(p, 1e-12))]);
+
+/**
+ * How family-first does on held-out rows (placementAccuracy collect rows):
+ *   family     top-1 family right
+ *   within     of tracks whose family was right, the playlist right inside it
+ *   flat       the ordinary top-1, on the same rows, for comparison
+ *   families   how many families the account's genre playlists form
+ *   sure       family-level "confident" checked on rows it was not fitted on
+ *              (calibrate.mjs calibrationReport on family scores)
+ */
+function familyAccuracy(rows, families, opts = {}) {
+  const usable = (rows ?? []).filter(r => r?.id && r.scores?.length && r.truth?.length);
+  if (!usable.length) return null;
+  const T = fitTemperature(usable);
+  let fam = 0, within = 0, flat = 0;
+  const famRows = [];
+  for (const r of usable) {
+    const truth = new Set(r.truth);
+    if (truth.has(r.scores[0][0])) flat++;
+    const fr = familyRow(r, families, T);
+    // I2: the situation pockets (not the playlist-bound ones) carry over to the family level.
+    const pk = (r.pockets ?? []).filter(k => k.startsWith('sit:') || k.includes('|sit:'));
+    famRows.push({ id: r.id, scores: asScores(fr.fams), truth: fr.truth, ...(pk.length ? { pockets: pk } : {}) });
+    if (!fr.truth.includes(fr.fams[0][0])) continue;
+    fam++;
+    // Inside the family it chose: the best-scoring playlist of that family.
+    const lead = fr.fams[0][0];
+    const inside = r.scores.find(([id]) => famOf(families, id) === lead);
+    if (inside && truth.has(inside[0])) within++;
+  }
+  const rate = (a, b) => (b ? +(a / b).toFixed(4) : null);
+  const n = usable.length;
+  return {
+    version: FAMILY_VERSION, n,
+    family: rate(fam, n), within: rate(within, fam), flat: rate(flat, n),
+    families: new Set([...families.values()]).size,
+    rows: famRows,
+    ...(opts.report ? { sure: opts.report(famRows) } : {}),
+  };
+}
+
+/** Bars set before the owner's numbers: family top-1 at least this, else the card stays flat. */
+const FAMILY_GATE = Object.freeze({ minFamily: 0.85 });
+
+/**
+ * Build 8 I1 (docs/BUILD-8-PLAN.md): the second bar, on the family calls the
+ * engine is confident about, checked on held-out rows (`familyAccuracy`'s
+ * `sure`, a calibrationReport). The same shape as AGREE_GATE: right at least
+ * `minPrecision` of the time, on at least `minN` tracks, covering at least
+ * `coverage` of them. decideCard already abstains when the family is not
+ * confident, so this judges the population the card actually speaks for,
+ * where the top-1 bar judged every track. Set before the owner's run.
+ */
+const FAMILY_CONFIDENT_GATE = Object.freeze({ minPrecision: 0.95, minN: 20, coverage: 0.25 });
+
+/**
+ * Which bar family-first clears on one Score run, and why not when neither:
+ *   { use, by: 'top1' | 'confident' | null, why }
+ * `why` is plain words for the Score line, null when in use.
+ */
+function familyGate(acc, bar = FAMILY_GATE, conf = FAMILY_CONFIDENT_GATE) {
+  if (!acc || acc.family == null) return { use: false, by: null, why: 'not measured' };
+  if (!(acc.families >= 2)) return { use: false, by: null, why: 'fewer than two families' };
+  if (acc.family >= bar.minFamily) return { use: true, by: 'top1', why: null };
+  const c = acc.sure?.checked ?? acc.sure ?? null;
+  const n = c?.confidentN ?? 0, right = c?.confidentRight ?? null, share = c?.confidentShare ?? null;
+  const pc = x => `${Math.round(x * 100)}%`;
+  if (n >= conf.minN && right != null && right >= conf.minPrecision && share != null && share >= conf.coverage)
+    return { use: true, by: 'confident', why: null };
+  const why = !n ? `family top-1 under ${pc(bar.minFamily)} and no confident family calls yet`
+    : n < conf.minN ? `family top-1 under ${pc(bar.minFamily)}; only ${n} confident family calls, ${conf.minN} needed`
+    : right == null || right < conf.minPrecision ? `confident family calls right ${pc(right ?? 0)}, ${pc(conf.minPrecision)} needed`
+    : `confident on ${pc(share ?? 0)} of tracks, ${pc(conf.coverage)} needed`;
+  return { use: false, by: null, why };
+}
+
+/** May File commit to a family and ask only the last step? Read from one Score run. */
+function familyInUse(acc, bar = FAMILY_GATE, conf = FAMILY_CONFIDENT_GATE) {
+  return familyGate(acc, bar, conf).use;
+}
+
+/**
+ * Fit the family-level calibration on held-out family rows (from familyAccuracy).
+ * Same rules as the playlist level: "confident" only where held-out rows this
+ * sure were right at least `target` of the time, by a lower bound.
+ */
+function fitFamilyCalibration(famRows, opts = {}) {
+  return fitCalibration(famRows, { ...DEFAULTS, ...opts });
+}
+
+/**
+ * What the File card says, in three states (USER-REVIEW "abstain out loud"):
+ *   { kind: 'sure', playlists: [id] }                     the playlist itself is confident
+ *   { kind: 'family', family, playlists: [a, b?] }        the family is confident; pick inside it
+ *   { kind: 'choose' | 'unsure', playlists }              as calibrate.mjs decide()
+ *
+ * @param {Array<[string, number]>} scores  raw scores, highest first
+ * @param {object} cal     playlist-level calibration (calibrate.mjs fitCalibration)
+ * @param {object|null} famCal  family-level calibration, or null when family-first is not in use
+ * @param {Map<string,string>} families
+ */
+function decideCard(scores, cal, famCal, families, opts = {}) {
+  const flat = decide(scores, cal, opts);
+  if (flat.kind === 'confident') return { kind: 'sure', playlists: flat.playlists, p: flat.p };
+  if (!famCal || !families || !scores?.length || !cal) return flat;
+  const fr = familyRow({ scores }, families, cal.T);
+  const lead = fr.fams[0];
+  const pk = (opts.pockets ?? []).filter(k => k.startsWith('sit:') || k.includes('|sit:'));
+  const fd = decide(asScores(fr.fams), famCal, pk.length ? { pockets: pk } : {});
+  if (fd.kind !== 'confident' || fd.playlists[0] !== lead[0]) return flat;
+  // Inside the family: its playlists in score order, the top two offered.
+  const inside = scores.filter(([id]) => famOf(families, id) === lead[0]).map(([id]) => id);
+  if (inside.length === 1) return { kind: 'sure', playlists: inside, p: +lead[1].toFixed(4), via: 'family' };
+  return { kind: 'family', family: lead[0], playlists: inside.slice(0, 2), p: +lead[1].toFixed(4) };
+}
+
+/**
+ * S1 (docs/BUILD-7-PLAN.md): the family a track's ranking is confident about,
+ * or null. The family-level "confident" of `decideCard`, on its own: the
+ * playlists' probabilities (temperature `T`) summed per family, and the leader
+ * confident under `famCal` (fitFamilyCalibration). Used to keep a pick inside
+ * that family when this account's Score run said doing so helps.
+ */
+function familyConfident(scores, families, T, famCal) {
+  if (!scores?.length || !famCal || !families || !Number.isFinite(T)) return null;
+  const fr = familyRow({ scores }, families, T);
+  const d = decide(asScores(fr.fams), famCal);
+  return d.kind === 'confident' && d.playlists[0] === fr.fams[0]?.[0] ? fr.fams[0][0] : null;
+}
+
+/** A ranking kept to one family's playlists; the ranking itself when none of it is. */
+function narrowToFamily(ids, family, families) {
+  if (!family) return ids;
+  const kept = ids.filter(id => famOf(families, id) === family);
+  return kept.length ? kept : ids;
+}
+
+/** Build 8 A1: rows needed before the confusion line names anything. */
+const CONFUSION_MIN = 40;
+
+/**
+ * Build 8 A1, confusion by family: of held-out rows whose first pick was wrong,
+ * where it went. Each miss is counted once, against the track's first true
+ * playlist, as a playlist pair (sibling when both sit in one family) and as a
+ * family pair when the families differ. Top `top` of each, most first.
+ * Counts only; no placement changes.
+ * @returns {{ n, misses, need, pairs: [{from, to, n, sibling}], families: [{from, to, n}] }}
+ */
+function familyConfusion(rows, families, { inScope = null, top = 3, min = CONFUSION_MIN } = {}) {
+  const ok = id => !!id && (!inScope || inScope(id));
+  const pairs = new Map(), fams = new Map();
+  let n = 0, misses = 0;
+  for (const r of rows ?? []) {
+    const ranked = (r?.scores ?? []).filter(x => ok(x?.[0]));
+    const truth = (r?.truth ?? []).filter(ok);
+    if (!ranked.length || !truth.length) continue;
+    n++;
+    const first = ranked[0][0];
+    if (truth.includes(first)) continue;
+    misses++;
+    const from = truth[0], ff = famOf(families, from), tf = famOf(families, first);
+    const sibling = ff === tf && !ff.startsWith('own:');
+    const pk = `${from}\u0000${first}`;
+    const p = pairs.get(pk) ?? { from, to: first, n: 0, sibling };
+    p.n++; pairs.set(pk, p);
+    if (ff !== tf) {
+      const fk = `${ff}\u0000${tf}`;
+      const f = fams.get(fk) ?? { from: ff, to: tf, n: 0 };
+      f.n++; fams.set(fk, f);
+    }
+  }
+  const order = (a, b) => b.n - a.n || (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : 1);
+  return { n, misses, need: Math.max(0, min - n),
+           pairs: n >= min ? [...pairs.values()].filter(p => p.n >= 2).sort(order).slice(0, top) : [],
+           families: n >= min ? [...fams.values()].filter(f => f.n >= 2).sort(order).slice(0, top) : [] };
+}
+
+/** A family key in words: "drum-and-bass" → "Drum and bass"; a playlist on its own by its name. */
+const famWords = (key, nameOf) => String(key).startsWith('own:') ? nameOf(String(key).slice(4))
+  : String(key).replace(/-/g, ' ').replace(/^./, c => c.toUpperCase());
+
+/** The Score line for A1: playlist names and counts only. */
+function confusionLine(c, nameOf = id => id) {
+  if (!c) return '';
+  if (c.need > 0) return `Mix-ups by family: needs ${c.need} more scored tracks`;
+  if (!c.pairs.length) return `Mix-ups by family: no mix-up repeats on ${c.n} tracks`;
+  const pairs = c.pairs.map(p => `${nameOf(p.from)} read as ${nameOf(p.to)} ${p.n} times${p.sibling ? ' (same family)' : ''}`);
+  const fams = c.families.map(f => `${famWords(f.from, nameOf)} → ${famWords(f.to, nameOf)} ${f.n}`);
+  return `Mix-ups by family (${c.misses} misses of ${c.n}): ${pairs.join('; ')}${fams.length ? `. Across families: ${fams.join(', ')}` : ''}`;
+}
+return { FAMILY_VERSION, playlistFamilies, conceptsIn, familyRow, familyAccuracy, FAMILY_GATE, FAMILY_CONFIDENT_GATE, familyGate, familyInUse, fitFamilyCalibration, decideCard, familyConfident, narrowToFamily, CONFUSION_MIN, familyConfusion, confusionLine };
 })();
 /* ---- core/intrinsic/tempo.mjs ---- */
 __mod["core/intrinsic/tempo.mjs"] = (function () {
@@ -4755,6 +7171,7 @@ const { bonusIndex, bonusProfileOf, bonusScores } = __mod["core/intrinsic/bonus-
 const { bridgeIndex, artistHomes, bridgeScores } = __mod["core/intrinsic/bridge.mjs"];
 const { audioIndex, buildAudioProfiles, audioScores } = __mod["core/intrinsic/audio.mjs"];
 const { trainLearner } = __mod["core/intrinsic/audio-learn.mjs"];
+const { playlistFamilies, conceptsIn } = __mod["core/intrinsic/family.mjs"];
 const { tempoOf, tempoRelation, MIX_MIN_CONF } = __mod["core/audio/match.mjs"];
 const { profileTempoRange, tempoPenalty } = __mod["core/intrinsic/tempo.mjs"];
 // The intrinsic space — where a track sits, and which of this account's
@@ -4770,6 +7187,7 @@ const { profileTempoRange, tempoPenalty } = __mod["core/intrinsic/tempo.mjs"];
 // thresholds, these have somewhere to go: leave-one-out placement accuracy over
 // the account's own library is a real fitness surface with thousands of rows,
 // and `core/validate/loo.mjs` computes it.
+
 
 
 
@@ -5042,7 +7460,10 @@ function audioLayer(audio, destinations, skip) {
   // `near` (nearest members, ENGINE-REVIEW layer 1): only once a Score run picked it.
   const layer = buildAudioProfiles(destinations, index, { skip, ...(opts.near ? { near: opts.near } : {}),
     // `centres` (several sounds per playlist, BUILD-8 B1): only once a Score run picked it.
-    ...(opts.centres ? { centres: opts.centres } : {}) });
+    ...(opts.centres ? { centres: opts.centres } : {}),
+    // `prior` (small playlists borrow their family's sound, BUILD-8 S2): only once a Score run picked it.
+    ...(opts.prior ? { prior: { ...opts.prior, families: playlistFamilies(destinations),
+                                named: new Map([...destinations.values()].map(d => [d.id, conceptsIn(d.name)])) } } : {}) });
   // Which ear the index holds (WP-C1), so hearMore adds rows from the same
   // ear. Only set for a second ear: a first-ear layer is key for key as before.
   if (opts.ear && opts.ear !== 'effnet') layer.ear = opts.ear;
@@ -6204,492 +8625,6 @@ function reviveSpace(json, lib) {
 }
 return { PERSIST_VERSION, ENGINE_STAMP, fingerprint, serialiseSpace, reviveSpace };
 })();
-/* ---- core/intrinsic/calibrate.mjs ---- */
-__mod["core/intrinsic/calibrate.mjs"] = (function () {
-// How sure the engine is allowed to be — measured on this account's own filing.
-//
-// docs/SMARTER-GENRES-PLAN.md §4.2. A score of 0.42 means nothing to anybody,
-// and the bands it used to come with (HIGH, LIKELY…) were thresholds somebody
-// picked. This replaces both with three answers whose meaning is checked:
-//
-//   confident  one playlist, and suggestions this sure were right at least
-//              `target` of the time on tracks this account already filed —
-//              with a lower confidence bound, not just an average, so a lucky
-//              handful cannot buy the label
-//   choose     a short list (at most `maxChoices`) that held the right playlist
-//              at least 1 − `alpha` of the time (split conformal prediction)
-//   unsure     neither: the engine says so rather than guessing
-//
-// Everything is fitted on held-out placements from `placementAccuracy(…,
-// { collect: true })`, so the account grades the engine with its own answer
-// key, as everywhere else in core/intrinsic. And the number shown to the
-// listener is never the number it was fitted on: `calibrationReport` fits on
-// one half of the tracks and checks on the other, then swaps.
-//
-// Nothing here is trained: it is a threshold and a quantile over this account's
-// own held-out scores, shown back to the same account (plan §3, R3).
-
-const CALIBRATE_VERSION = '1.0.0';
-
-const DEFAULTS = {
-  /** What "confident" must mean: right this often, as a lower bound. */
-  target: 0.9,
-  /** Conformal miss rate for the short list: it holds the answer 1 − alpha of the time. */
-  alpha: 0.1,
-  /** Fewer held-out tracks than this above a threshold cannot vouch for it. */
-  minConfident: 20,
-  /** A list longer than this is not a choice, it is a shrug. */
-  maxChoices: 3,
-  /** One-sided 95% for the Wilson bound. */
-  z: 1.645,
-  /** What "confident" must mean inside one agreement level (agree.mjs): a
-   *  little above `target`, so the held-out check (AGREE_GATE, 95%) has room. */
-  agreeTarget: 0.92,
-};
-
-/** Probability step the confident threshold is fitted on (see fitCalibration). */
-const BIN = 0.05;
-
-/**
- * A track's raw scores, highest first: [[playlistId, score], …] over every
- * destination that scored. Raw, not normalised: how sharply to read them is
- * itself fitted (`fitTemperature`), because combine() scores are similarities
- * whose spread differs from one library to the next. Measured on a simulated
- * scene library: score/sum put the leader at ~0.2 for most tracks, which made
- * every short list too long to be a choice.
- */
-function scoresOf(results) {
-  return (results ?? [])
-    .filter(r => r && Number.isFinite(r.score))
-    .map(r => [r.playlistId, +r.score.toFixed(5)])
-    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-}
-
-/** Softmax at temperature T: [[playlistId, p], …], same order. */
-function softmax(scores, T) {
-  if (!scores?.length) return [];
-  const m = scores[0][1];
-  const e = scores.map(([id, x]) => [id, Math.exp((x - m) / T)]);
-  const z = e.reduce((s, [, v]) => s + v, 0);
-  return e.map(([id, v]) => [id, v / z]);
-}
-
-/** Temperatures tried. Low = trust small score gaps a lot; high = barely. */
-const TEMPERATURES = [0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.5, 1];
-
-/**
- * The temperature that best explains where this account's held-out tracks
- * really went: lowest mean −log P(truth), P(truth) being the mass on any of the
- * track's real playlists. Temperature scaling — one number, fitted on held-out
- * data, which changes how sure the engine sounds and never what it ranks first.
- */
-function fitTemperature(rows) {
-  let best = null;
-  for (const T of TEMPERATURES) {
-    let nll = 0, n = 0;
-    for (const r of rows) {
-      const mass = softmax(r.scores, T).filter(([id]) => r.truth.includes(id)).reduce((s, [, p]) => s + p, 0);
-      nll -= Math.log(Math.max(mass, 1e-9));
-      n++;
-    }
-    if (n && (!best || nll / n < best.nll)) best = { T, nll: nll / n };
-  }
-  return best?.T ?? 0.1;
-}
-
-/**
- * Isotonic regression of outcomes on a score: pool adjacent violators. Points
- * are [x, y] for one 0/1 outcome, or [x, sum, n] for n of them pooled.
- * Returns blocks in increasing score order, each { x: lowest score in it,
- * sum, n }, whose rates sum/n never decrease. Equal scores are pooled first,
- * so a threshold can never split a tie.
- */
-function isotonic(points) {
-  const sorted = [...points].sort((a, b) => a[0] - b[0]);
-  const blocks = [];
-  for (const [x, y, w = 1] of sorted) {
-    const last = blocks[blocks.length - 1];
-    if (last && last.xmax === x) { last.sum += y; last.n += w; }
-    else blocks.push({ x, xmax: x, sum: y, n: w });
-    while (blocks.length > 1) {
-      const b = blocks[blocks.length - 1], a = blocks[blocks.length - 2];
-      if (a.sum / a.n < b.sum / b.n) break;
-      blocks.splice(-2, 2, { x: a.x, xmax: b.xmax, sum: a.sum + b.sum, n: a.n + b.n });
-    }
-  }
-  return blocks.map(({ x, sum, n }) => ({ x, sum, n }));
-}
-
-/** Wilson score interval, lower end: what a success rate of right/n is at
- *  least, with one-sided confidence z. */
-function wilsonLower(right, n, z = DEFAULTS.z) {
-  if (!n) return 0;
-  const p = right / n, z2 = z * z;
-  return (p + z2 / (2 * n) - z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / (1 + z2 / n);
-}
-
-const inTruth = (row, id) => row.truth.includes(id);
-
-/**
- * Fit the temperature and two thresholds on held-out rows: { scores, truth }.
- *
- * `tau`: the lowest top-probability whose own isotonic estimate of being right
- * reaches `target`, and above which every track together was right with a
- * Wilson lower bound of at least `target` over at least `minConfident` tracks.
- * Null when nothing earns it, so nothing is ever called confident on hope.
- *
- * `pmin`: split-conformal (least-ambiguous sets). Nonconformity of a row is
- * 1 − p of its best true playlist; the ⌈(n+1)(1−alpha)⌉-th smallest of those is
- * q̂, and a playlist joins a track's set when 1 − p ≤ q̂.
- */
-function fitCalibration(rows, opts = {}) {
-  const { target, alpha, minConfident } = { ...DEFAULTS, ...opts };
-  const usable = (rows ?? []).filter(r => r?.scores?.length && r.truth?.length);
-  const n = usable.length;
-  const T = fitTemperature(usable);
-  const probs = usable.map(r => ({ r, top: softmax(r.scores, T) }));
-
-  // Where "confident" starts. Not simply the lowest threshold whose tracks are
-  // right 90% of the time overall: that lets the easy tracks carry a band of
-  // coin-flips in just above the line, which then get called confident at 50%.
-  // Isotonic regression (pool adjacent violators) first estimates how often a
-  // track at each probability is right; only probabilities whose OWN estimate
-  // reaches the target qualify. Then the Wilson bound has to hold for
-  // everything at or above, over enough tracks, or the threshold moves up.
-  // Binned to steps of BIN first: probabilities that differ only by noise in
-  // the scores of also-rans must not form a block of their own — measured, a
-  // pile of coin-flips at p≈0.58 split into a "right" tail and a "wrong" one by
-  // differences in the third decimal, and the right tail qualified.
-  const bins = new Map();
-  for (const { r, top } of probs) {
-    const k = Math.min(Math.floor(top[0][1] / BIN), Math.round(1 / BIN) - 1);
-    const b = bins.get(k) ?? { x: Infinity, sum: 0, n: 0 };
-    b.x = Math.min(b.x, top[0][1]); b.sum += inTruth(r, top[0][0]) ? 1 : 0; b.n++;
-    bins.set(k, b);
-  }
-  const blocks = isotonic([...bins.values()].map(b => [b.x, b.sum, b.n]));
-  let tau = null, confidentN = 0, confidentRight = 0;
-  const start = blocks.findIndex(b => b.sum / b.n >= target);
-  if (start >= 0) {
-    for (let i = start; i < blocks.length; i++) {
-      const above = blocks.slice(i);
-      const k = above.reduce((s, b) => s + b.n, 0), right = above.reduce((s, b) => s + b.sum, 0);
-      if (k < minConfident) break;
-      if (wilsonLower(right, k) >= target) { tau = blocks[i].x; confidentN = k; confidentRight = right; break; }
-    }
-  }
-
-  const scores = probs.map(({ r, top }) => {
-    const best = Math.max(0, ...top.filter(([id]) => inTruth(r, id)).map(([, p]) => p));
-    return 1 - best;
-  }).sort((a, b) => a - b);
-  const rank = Math.ceil((n + 1) * (1 - alpha));
-  const qhat = n && rank <= n ? scores[rank - 1] : 1;
-
-  const out = { version: CALIBRATE_VERSION, n, T, tau: tau == null ? null : +tau.toFixed(5),
-                pmin: +(1 - qhat).toFixed(5), target, alpha, confidentN, confidentRight };
-  // Package 4 (docs/archive/NEXT-WORKPLAN.md): rows that carry an agreement level
-  // (core/intrinsic/agree.mjs) get a "confident" threshold of their own per
-  // level, fitted the same way on only that level's rows. A card where sound,
-  // filing history and tags all rank the same playlist first is right far
-  // more often than its margin says; this is where that is measured.
-  if (opts.byLevel !== false && usable.some(r => r.agree)) {
-    const byLevel = {};
-    for (const level of AGREE_LEVELS) {
-      const mine = usable.filter(r => r.agree === level);
-      if (mine.length < minConfident) continue;
-      const c = fitCalibration(mine, { ...opts, target: opts.agreeTarget ?? DEFAULTS.agreeTarget, byLevel: false });
-      if (c.tau != null) byLevel[level] = { T: c.T, tau: c.tau, n: c.n, confidentN: c.confidentN, confidentRight: c.confidentRight };
-    }
-    if (Object.keys(byLevel).length) out.byLevel = byLevel;
-  }
-  // Build 8 I2: the same idea for any pocket a row names (`pockets`, see
-  // pocketKeys): fitted on only that pocket's rows, kept when it earns a tau.
-  // Whether they are USED is decided on held-out rows in calibrationReport.
-  if (opts.pockets !== false && usable.some(r => r.pockets?.length)) {
-    const groups = new Map();
-    for (const r of usable) for (const k of r.pockets ?? []) {
-      if (opts.pocketAllow && !opts.pocketAllow.has(k)) continue;
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(r);
-    }
-    const pockets = {};
-    for (const [k, mine] of groups) {
-      if (mine.length < minConfident) continue;
-      const c = fitCalibration(mine, { ...opts, target: opts.agreeTarget ?? DEFAULTS.agreeTarget, byLevel: false, pockets: false });
-      if (c.tau != null) pockets[k] = { T: c.T, tau: c.tau, n: c.n, confidentN: c.confidentN, confidentRight: c.confidentRight };
-    }
-    if (Object.keys(pockets).length) out.pockets = pockets;
-  }
-  return out;
-}
-
-/**
- * Build 8 I2 (docs/BUILD-8-PLAN.md): pockets. A pocket is a group of tracks
- * the account can name WITHOUT knowing the answer, so "Sure" can be fitted
- * inside it (Mondrian calibration) instead of over everyone at once:
- *   sit:filed | sit:fresh       the artist is already filed / never filed
- *   fam:<family>                the leading playlist's family
- *   size:small | mid | large    the leading playlist's size
- *   agree:<level>|sit:<s>       how the sources line up, within a situation
- * Most specific first: a card is credited to the first pocket that vouches.
- * Anything not given is left out.
- */
-function pocketKeys({ sit = null, fam = null, size = null, agree = null } = {}) {
-  const out = [];
-  if (agree && agree !== 'split' && sit) out.push(`agree:${agree}|sit:${sit}`);
-  if (fam) out.push(`fam:${fam}`);
-  if (size) out.push(`size:${size}`);
-  if (sit) out.push(`sit:${sit}`);
-  return out;
-}
-
-/** Size band of a playlist by its track count. */
-const sizeBand = n => (n < 25 ? 'small' : n < 80 ? 'mid' : 'large');
-
-/**
- * Put `pockets` on held-out rows (copied). Context, all optional:
- *   fresh(id)   true when the track's artist was never filed
- *   famOf(pl)   the family of a playlist id
- *   sizeOf(pl)  the playlist's track count
- * Reads the row's own lead playlist (its top score), never its truth.
- */
-function withPockets(rows, { fresh = null, famOf = null, sizeOf = null } = {}) {
-  return (rows ?? []).map(r => {
-    const lead = r.scores?.[0]?.[0] ?? null;
-    const n = lead != null && sizeOf ? sizeOf(lead) : null;
-    const pockets = pocketKeys({
-      sit: fresh ? (fresh(r.id) ? 'fresh' : 'filed') : null,
-      fam: lead != null && famOf ? famOf(lead) ?? null : null,
-      size: Number.isFinite(n) ? sizeBand(n) : null,
-      agree: r.agree ?? null,
-    });
-    return { ...r, pockets };
-  });
-}
-
-/**
- * What pocket-earned Sure must do on held-out rows: every Sure card together
- * (pockets included) right at least `minPrecision` of the time on at least
- * `minN` cards covering at least `coverage` of tracks, and each pocket used
- * right at least `minPrecision` on at least `minN` cards of its own. The same
- * bar as AGREE_GATE and the plan's (ENGINE-REVIEW): grouping changes, strictness does not.
- */
-const POCKET_GATE = Object.freeze({ minPrecision: 0.95, minN: 20, coverage: 0.25 });
-
-/** The agreement levels that may earn their own "confident" (agree.mjs LEVELS minus `split`). */
-const AGREE_LEVELS = Object.freeze(['agree', 'single']);
-
-/**
- * What agreement-earned "Sure" must do on held-out rows before it is used:
- * right at least `minPrecision` of the time over at least `minN` cards.
- * Set before any owner run (docs/archive/NEXT-WORKPLAN.md package 4 gate).
- */
-const AGREE_GATE = Object.freeze({ minPrecision: 0.95, minN: 20, coverage: 0.25 });
-
-/**
- * What to say about one track: { kind, playlists, p }.
- *
- *   confident → one playlist        choose → one to `maxChoices` playlists
- *   unsure    → none worth naming
- */
-function decide(scores, cal, opts = {}) {
-  const { maxChoices } = { ...DEFAULTS, ...opts };
-  if (!scores?.length || !cal) return { kind: 'unsure', playlists: [], p: 0 };
-  const top = softmax(scores, cal.T);
-  const [lead, p] = top[0];
-  const r = x => +x.toFixed(4);
-  if (cal.tau != null && p >= cal.tau) return { kind: 'confident', playlists: [lead], p: r(p) };
-  // The sources agree (opts.agree, a level from agree.mjs) and this account's
-  // held-out cards at that level were right often enough: confident on that.
-  const lv = opts.agree ? cal.byLevel?.[opts.agree] : null;
-  if (lv && lv.tau != null) {
-    const pl = softmax(scores, lv.T)[0][1];
-    if (pl >= lv.tau) return { kind: 'confident', playlists: [lead], p: r(pl), via: 'agree' };
-  }
-  // Build 8 I2: a pocket this track belongs to that earned its own threshold.
-  for (const k of Array.isArray(opts.pockets) ? opts.pockets : []) {
-    const pk = cal.pockets?.[k];
-    if (!pk || pk.tau == null) continue;
-    const pl = softmax(scores, pk.T)[0][1];
-    if (pl >= pk.tau) return { kind: 'confident', playlists: [lead], p: r(pl), via: 'pocket', pocket: k };
-  }
-  const set = top.filter(([, q]) => q >= cal.pmin && q > 0).map(([id]) => id);
-  if (set.length >= 1 && set.length <= maxChoices) return { kind: 'choose', playlists: set, p: r(p) };
-  return { kind: 'unsure', playlists: [], p: r(p) };
-}
-
-/** How the decisions did on rows they were not fitted on. */
-function evaluate(rows, cal, opts = {}) {
-  const out = { n: 0, confident: { n: 0, right: 0 }, choose: { n: 0, contains: 0, size: 0 }, unsure: { n: 0 },
-                agree: { n: 0, right: 0 }, pocket: { n: 0, right: 0, byKey: {} }, levels: {} };
-  for (const r of rows ?? []) {
-    if (!r?.scores?.length || !r.truth?.length) continue;
-    out.n++;
-    if (r.agree) out.levels[r.agree] = (out.levels[r.agree] ?? 0) + 1;
-    const d = decide(r.scores, cal, { ...opts, ...(r.agree ? { agree: r.agree } : {}), ...(r.pockets?.length ? { pockets: r.pockets } : {}) });
-    if (d.kind === 'confident') {
-      const ok = inTruth(r, d.playlists[0]);
-      out.confident.n++; if (ok) out.confident.right++;
-      if (d.via === 'agree') { out.agree.n++; if (ok) out.agree.right++; }
-      if (d.via === 'pocket') {
-        out.pocket.n++; if (ok) out.pocket.right++;
-        const b = out.pocket.byKey[d.pocket] ??= { n: 0, right: 0 };
-        b.n++; if (ok) b.right++;
-      }
-    }
-    else if (d.kind === 'choose') {
-      out.choose.n++; out.choose.size += d.playlists.length;
-      if (d.playlists.some(id => inTruth(r, id))) out.choose.contains++;
-    } else out.unsure.n++;
-  }
-  return out;
-}
-
-const half = id => {
-  // Its own hash, salted, so the split is independent of the fold assignment.
-  let h = 0x811c9dc5;
-  const s = `calibrate:${id}`;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h & 1;
-};
-const rate = (a, b) => (b > 0 ? +(a / b).toFixed(4) : null);
-
-/**
- * Fit for use on every row, and report how it does on tracks it never saw.
- *
- * Cross-fitted: thresholds fitted on half A are checked on half B and vice
- * versa, and the two checks are pooled. The thresholds actually used are fitted
- * on all rows, which can only make them steadier than the ones checked.
- *
- * `holds` is the plan's phase 2 gate (§7): the checked rate of confident
- * suggestions within 3 points of the target, over enough tracks to mean it.
- */
-function calibrationReport(rows, opts = {}) {
-  const o = { ...DEFAULTS, ...opts };
-  const usable = (rows ?? []).filter(r => r?.id && r.scores?.length && r.truth?.length);
-  const hasLevels = usable.some(r => r.agree);
-  let run = crossCheck(usable, { ...o, pockets: false });
-  let oBase = { ...o };
-  let agree = null;
-  if (hasLevels) {
-    // The agreement gate (AGREE_GATE): cards made "Sure" only by agreement,
-    // checked on the half they were not fitted on. When it fails, the
-    // per-level thresholds are not used, and everything reported (and the
-    // calibration handed back) is exactly what it would be without levels.
-    const { n, right } = run.agreeSure;
-    const precision = rate(right, n);
-    const fitted = !!run.cal.byLevel;
-    const use = fitted && n >= AGREE_GATE.minN && precision != null && precision >= AGREE_GATE.minPrecision;
-    const why = use ? null
-      : !fitted ? 'no agreement level cleared its bar'
-      : !n ? 'no held-out card earned it'
-      : n < AGREE_GATE.minN ? `only ${n} held-out cards, ${AGREE_GATE.minN} needed`
-      : `held-out precision ${Math.round(precision * 100)}%, ${Math.round(AGREE_GATE.minPrecision * 100)}% needed`;
-    const levels = Object.fromEntries(Object.entries(run.levels).map(([k, v]) => [k, rate(v, run.checked.n)]));
-    agree = { use, n, right: precision, share: rate(n, run.checked.n), why, levels };
-    if (!use) { oBase = { ...o, byLevel: false }; run = crossCheck(usable, { ...oBase, pockets: false }); }
-    // Every Sure card together (by margin or by agreement), as File shows them.
-    agree.sure = { share: run.checked.confidentShare, right: run.checked.confidentRight, n: run.checked.confidentN };
-  }
-  // Build 8 I2: pockets, on top of whatever the agreement stage settled on.
-  let pockets = null;
-  if (usable.some(r => r.pockets?.length)) {
-    const before = { n: run.checked.confidentN, right: run.checked.confidentRight, share: run.checked.confidentShare };
-    const G = POCKET_GATE;
-    const probe = crossCheck(usable, oBase);
-    const keep = Object.entries(probe.pocketSure.byKey)
-      .filter(([, v]) => v.n >= G.minN && v.right / v.n >= G.minPrecision).map(([k]) => k);
-    if (!keep.length) {
-      pockets = { use: false, keys: [], before, why: probe.pocketSure.n
-        ? `no pocket was right ${Math.round(G.minPrecision * 100)}% on ${G.minN} held-out cards`
-        : 'no pocket earned a threshold of its own', share: before.share, right: before.right, n: before.n };
-    } else {
-      const fin = crossCheck(usable, { ...oBase, pocketAllow: new Set(keep) });
-      const c = fin.checked;
-      const keys = Object.entries(fin.pocketSure.byKey).map(([key, v]) => ({ key, n: v.n, right: rate(v.right, v.n) }))
-        .sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : 1));
-      const pass = fin.pocketSure.n > 0 && c.confidentN >= G.minN && c.confidentRight != null
-        && c.confidentRight >= G.minPrecision && c.confidentShare != null && c.confidentShare >= G.coverage;
-      const pc = x => `${Math.round((x ?? 0) * 100)}%`;
-      const why = pass ? null
-        : fin.pocketSure.n === 0 ? 'no held-out card was earned by a pocket'
-        : c.confidentRight == null || c.confidentRight < G.minPrecision ? `Sure right ${pc(c.confidentRight)}, ${pc(G.minPrecision)} needed`
-        : `Sure on ${pc(c.confidentShare)} of tracks, ${pc(G.coverage)} needed`;
-      pockets = { use: pass, keys, before, why, share: c.confidentShare, right: c.confidentRight, n: c.confidentN };
-      if (pass) run = fin;
-    }
-  }
-  const { checked, cal } = run;
-  const holds = checked.confidentN >= o.minConfident && checked.confidentRight != null
-    ? checked.confidentRight >= o.target - 0.03 : null;
-  return { version: CALIBRATE_VERSION, cal, checked, holds, target: o.target, ...(agree ? { agree } : {}), ...(pockets ? { pockets } : {}) };
-}
-
-/** Fit on one half, check on the other, both ways, pooled; plus the fit on everything. */
-function crossCheck(usable, o) {
-  const a = usable.filter(r => half(r.id) === 0), b = usable.filter(r => half(r.id) === 1);
-  const ea = evaluate(a, fitCalibration(b, o), o), eb = evaluate(b, fitCalibration(a, o), o);
-  const pool = {
-    n: ea.n + eb.n,
-    confident: { n: ea.confident.n + eb.confident.n, right: ea.confident.right + eb.confident.right },
-    choose: { n: ea.choose.n + eb.choose.n, contains: ea.choose.contains + eb.choose.contains,
-              size: ea.choose.size + eb.choose.size },
-    unsure: { n: ea.unsure.n + eb.unsure.n },
-  };
-  const checked = {
-    n: pool.n,
-    confidentShare: rate(pool.confident.n, pool.n),
-    confidentRight: rate(pool.confident.right, pool.confident.n),
-    confidentN: pool.confident.n,
-    chooseShare: rate(pool.choose.n, pool.n),
-    chooseContains: rate(pool.choose.contains, pool.choose.n),
-    chooseSize: pool.choose.n ? +(pool.choose.size / pool.choose.n).toFixed(2) : null,
-    unsureShare: rate(pool.unsure.n, pool.n),
-  };
-  const levels = {};
-  for (const e of [ea, eb]) for (const [k, v] of Object.entries(e.levels)) levels[k] = (levels[k] ?? 0) + v;
-  const byKey = {};
-  for (const e of [ea, eb]) for (const [k, v] of Object.entries(e.pocket.byKey)) {
-    const b = byKey[k] ??= { n: 0, right: 0 };
-    b.n += v.n; b.right += v.right;
-  }
-  return { checked, cal: fitCalibration(usable, o), levels,
-           agreeSure: { n: ea.agree.n + eb.agree.n, right: ea.agree.right + eb.agree.right },
-           pocketSure: { n: ea.pocket.n + eb.pocket.n, right: ea.pocket.right + eb.pocket.right, byKey } };
-}
-
-/** A pocket key in words. `nameOf` can rename a family. */
-function pocketLabel(key, nameOf = x => x) {
-  const one = k => {
-    const [kind, v] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
-    if (kind === 'sit') return v === 'fresh' ? 'never-filed artists' : 'filed artists';
-    if (kind === 'fam') return String(nameOf(v));
-    if (kind === 'size') return `${v} playlists`;
-    if (kind === 'agree') return v === 'agree' ? 'sources agree' : 'one source';
-    return k;
-  };
-  return String(key).split('|').map(one).join(', ');
-}
-
-/**
- * Score line for I2, from a calibrationReport's `pockets`:
- *   "Sure earned: pockets X, Y — Z% of tracks at P%."
- * or, when none cleared the bar, how close it got. '' when pockets were not tried.
- */
-function pocketsLine(report, nameOf) {
-  const p = report?.pockets;
-  if (!p) return '';
-  const pc = x => `${Math.round((x ?? 0) * 100)}%`;
-  if (p.use) {
-    const names = p.keys.slice(0, 3).map(k => pocketLabel(k.key, nameOf)).join('; ');
-    return `Sure earned: pockets ${names} — ${pc(p.share)} of tracks at ${pc(p.right)}.`;
-  }
-  const close = p.n ? ` Closest: ${pc(p.share)} of tracks at ${pc(p.right)}.` : '';
-  return `Sure earned: none yet (${p.why}).${close}`;
-}
-return { CALIBRATE_VERSION, DEFAULTS, BIN, scoresOf, softmax, TEMPERATURES, fitTemperature, isotonic, wilsonLower, fitCalibration, pocketKeys, sizeBand, withPockets, POCKET_GATE, AGREE_LEVELS, AGREE_GATE, decide, evaluate, calibrationReport, pocketLabel, pocketsLine };
-})();
 /* ---- core/intrinsic/agree.mjs ---- */
 __mod["core/intrinsic/agree.mjs"] = (function () {
 // "Sure" only when the sources agree (docs/archive/NEXT-WORKPLAN.md package 4).
@@ -6981,7 +8916,7 @@ function earChoice(acc, opts = {}) {
   const first = w?.gate ?? (w ? audioGate(acc) : null);
   const keep = (reason, text, vsFirst = {}) => ({ ear: 'effnet', gate: first, reason, text, vsFirst, bar });
   // 'near' is the first ear scored another way, not an ear: nearChoice reads it.
-  const arms = w?.arms ? Object.entries(w.arms).filter(([ear]) => ear !== 'near' && ear !== 'centres') : [];
+  const arms = w?.arms ? Object.entries(w.arms).filter(([ear]) => ear !== 'near' && ear !== 'centres' && ear !== 'prior') : [];
   if (!arms.length) return keep('NO_ARMS', 'Only the first ear was scored.');
 
   const vsFirst = {};
@@ -7062,7 +8997,40 @@ function centresChoice(acc, opts = {}) {
   return { ...out, use, reason: use ? 'CENTRES_USED' : 'CENTRES_NOT_USED',
            text: `Scoring mixed playlists by their nearest sound: ${pts(lift)} on ${tracks} tracks in them, ${pts(overall)} overall — ${use ? 'used' : 'not used'}.` };
 }
-return { GATE_VERSION, GATE, audioGate, audioInUse, audioCalibration, EAR_GATE, earChoice, NEAR_GATE, nearChoice, CENTRES_GATE, centresChoice };
+
+/**
+ * Small playlists borrow a sound (BUILD-8 S2): may a playlist with under a
+ * dozen heard members lean on its family's sound, or on what its name means
+ * to the ear? Read from the `prior` arm of one Score run. The bar was set
+ * before the owner's numbers (BUILD-8 S2: +10 recall on the small group,
+ * pooled, no top-1 loss on the other playlists):
+ *   1. the arm passes the same gate against no sound at all,
+ *   2. at least `minTracks` held-out tracks belong to a playlist that borrowed,
+ *   3. recall on them (that playlist named first) at least `minLift`
+ *      above the first ear on the same tracks,
+ *   4. top-1 on every other track, and on never-filed artists, no more than `maxLoss` lower.
+ * Returns `{ use, reason, text, lift, rest, neverFiled, tracks, borrowed, bar }`.
+ */
+const PRIOR_GATE = Object.freeze({ minLift: 0.10, minTracks: 15, maxLoss: 0.005 });
+
+function priorChoice(acc, opts = {}) {
+  const bar = { ...PRIOR_GATE, ...opts };
+  const w = acc?.withAudio ?? null, a = w?.arms?.prior ?? null;
+  if (!a) return { use: false, reason: 'NO_ARM', text: 'Small playlists borrowing a sound were not scored.', bar };
+  const borrowed = a.borrowed ?? [];
+  const tracks = a.small?.scored ?? 0;
+  const lift = (a.small?.top1 ?? 0) - (a.smallBase?.top1 ?? 0);
+  const rest = (a.rest?.top1 ?? 0) - (a.restBase?.top1 ?? 0);
+  const nf = (a.neverFiled?.top1 ?? 0) - (w.neverFiled?.top1 ?? 0);
+  const out = { lift: +lift.toFixed(4), rest: +rest.toFixed(4), neverFiled: +nf.toFixed(4), tracks, borrowed, bar };
+  if (!borrowed.length) return { ...out, use: false, reason: 'NO_SMALL', text: 'No small playlist had a family or a genre name to borrow a sound from.' };
+  if (a.gate?.pass == null || tracks < bar.minTracks)
+    return { ...out, use: false, reason: 'UNDECIDED', text: `Small playlists borrowing a sound: only ${tracks} held-out tracks in them, ${bar.minTracks} needed to judge.` };
+  const use = a.gate.pass === true && lift + EPS >= bar.minLift && rest >= -bar.maxLoss - EPS && nf >= -bar.maxLoss - EPS;
+  return { ...out, use, reason: use ? 'PRIOR_USED' : 'PRIOR_NOT_USED',
+           text: `Small playlists borrowing their family's or name's sound: ${pts(lift)} recall on ${tracks} tracks in them, ${pts(rest)} on the rest — ${use ? 'used' : 'not used'}.` };
+}
+return { GATE_VERSION, GATE, audioGate, audioInUse, audioCalibration, EAR_GATE, earChoice, NEAR_GATE, nearChoice, CENTRES_GATE, centresChoice, PRIOR_GATE, priorChoice };
 })();
 /* ---- core/validate/loo.mjs ---- */
 __mod["core/validate/loo.mjs"] = (function () {
@@ -7070,8 +9038,8 @@ const { buildSpace, placements, withAudioLayer, componentParts, BANDS, WEIGHTS }
 const { mirrorPredicate } = __mod["core/playlists/mirror.mjs"];
 const { scoresOf } = __mod["core/intrinsic/calibrate.mjs"];
 const { sourceTops } = __mod["core/intrinsic/agree.mjs"];
-const { audioIndex, NEAR_DEFAULT, CENTRES_DEFAULT } = __mod["core/intrinsic/audio.mjs"];
-const { audioGate, earChoice, nearChoice, centresChoice } = __mod["core/validate/gate.mjs"];
+const { audioIndex, NEAR_DEFAULT, CENTRES_DEFAULT, PRIOR_DEFAULT } = __mod["core/intrinsic/audio.mjs"];
+const { audioGate, earChoice, nearChoice, centresChoice, priorChoice } = __mod["core/validate/gate.mjs"];
 // Held-out placement accuracy — the account grades the engine.
 //
 // This is the reason the intrinsic approach is worth building. Every other
@@ -7312,6 +9280,9 @@ function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
     // Which playlists each split arm found several sounds in (the last fold's view).
     arms.forEach((a, i) => { if (a.t.splits) for (const [pid, p] of armSpaces[i].audio?.profiles ?? [])
       if (p.centres) a.t.splits.set(pid, { id: pid, k: p.centres.k, sil: p.centres.sil, members: p.members }); });
+    // Which small playlists borrowed a sound, and from where (the last fold's view).
+    arms.forEach((a, i) => { if (a.t.borrowed) for (const [pid, p] of armSpaces[i].audio?.profiles ?? [])
+      if (p.prior) a.t.borrowed.set(pid, { id: pid, members: p.members, from: p.priorFrom }); });
 
     for (const id of members) {
       const track = byId.get(id);
@@ -7392,6 +9363,21 @@ function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
           if (a.t.split && [...want].some(pid => sp.audio?.profiles?.get(pid)?.centres)) {
             a.t.split.scored++; if (a1) a.t.split.top1++; if (a3) a.t.split.top3++;
             a.t.splitBase.scored++; if (s1) a.t.splitBase.top1++; if (s3) a.t.splitBase.top3++;
+          }
+          // S2: tracks whose home is a small playlist that borrowed a sound, against
+          // the first ear on the same tracks (recall: is that playlist named first? top3: among the top three),
+          // and every other track (top-1 must not drop).
+          if (a.t.small) {
+            const small = [...want].filter(pid => sp.audio?.profiles?.get(pid)?.prior);
+            if (small.length) {
+              const inA = ra.slice(0, 3).some(x => small.includes(x.playlistId));
+              const inB = r.slice(0, 3).some(x => small.includes(x.playlistId));
+              a.t.small.scored++; if (ra[0] && small.includes(ra[0].playlistId)) a.t.small.top1++; if (inA) a.t.small.top3++;
+              a.t.smallBase.scored++; if (r[0] && small.includes(r[0].playlistId)) a.t.smallBase.top1++; if (inB) a.t.smallBase.top3++;
+            } else {
+              a.t.rest.scored++; if (a1) a.t.rest.top1++; if (a3) a.t.rest.top3++;
+              a.t.restBase.scored++; if (s1) a.t.restBase.top1++; if (s3) a.t.restBase.top3++;
+            }
           }
           if (fresh) { a.t.neverFiled.scored++; if (a1) a.t.neverFiled.top1++; if (a3) a.t.neverFiled.top3++; }
         });
@@ -7496,7 +9482,10 @@ function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
                     heard: a.t.heard, heardNeverFiled: a.t.heardNeverFiled, judged: a.t.judged, changed: a.t.changed,
                     analysed: a.opts.index.size, ...(a.t.rows ? { rows: a.t.rows } : {}),
                     ...(a.t.split ? { split: tallyOut(a.t.split), splitBase: tallyOut(a.t.splitBase),
-                                      splits: [...a.t.splits.values()].sort((x, y) => y.k - x.k || y.members - x.members) } : {}) };
+                                      splits: [...a.t.splits.values()].sort((x, y) => y.k - x.k || y.members - x.members) } : {}),
+                    ...(a.t.small ? { small: tallyOut(a.t.small), smallBase: tallyOut(a.t.smallBase),
+                                      rest: tallyOut(a.t.rest), restBase: tallyOut(a.t.restBase),
+                                      borrowed: [...a.t.borrowed.values()].sort((x, y) => x.members - y.members) } : {}) };
       // Each arm's own verdict against no sound at all, on the same run.
       arm.gate = audioGate({ ...result, withAudio: arm });
       withAudio.arms[a.ear] = arm;
@@ -7507,6 +9496,8 @@ function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
     if (withAudio.arms.near) withAudio.nearChoice = nearChoice(result);
     // And whether big mixed playlists may be scored by their nearest sound (B1).
     if (withAudio.arms.centres) withAudio.centresChoice = centresChoice(result);
+    // And whether small playlists may borrow their family's or their name's sound (S2).
+    if (withAudio.arms.prior) withAudio.priorChoice = priorChoice(result);
   }
   return result;
 }
@@ -7515,18 +9506,22 @@ function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
 function armsOf(audio, base, collect) {
   let list = audio && typeof audio === 'object' && Array.isArray(audio.arms) ? audio.arms : [];
   if (!list.length) return [];
-  if (!audio.records) list = list.filter(ear => ear === 'near' || ear === 'centres');
+  if (!audio.records) list = list.filter(ear => ear === 'near' || ear === 'centres' || ear === 'prior');
   // 'near' is not an ear: the first ear's index, scored with its nearest
   // members mixed in (core/intrinsic/audio.mjs nearMix). gate.mjs nearChoice reads it.
   // 'centres' (BUILD-8 B1) is not an ear either: the first ear with each big
   // playlist split into its sounds. gate.mjs centresChoice reads it.
+  // 'prior' (BUILD-8 S2): the first ear with small playlists borrowing their
+  // family's or their name's sound. gate.mjs priorChoice reads it.
   return [...new Set(list)].filter(ear => ear !== 'effnet').map(ear => ({
     ear,
     opts: ear === 'near' ? { ...base, near: audio.near ?? NEAR_DEFAULT }
       : ear === 'centres' ? { ...base, centres: audio.centres ?? CENTRES_DEFAULT }
+      : ear === 'prior' ? { ...base, prior: audio.prior ?? PRIOR_DEFAULT }
       : { ...base, index: audioIndex(audio.records, { mel: audio.mel, ear }) },
     t: { all: tally(), neverFiled: tally(), heard: 0, heardNeverFiled: 0, judged: 0, changed: 0, rows: collect ? [] : null,
-         ...(ear === 'centres' ? { split: tally(), splitBase: tally(), splits: new Map() } : {}) },
+         ...(ear === 'centres' ? { split: tally(), splitBase: tally(), splits: new Map() } : {}),
+         ...(ear === 'prior' ? { small: tally(), smallBase: tally(), rest: tally(), restBase: tally(), borrowed: new Map() } : {}) },
   }));
 }
 
@@ -8663,1782 +10658,6 @@ function fitSummary(fit) {
   return { ...fit, plain: strip(fit.plain), bridge: strip(fit.bridge) };
 }
 return { WEIGHT_FIT_VERSION, FIT_MARGIN, GROUPS, MULTIPLIERS, DEFAULT_MULT, GRAPH_N_SEARCHED, baseWeights, weightsFor, compileRows, accuracyAt, fitMultipliers, fitVariant, SITUATION_MIN, fitSituations, weightsFromRun, fitSummary };
-})();
-/* ---- core/sources/audio-vocab.mjs ---- */
-__mod["core/sources/audio-vocab.mjs"] = (function () {
-// The audio model's style vocabulary, mapped once to the ontology (WP-V1).
-//
-// Discogs-EffNet outputs 400 fixed "Genre---Style" labels, the same for every
-// listener, so they map through a reviewed static table rather than through
-// resolveConcept() at runtime (docs/AUDIO-ANALYSIS-PLAN.md §4.2). Two reasons:
-//   - resolveConcept() gets some of them wrong in ways only a person catches
-//     (Rock---Hardcore is hardcore punk, not rave hardcore; Reggae---Lovers
-//     Rock is reggae, not rock; Electronic---Hi NRG is disco, not hard NRG).
-//   - an unmapped label must never reach unknownConcepts(), or every
-//     listener's review queue fills with the same 200 model labels.
-//
-// The labels are HINTS AND NAMES, not verdicts. Phase 0 measured them at 29%
-// top-1 on scene genres (§0); placement learned from the account's own
-// playlists is what decides. This table is for naming proposals and for v3
-// evidence at a discount.
-//
-// How the table was made: seeded from resolveConcept() on the style name
-// (203/400 resolved), then every row reviewed by hand. `null` is explicit:
-// no ontology concept fits, so the label falls back to its parent genre
-// (PARENT_MAP) at FALLBACK_RELIABILITY, the same discount discogs.mjs gives
-// Discogs' coarse genre field. Parents that are not music (Non-Music,
-// Children's) or have no concept (Brass & Military) fall back to nothing.
-//
-// STYLE_LABELS is in the model's output order: class index i in an
-// AudioRecord's `styles` is STYLE_LABELS[i]. Source: the label list shipped
-// with discogs-effnet-bsdynamic-1 (MTG). Change the order and every stored
-// record is misread, so a test pins its length and a few known positions.
-
-const AUDIO_VOCAB_VERSION = '1.0.0';
-const FALLBACK_RELIABILITY = 0.5;
-
-/** Style label -> genre concept slug, or null (fall back to the parent). Every label has an entry. */
-const STYLE_MAP = Object.freeze({
-  // Blues
-  "Blues---Boogie Woogie": null,
-  "Blues---Chicago Blues": 'blues',
-  "Blues---Country Blues": 'blues',
-  "Blues---Delta Blues": 'blues',
-  "Blues---Electric Blues": 'blues',
-  "Blues---Harmonica Blues": 'blues',
-  "Blues---Jump Blues": 'blues',
-  "Blues---Louisiana Blues": 'blues',
-  "Blues---Modern Electric Blues": 'blues',
-  "Blues---Piano Blues": 'blues',
-  "Blues---Rhythm & Blues": 'rnb',
-  "Blues---Texas Blues": 'blues',
-  // Brass & Military
-  "Brass & Military---Brass Band": null,
-  "Brass & Military---Marches": null,
-  "Brass & Military---Military": null,
-  // Children's
-  "Children's---Educational": null,
-  "Children's---Nursery Rhymes": null,
-  "Children's---Story": null,
-  // Classical
-  "Classical---Baroque": 'classical',
-  "Classical---Choral": 'classical',
-  "Classical---Classical": 'classical',
-  "Classical---Contemporary": 'classical',
-  "Classical---Impressionist": 'classical',
-  "Classical---Medieval": 'classical',
-  "Classical---Modern": 'classical',
-  "Classical---Neo-Classical": 'classical',
-  "Classical---Neo-Romantic": 'classical',
-  "Classical---Opera": 'classical',
-  "Classical---Post-Modern": 'classical',
-  "Classical---Renaissance": 'classical',
-  "Classical---Romantic": 'classical',
-  // Electronic
-  "Electronic---Abstract": null,
-  "Electronic---Acid": 'acid-house',
-  "Electronic---Acid House": 'acid-house',
-  "Electronic---Acid Jazz": 'nu-jazz',
-  "Electronic---Ambient": 'ambient',
-  "Electronic---Bassline": 'bassline',
-  "Electronic---Beatdown": 'deep-house',
-  "Electronic---Berlin-School": 'ambient',
-  "Electronic---Big Beat": 'big-beat',
-  "Electronic---Bleep": 'techno',
-  "Electronic---Breakbeat": 'breakbeat',
-  "Electronic---Breakcore": 'breakcore',
-  "Electronic---Breaks": 'breakbeat',
-  "Electronic---Broken Beat": 'nu-jazz',
-  "Electronic---Chillwave": 'synth-pop',
-  "Electronic---Chiptune": null,
-  "Electronic---Dance-pop": 'dance-pop',
-  "Electronic---Dark Ambient": 'ambient',
-  "Electronic---Darkwave": 'synth-pop',
-  "Electronic---Deep House": 'deep-house',
-  "Electronic---Deep Techno": 'techno',
-  "Electronic---Disco": 'disco',
-  "Electronic---Disco Polo": 'eurodance',
-  "Electronic---Donk": 'donk',
-  "Electronic---Downtempo": 'downtempo',
-  "Electronic---Drone": 'ambient',
-  "Electronic---Drum n Bass": 'drum-and-bass',
-  "Electronic---Dub": 'dub',
-  "Electronic---Dub Techno": 'dub-techno',
-  "Electronic---Dubstep": 'dubstep',
-  "Electronic---Dungeon Synth": 'ambient',
-  "Electronic---EBM": null,
-  "Electronic---Electro": 'electro',
-  "Electronic---Electro House": 'electro-house',
-  "Electronic---Electroclash": 'electro',
-  "Electronic---Euro House": 'eurodance',
-  "Electronic---Euro-Disco": 'disco',
-  "Electronic---Eurobeat": 'eurodance',
-  "Electronic---Eurodance": 'eurodance',
-  "Electronic---Experimental": null,
-  "Electronic---Freestyle": 'electro',
-  "Electronic---Future Jazz": 'nu-jazz',
-  "Electronic---Gabber": 'gabber',
-  "Electronic---Garage House": 'garage-house',
-  "Electronic---Ghetto": 'house',
-  "Electronic---Ghetto House": 'house',
-  "Electronic---Glitch": 'idm',
-  "Electronic---Goa Trance": 'psytrance',
-  "Electronic---Grime": 'grime',
-  "Electronic---Halftime": 'halftime',
-  "Electronic---Hands Up": 'eurodance',
-  "Electronic---Happy Hardcore": 'hardcore',
-  "Electronic---Hard House": 'hard-house',
-  "Electronic---Hard Techno": 'hard-techno',
-  "Electronic---Hard Trance": 'hard-trance',
-  "Electronic---Hardcore": 'hardcore',
-  "Electronic---Hardstyle": 'hardstyle',
-  "Electronic---Hi NRG": 'disco',
-  "Electronic---Hip Hop": 'hip-hop',
-  "Electronic---Hip-House": 'house',
-  "Electronic---House": 'house',
-  "Electronic---IDM": 'idm',
-  "Electronic---Illbient": 'downtempo',
-  "Electronic---Industrial": null,
-  "Electronic---Italo House": 'house',
-  "Electronic---Italo-Disco": 'disco',
-  "Electronic---Italodance": 'eurodance',
-  "Electronic---Jazzdance": 'nu-jazz',
-  "Electronic---Juke": 'footwork',
-  "Electronic---Jumpstyle": 'jumpstyle',
-  "Electronic---Jungle": 'jungle',
-  "Electronic---Latin": 'latin',
-  "Electronic---Leftfield": null,
-  "Electronic---Makina": 'makina',
-  "Electronic---Minimal": 'minimal-techno',
-  "Electronic---Minimal Techno": 'minimal-techno',
-  "Electronic---Modern Classical": 'classical',
-  "Electronic---Musique Concrète": null,
-  "Electronic---Neofolk": 'folk',
-  "Electronic---New Age": 'ambient',
-  "Electronic---New Beat": null,
-  "Electronic---New Wave": 'synth-pop',
-  "Electronic---Noise": null,
-  "Electronic---Nu-Disco": 'disco-house',
-  "Electronic---Power Electronics": null,
-  "Electronic---Progressive Breaks": 'uk-breaks',
-  "Electronic---Progressive House": 'progressive-house',
-  "Electronic---Progressive Trance": 'progressive-trance',
-  "Electronic---Psy-Trance": 'psytrance',
-  "Electronic---Rhythmic Noise": null,
-  "Electronic---Schranz": 'hard-techno',
-  "Electronic---Sound Collage": null,
-  "Electronic---Speed Garage": 'uk-garage',
-  "Electronic---Speedcore": 'gabber',
-  "Electronic---Synth-pop": 'synth-pop',
-  "Electronic---Synthwave": 'synthwave',
-  "Electronic---Tech House": 'tech-house',
-  "Electronic---Tech Trance": 'trance',
-  "Electronic---Techno": 'techno',
-  "Electronic---Trance": 'trance',
-  "Electronic---Tribal": null,
-  "Electronic---Tribal House": 'house',
-  "Electronic---Trip Hop": 'downtempo',
-  "Electronic---Tropical House": 'house',
-  "Electronic---UK Garage": 'uk-garage',
-  "Electronic---Vaporwave": 'synthwave',
-  // Folk, World, & Country
-  "Folk, World, & Country---African": null,
-  "Folk, World, & Country---Bluegrass": 'country',
-  "Folk, World, & Country---Cajun": 'folk',
-  "Folk, World, & Country---Canzone Napoletana": 'folk',
-  "Folk, World, & Country---Catalan Music": 'folk',
-  "Folk, World, & Country---Celtic": 'folk',
-  "Folk, World, & Country---Country": 'country',
-  "Folk, World, & Country---Fado": 'folk',
-  "Folk, World, & Country---Flamenco": 'folk',
-  "Folk, World, & Country---Folk": 'folk',
-  "Folk, World, & Country---Gospel": null,
-  "Folk, World, & Country---Highlife": 'afrobeats',
-  "Folk, World, & Country---Hillbilly": 'country',
-  "Folk, World, & Country---Hindustani": 'folk',
-  "Folk, World, & Country---Honky Tonk": 'country',
-  "Folk, World, & Country---Indian Classical": 'classical',
-  "Folk, World, & Country---Laïkó": 'folk',
-  "Folk, World, & Country---Nordic": 'folk',
-  "Folk, World, & Country---Pacific": 'folk',
-  "Folk, World, & Country---Polka": 'folk',
-  "Folk, World, & Country---Raï": 'folk',
-  "Folk, World, & Country---Romani": 'folk',
-  "Folk, World, & Country---Soukous": null,
-  "Folk, World, & Country---Séga": 'folk',
-  "Folk, World, & Country---Volksmusik": 'folk',
-  "Folk, World, & Country---Zouk": null,
-  "Folk, World, & Country---Éntekhno": 'folk',
-  // Funk / Soul
-  "Funk / Soul---Afrobeat": 'afrobeats',
-  "Funk / Soul---Boogie": 'disco',
-  "Funk / Soul---Contemporary R&B": 'rnb',
-  "Funk / Soul---Disco": 'disco',
-  "Funk / Soul---Free Funk": 'funk',
-  "Funk / Soul---Funk": 'funk',
-  "Funk / Soul---Gospel": 'soul',
-  "Funk / Soul---Neo Soul": 'neo-soul',
-  "Funk / Soul---New Jack Swing": 'rnb',
-  "Funk / Soul---P.Funk": 'funk',
-  "Funk / Soul---Psychedelic": 'funk',
-  "Funk / Soul---Rhythm & Blues": 'rnb',
-  "Funk / Soul---Soul": 'soul',
-  "Funk / Soul---Swingbeat": 'rnb',
-  "Funk / Soul---UK Street Soul": 'soul',
-  // Hip Hop
-  "Hip Hop---Bass Music": 'uk-bass',
-  "Hip Hop---Boom Bap": 'boom-bap',
-  "Hip Hop---Bounce": 'hip-hop',
-  "Hip Hop---Britcore": 'uk-hip-hop',
-  "Hip Hop---Cloud Rap": 'hip-hop',
-  "Hip Hop---Conscious": 'conscious-hip-hop',
-  "Hip Hop---Crunk": 'hip-hop',
-  "Hip Hop---Cut-up/DJ": 'hip-hop',
-  "Hip Hop---DJ Battle Tool": 'hip-hop',
-  "Hip Hop---Electro": 'electro',
-  "Hip Hop---G-Funk": 'g-funk',
-  "Hip Hop---Gangsta": 'hip-hop',
-  "Hip Hop---Grime": 'grime',
-  "Hip Hop---Hardcore Hip-Hop": 'hip-hop',
-  "Hip Hop---Horrorcore": 'hip-hop',
-  "Hip Hop---Instrumental": 'hip-hop',
-  "Hip Hop---Jazzy Hip-Hop": 'hip-hop',
-  "Hip Hop---Miami Bass": 'electro',
-  "Hip Hop---Pop Rap": 'hip-hop',
-  "Hip Hop---Ragga HipHop": 'hip-hop',
-  "Hip Hop---RnB/Swing": 'rnb',
-  "Hip Hop---Screw": 'hip-hop',
-  "Hip Hop---Thug Rap": 'hip-hop',
-  "Hip Hop---Trap": 'trap',
-  "Hip Hop---Trip Hop": 'downtempo',
-  "Hip Hop---Turntablism": 'hip-hop',
-  // Jazz
-  "Jazz---Afro-Cuban Jazz": 'jazz',
-  "Jazz---Afrobeat": 'afrobeats',
-  "Jazz---Avant-garde Jazz": 'jazz',
-  "Jazz---Big Band": 'jazz',
-  "Jazz---Bop": 'jazz',
-  "Jazz---Bossa Nova": 'latin',
-  "Jazz---Contemporary Jazz": 'jazz',
-  "Jazz---Cool Jazz": 'jazz',
-  "Jazz---Dixieland": 'jazz',
-  "Jazz---Easy Listening": null,
-  "Jazz---Free Improvisation": 'jazz',
-  "Jazz---Free Jazz": 'jazz',
-  "Jazz---Fusion": 'jazz-funk',
-  "Jazz---Gypsy Jazz": 'jazz',
-  "Jazz---Hard Bop": 'jazz',
-  "Jazz---Jazz-Funk": 'jazz-funk',
-  "Jazz---Jazz-Rock": 'jazz',
-  "Jazz---Latin Jazz": 'jazz',
-  "Jazz---Modal": 'jazz',
-  "Jazz---Post Bop": 'jazz',
-  "Jazz---Ragtime": 'jazz',
-  "Jazz---Smooth Jazz": 'jazz',
-  "Jazz---Soul-Jazz": 'jazz',
-  "Jazz---Space-Age": null,
-  "Jazz---Swing": 'jazz',
-  // Latin
-  "Latin---Afro-Cuban": 'latin',
-  "Latin---Baião": 'latin',
-  "Latin---Batucada": 'latin',
-  "Latin---Beguine": 'latin',
-  "Latin---Bolero": 'latin',
-  "Latin---Boogaloo": 'latin',
-  "Latin---Bossanova": 'latin',
-  "Latin---Cha-Cha": 'latin',
-  "Latin---Charanga": 'latin',
-  "Latin---Compas": 'latin',
-  "Latin---Cubano": 'latin',
-  "Latin---Cumbia": 'latin',
-  "Latin---Descarga": 'latin',
-  "Latin---Forró": 'latin',
-  "Latin---Guaguancó": 'latin',
-  "Latin---Guajira": 'latin',
-  "Latin---Guaracha": 'latin',
-  "Latin---MPB": 'latin',
-  "Latin---Mambo": 'latin',
-  "Latin---Mariachi": 'latin',
-  "Latin---Merengue": 'latin',
-  "Latin---Norteño": 'latin',
-  "Latin---Nueva Cancion": 'latin',
-  "Latin---Pachanga": 'latin',
-  "Latin---Porro": 'latin',
-  "Latin---Ranchera": 'latin',
-  "Latin---Reggaeton": 'latin',
-  "Latin---Rumba": 'latin',
-  "Latin---Salsa": 'latin',
-  "Latin---Samba": 'latin',
-  "Latin---Son": 'latin',
-  "Latin---Son Montuno": 'latin',
-  "Latin---Tango": 'latin',
-  "Latin---Tejano": 'latin',
-  "Latin---Vallenato": 'latin',
-  // Non-Music
-  "Non-Music---Audiobook": null,
-  "Non-Music---Comedy": null,
-  "Non-Music---Dialogue": null,
-  "Non-Music---Education": null,
-  "Non-Music---Field Recording": null,
-  "Non-Music---Interview": null,
-  "Non-Music---Monolog": null,
-  "Non-Music---Poetry": null,
-  "Non-Music---Political": null,
-  "Non-Music---Promotional": null,
-  "Non-Music---Radioplay": null,
-  "Non-Music---Religious": null,
-  "Non-Music---Spoken Word": null,
-  // Pop
-  "Pop---Ballad": 'pop',
-  "Pop---Bollywood": 'pop',
-  "Pop---Bubblegum": 'pop',
-  "Pop---Chanson": 'pop',
-  "Pop---City Pop": 'pop',
-  "Pop---Europop": 'dance-pop',
-  "Pop---Indie Pop": 'indie-pop',
-  "Pop---J-pop": 'pop',
-  "Pop---K-pop": 'k-pop',
-  "Pop---Kayōkyoku": 'pop',
-  "Pop---Light Music": null,
-  "Pop---Music Hall": null,
-  "Pop---Novelty": null,
-  "Pop---Parody": null,
-  "Pop---Schlager": 'pop',
-  "Pop---Vocal": 'pop',
-  // Reggae
-  "Reggae---Calypso": null,
-  "Reggae---Dancehall": 'dancehall',
-  "Reggae---Dub": 'dub',
-  "Reggae---Lovers Rock": 'reggae',
-  "Reggae---Ragga": 'dancehall',
-  "Reggae---Reggae": 'reggae',
-  "Reggae---Reggae-Pop": 'reggae',
-  "Reggae---Rocksteady": 'reggae',
-  "Reggae---Roots Reggae": 'reggae',
-  "Reggae---Ska": 'reggae',
-  "Reggae---Soca": null,
-  // Rock
-  "Rock---AOR": 'rock',
-  "Rock---Acid Rock": 'rock',
-  "Rock---Acoustic": null,
-  "Rock---Alternative Rock": 'alternative-rock',
-  "Rock---Arena Rock": 'rock',
-  "Rock---Art Rock": 'rock',
-  "Rock---Atmospheric Black Metal": 'black-metal',
-  "Rock---Avantgarde": null,
-  "Rock---Beat": 'rock',
-  "Rock---Black Metal": 'black-metal',
-  "Rock---Blues Rock": 'rock',
-  "Rock---Brit Pop": 'britpop',
-  "Rock---Classic Rock": 'rock',
-  "Rock---Coldwave": null,
-  "Rock---Country Rock": 'rock',
-  "Rock---Crust": 'hardcore-punk',
-  "Rock---Death Metal": 'death-metal',
-  "Rock---Deathcore": 'metalcore',
-  "Rock---Deathrock": 'punk',
-  "Rock---Depressive Black Metal": 'black-metal',
-  "Rock---Doo Wop": 'soul',
-  "Rock---Doom Metal": 'metal',
-  "Rock---Dream Pop": 'shoegaze',
-  "Rock---Emo": 'punk',
-  "Rock---Ethereal": null,
-  "Rock---Experimental": null,
-  "Rock---Folk Metal": 'metal',
-  "Rock---Folk Rock": 'rock',
-  "Rock---Funeral Doom Metal": 'metal',
-  "Rock---Funk Metal": 'metal',
-  "Rock---Garage Rock": 'garage-rock',
-  "Rock---Glam": 'rock',
-  "Rock---Goregrind": 'death-metal',
-  "Rock---Goth Rock": 'rock',
-  "Rock---Gothic Metal": 'metal',
-  "Rock---Grindcore": 'death-metal',
-  "Rock---Grunge": 'grunge',
-  "Rock---Hard Rock": 'rock',
-  "Rock---Hardcore": 'hardcore-punk',
-  "Rock---Heavy Metal": 'metal',
-  "Rock---Indie Rock": 'indie-rock',
-  "Rock---Industrial": null,
-  "Rock---Krautrock": 'psychedelic-rock',
-  "Rock---Lo-Fi": 'indie-rock',
-  "Rock---Lounge": null,
-  "Rock---Math Rock": 'post-rock',
-  "Rock---Melodic Death Metal": 'death-metal',
-  "Rock---Melodic Hardcore": 'hardcore',
-  "Rock---Metalcore": 'metalcore',
-  "Rock---Mod": 'rock',
-  "Rock---Neofolk": 'folk',
-  "Rock---New Wave": 'synth-pop',
-  "Rock---No Wave": 'punk',
-  "Rock---Noise": null,
-  "Rock---Noisecore": 'hardcore-punk',
-  "Rock---Nu Metal": 'metal',
-  "Rock---Oi": 'punk',
-  "Rock---Parody": null,
-  "Rock---Pop Punk": 'pop-punk',
-  "Rock---Pop Rock": 'rock',
-  "Rock---Pornogrind": 'death-metal',
-  "Rock---Post Rock": 'post-rock',
-  "Rock---Post-Hardcore": 'hardcore-punk',
-  "Rock---Post-Metal": 'metal',
-  "Rock---Post-Punk": 'punk',
-  "Rock---Power Metal": 'metal',
-  "Rock---Power Pop": 'pop',
-  "Rock---Power Violence": 'hardcore-punk',
-  "Rock---Prog Rock": 'rock',
-  "Rock---Progressive Metal": 'metal',
-  "Rock---Psychedelic Rock": 'psychedelic-rock',
-  "Rock---Psychobilly": 'punk',
-  "Rock---Pub Rock": 'rock',
-  "Rock---Punk": 'punk',
-  "Rock---Rock & Roll": 'rock',
-  "Rock---Rockabilly": 'rock',
-  "Rock---Shoegaze": 'shoegaze',
-  "Rock---Ska": 'reggae',
-  "Rock---Sludge Metal": 'metal',
-  "Rock---Soft Rock": 'rock',
-  "Rock---Southern Rock": 'rock',
-  "Rock---Space Rock": 'rock',
-  "Rock---Speed Metal": 'metal',
-  "Rock---Stoner Rock": 'rock',
-  "Rock---Surf": 'rock',
-  "Rock---Symphonic Rock": 'rock',
-  "Rock---Technical Death Metal": 'death-metal',
-  "Rock---Thrash": 'metal',
-  "Rock---Twist": 'rock',
-  "Rock---Viking Metal": 'metal',
-  "Rock---Yé-Yé": 'pop',
-  // Stage & Screen
-  "Stage & Screen---Musical": 'soundtrack',
-  "Stage & Screen---Score": 'soundtrack',
-  "Stage & Screen---Soundtrack": 'soundtrack',
-  "Stage & Screen---Theme": 'soundtrack',
-});
-
-/** The Discogs top-level genre -> concept, for labels whose style has no concept. */
-const PARENT_MAP = Object.freeze({
-  'Blues': 'blues',
-  'Brass & Military': null,
-  "Children's": null,
-  'Classical': 'classical',
-  'Electronic': 'electronic',
-  'Folk, World, & Country': 'folk',
-  'Funk / Soul': 'soul',
-  'Hip Hop': 'hip-hop',
-  'Jazz': 'jazz',
-  'Latin': 'latin',
-  'Non-Music': null,
-  'Pop': 'pop',
-  'Reggae': 'reggae',
-  'Rock': 'rock',
-  'Stage & Screen': 'soundtrack',
-});
-
-/** The 400 labels in model output order. */
-const STYLE_LABELS = Object.freeze(Object.keys(STYLE_MAP));
-
-/** "Electronic---Deep House" -> "Deep House", for showing a label to a person. */
-const styleName = label => String(label).split('---')[1] ?? String(label);
-
-/**
- * What a label means to the ontology.
- * @param {string|number} labelOrIndex  a label, or a class index into STYLE_LABELS
- * @returns {{ label: string, concept: string|null, reliability: number, via: 'style'|'parent'|'none' }}
- */
-function styleConcept(labelOrIndex) {
-  const label = typeof labelOrIndex === 'number' ? STYLE_LABELS[labelOrIndex] : labelOrIndex;
-  if (label === undefined || !(label in STYLE_MAP)) return { label: label ?? null, concept: null, reliability: 0, via: 'none' };
-  const c = STYLE_MAP[label];
-  if (c) return { label, concept: c, reliability: 1, via: 'style' };
-  const p = PARENT_MAP[label.split('---')[0]] ?? null;
-  return p ? { label, concept: p, reliability: FALLBACK_RELIABILITY, via: 'parent' }
-           : { label, concept: null, reliability: 0, via: 'none' };
-}
-
-/**
- * A record's top styles as named, mapped hints: [{ label, name, p, concept, reliability }].
- * Unmapped labels are dropped here, never passed on as unknown concepts.
- */
-function styleHints(styles = []) {
-  const out = [];
-  for (const [i, p] of styles) {
-    const m = styleConcept(i);
-    if (m.concept) out.push({ label: m.label, name: styleName(m.label), p, concept: m.concept, reliability: m.reliability });
-  }
-  return out;
-}
-return { AUDIO_VOCAB_VERSION, FALLBACK_RELIABILITY, STYLE_MAP, PARENT_MAP, STYLE_LABELS, styleName, styleConcept, styleHints };
-})();
-/* ---- core/audio/sections.mjs ---- */
-__mod["core/audio/sections.mjs"] = (function () {
-// Sections and hybrids: what changes inside one clip (WP-H1).
-//
-// A record keeps, per patch (~2 s of audio, hop ~1 s), its top SECTION_TOP
-// styles in time order. Phase 0 saw patch-level top-1 agreement inside one
-// preview range from 17% to 100%: an intro that is one thing and a drop that
-// is another shows up clearly. That is what a hybrid proposal is built from
-// (WP-H2), so this file turns the raw timeline into runs and a verdict.
-//
-// Labels are hints (29% top-1 on scene genres). "Hybrid" here means the model
-// heard two different styles lead different parts of the clip, or could not
-// separate two styles overall — not that the track IS two genres. The
-// proposals that use it ask the listener.
-
-const SECTIONS_VERSION = '1.0.0';
-/** Each of two styles must lead at least this share of sections. */
-const HYBRID_SHARE = 0.3;
-/** Or the overall top two must be this close (absolute probability). */
-const HYBRID_MARGIN = 0.05;
-/** And the second style must be a real signal, not two near-zero sigmoids. */
-const MIN_STYLE_P = 0.1;
-
-/**
- * Runs of consistent top-1 style over time.
- * @param {{ sections?: Array<Array<[number, number]>> }} record
- * @returns {Array<{ style: number, from: number, to: number, length: number, meanP: number }>}  patch indices, `to` inclusive
- */
-function sectionsOf(record) {
-  const secs = record?.sections ?? [];
-  const runs = [];
-  secs.forEach((sec, i) => {
-    const top = sec?.[0];
-    if (!top) return;
-    const [style, p] = top;
-    const last = runs[runs.length - 1];
-    if (last && last.style === style && last.to === i - 1) {
-      last.to = i; last.length++; last._sum += p;
-    } else runs.push({ style, from: i, to: i, length: 1, _sum: p });
-  });
-  return runs.map(({ _sum, ...r }) => ({ ...r, meanP: +(_sum / r.length).toFixed(4) }));
-}
-
-/** Share of sections each style leads, highest first: [[style, share], ...]. */
-function leadShares(record) {
-  const secs = (record?.sections ?? []).filter(s => s?.[0]);
-  if (!secs.length) return [];
-  const n = new Map();
-  for (const s of secs) n.set(s[0][0], (n.get(s[0][0]) ?? 0) + 1);
-  return [...n].map(([k, c]) => [k, c / secs.length]).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-}
-
-/** Fraction of sections whose top style is the record's overall top style. 1 = one style throughout. */
-function agreement(record) {
-  const top = record?.styles?.[0]?.[0];
-  const secs = (record?.sections ?? []).filter(s => s?.[0]);
-  if (top == null || !secs.length) return null;
-  return secs.filter(s => s[0][0] === top).length / secs.length;
-}
-
-/**
- * Is this clip a hybrid of two styles?
- * True when two styles each lead ≥ HYBRID_SHARE of sections, or when the
- * overall top two are within HYBRID_MARGIN of each other (and both above
- * MIN_STYLE_P). A miss or a record with no styles is never a hybrid.
- * @returns {{ hybrid: boolean, styles: [number, number]|null, why: 'sections'|'margin'|null }}
- */
-function hybridOf(record) {
-  const none = { hybrid: false, styles: null, why: null };
-  if (!record || record.miss || !record.styles?.length) return none;
-  const shares = leadShares(record);
-  if (shares.length >= 2 && shares[0][1] >= HYBRID_SHARE && shares[1][1] >= HYBRID_SHARE && (record.sections?.length ?? 0) >= 2)
-    return { hybrid: true, styles: [shares[0][0], shares[1][0]], why: 'sections' };
-  const [a, b] = record.styles;
-  if (a && b && b[1] >= MIN_STYLE_P && a[1] - b[1] <= HYBRID_MARGIN)
-    return { hybrid: true, styles: [a[0], b[0]], why: 'margin' };
-  return none;
-}
-
-const isHybrid = record => hybridOf(record).hybrid;
-return { SECTIONS_VERSION, HYBRID_SHARE, HYBRID_MARGIN, MIN_STYLE_P, sectionsOf, leadShares, agreement, hybridOf, isHybrid };
-})();
-/* ---- core/playlists/name.mjs ---- */
-__mod["core/playlists/name.mjs"] = (function () {
-const { resolveConcept } = __mod["core/ontology/index.mjs"];
-// What a playlist's name says — §14's "extract semantic clues".
-//
-// The hard constraint here is the one v1 fails. axes.mjs reads playlist names
-// through a regex naming Drumsheds, Fabric, Printworks and E1, plus an
-// OVERRIDE table of one person's exact playlist titles. That is a excellent
-// classifier for one library and worth nothing for the next account, which is
-// the opposite of what this project needs.
-//
-// So nothing here names a venue, a festival or a playlist. Two things are
-// read instead, and both are universal:
-//
-//  1. The ontology. A name's words go through the same resolveConcept() every
-//     provider tag does, so "Deep House Vibes" yields a genre and a mood from
-//     a global vocabulary rather than from a list somebody maintained.
-//  2. Structure. A date is a date in every library; "vol. 2" and "b2b" are
-//     DJ-set words everywhere; a qualifier after a dash is a variant marker
-//     whatever the words either side happen to be. An event is recognised by
-//     *shape* — a name with a date in it and words the ontology does not know
-//     — because the unknown word is exactly the venue we cannot enumerate.
-//
-// Artists are the third universal source, and they come from the listener's
-// own library rather than from this module (see `knownArtists`).
-
-
-const NAME_VERSION = '3.0.0';
-
-const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
-                'august', 'september', 'october', 'november', 'december'];
-const MONTH_RE = new RegExp(`\\b(${MONTHS.map(m => `${m}|${m.slice(0, 3)}`).join('|')})\\.?\\b`, 'i');
-const YEAR_RE = /\b(19|20)\d{2}\b/;
-const SHORT_YEAR_RE = /\b'\d{2}\b/;
-const NUMERIC_DATE_RE = /\b\d{1,2}[./\-]\d{1,2}(?:[./\-]\d{2,4})?\b/;
-const SEASON_RE = /\b(spring|summer|autumn|fall|winter)\b/i;
-
-// DJ-set vocabulary. These are words about the *form* of a collection, not
-// about music, and they mean the same thing in every language community that
-// uses them — unlike a venue name.
-const DJSET_RE = /\b(mix|mixtape|set|setlist|b2b|back to back|vol\.?|volume|pt\.?|part|live at|recorded|rekordbox|promo|warm ?up|closing|opening)\b|\b\d{2,3}\s?bpm\b/i;
-
-// An inflow, not a destination. Every one of these is a Spotify-generated
-// playlist name or a near-universal convention, so unlike a venue list this
-// does generalise — these exact strings appear in millions of accounts.
-const INBOX_RE = /^(discover weekly|release radar|on repeat|repeat rewind|daily mix|your top songs|new music friday|you may have missed|time capsule|inbox|liked (songs )?from radio)\b|\bshazam\b|^to (sort|file|listen)\b/i;
-
-/** Variant markers: "Tech House — Favourites", "Jungle (old)", "Techno: new". */
-const SEPARATOR_RE = /\s*[—–\-:|/]+\s*|\s*[(\[]/;
-
-const words = s => String(s ?? '').toLowerCase().split(/[^a-z0-9'&]+/i).filter(Boolean);
-
-/**
- * Every concept the ontology can find in a name, longest phrase first.
- *
- * Longest-first matters: "deep house" must win over "house", and "drum and
- * bass" over "bass". Once a phrase matches, its words are consumed so the
- * same ground is not claimed twice.
- */
-function conceptsIn(name, { maxPhrase = 4 } = {}) {
-  const w = words(name);
-  const taken = new Array(w.length).fill(false);
-  const found = [];
-  for (let len = Math.min(maxPhrase, w.length); len >= 1; len--) {
-    for (let i = 0; i + len <= w.length; i++) {
-      if (taken.slice(i, i + len).some(Boolean)) continue;
-      const phrase = w.slice(i, i + len).join(' ');
-      const c = resolveConcept(phrase);
-      if (!c.concept) continue;
-      // A suffix match ("nostalgia rock" -> rock) is rejected at phrase
-      // length, not accepted: taking it would consume "nostalgia" as part of
-      // a genre and lose the era the name is actually carrying. Left alone,
-      // the shorter passes below find both halves — which for a playlist
-      // NAME is the right reading, since "Dark Techno" really is a techno
-      // playlist with a mood qualifier. (Inside a provider's tag cloud the
-      // opposite is true, which is why resolveConcept still offers it.)
-      if (c.via === 'suffix') continue;
-      for (let k = i; k < i + len; k++) taken[k] = true;
-      found.push({ ...c, phrase, at: i, length: len });
-    }
-  }
-  return found.sort((a, b) => a.at - b.at);
-}
-
-/** The date-ish material in a name, if any. */
-function datesIn(name) {
-  const s = String(name ?? '');
-  const year = s.match(YEAR_RE)?.[0] ?? null;
-  const out = {
-    year: year ? Number(year) : null,
-    shortYear: SHORT_YEAR_RE.test(s),
-    month: s.match(MONTH_RE)?.[0]?.toLowerCase() ?? null,
-    numeric: s.match(NUMERIC_DATE_RE)?.[0] ?? null,
-    season: s.match(SEASON_RE)?.[0]?.toLowerCase() ?? null,
-  };
-  out.any = !!(out.year || out.shortYear || out.month || out.numeric || out.season);
-  // A year on its own is an era ("1994", "2010s"); a year with a month or a
-  // day is an occasion ("Fabric September 2026", "12.04 Warehouse").
-  out.specific = !!(out.month || out.numeric);
-  return out;
-}
-
-/**
- * The words in a name that nothing could account for — not a concept, not a
- * date, not set vocabulary, not a known artist.
- *
- * This is the signal that stands in for a venue list. A name carrying a date
- * and a word the ontology has never heard of is the universal shape of
- * "Fabric September 2026", and it stays that shape for a club in Seoul that
- * no hand-written regex would ever have contained.
- */
-function unaccountedWords(name, { concepts = [], knownArtists = null } = {}) {
-  const claimed = new Set(concepts.flatMap(c => c.phrase.split(' ')));
-  const s = String(name ?? '');
-  return words(name).filter(w =>
-    !claimed.has(w)
-    && w.length > 2
-    && !DJSET_RE.test(w)
-    && !YEAR_RE.test(w)
-    && !MONTH_RE.test(w)
-    && !SEASON_RE.test(w)
-    && !/^\d+$/.test(w)
-    && !(knownArtists?.has?.(w)));
-}
-
-/**
- * Split a name into a base and a qualifier: "Tech House — Favourites" ->
- * { base: "Tech House", qualifier: "Favourites" }. §19's "views of a parent
- * collection" is detected from these, not from the words in them.
- */
-function splitQualifier(name) {
-  const s = String(name ?? '').trim();
-  const m = s.split(SEPARATOR_RE);
-  if (m.length < 2 || !m[0]?.trim()) return { base: s, qualifier: null };
-  const qualifier = m.slice(1).join(' ').replace(/[)\]]/g, '').trim();
-  return { base: m[0].trim(), qualifier: qualifier || null };
-}
-
-/**
- * Everything a name has to say, as dimensions rather than one verdict.
- *
- * §15: a playlist can carry several dimensions without being wrongly labelled
- * as one genre. "Summer 2026" is an era and a context; saying it is one or
- * the other is a lie either way. So this returns them all and lets the
- * classifier weigh them against what the tracks actually are.
- *
- * @param {string} name
- * @param {{knownArtists?: Set<string>}} [opts] lowercased artist names from
- *   the listener's own library — universal, since every account has one.
- */
-function readName(name, { knownArtists = null } = {}) {
-  const raw = String(name ?? '').trim();
-  const concepts = conceptsIn(raw);
-  const dates = datesIn(raw);
-  const { base, qualifier } = splitQualifier(raw);
-  const unaccounted = unaccountedWords(raw, { concepts, knownArtists });
-
-  const byFacet = f => concepts.filter(c => c.facet === f).map(c => c.concept);
-  const dimensions = [];
-  const add = (kind, value, confidence, why) => dimensions.push({ kind, value, confidence, why });
-
-  if (INBOX_RE.test(raw)) add('inbox', null, 0.95, 'a generated or staging playlist name');
-
-  for (const g of byFacet('genre')) add('genre', g, 0.8, `"${g}" in the name`);
-  for (const m of byFacet('mood')) add('mood', m, 0.7, `"${m}" in the name`);
-  for (const c of byFacet('context')) add('context', c, 0.7, `"${c}" in the name`);
-  for (const e of byFacet('era')) add('era', e, 0.75, `"${e}" in the name`);
-
-  // Only when no era concept already covered it — "Summer 2026" should not
-  // report both "2020s" and "2026" as separate era claims.
-  if (dates.year && !dates.specific && !byFacet('era').length)
-    add('era', String(dates.year), 0.6, `the year ${dates.year}`);
-  if (DJSET_RE.test(raw)) add('djset', null, 0.7, 'set or mix vocabulary in the name');
-
-  // The event shape: a date, plus at least one word nothing else accounted
-  // for. Either half alone is much weaker — "Summer 2026" is a date with no
-  // unknown word, "Warehouse" is an unknown word with no date.
-  if (dates.any && unaccounted.length)
-    add('event', unaccounted.join(' '), dates.specific ? 0.8 : 0.6,
-        `a date and "${unaccounted.join(' ')}", which names nothing the ontology knows`);
-  else if (dates.specific)
-    add('event', null, 0.5, 'a specific date in the name');
-
-  if (knownArtists && unaccounted.length === 0) {
-    const artist = words(raw).filter(w => knownArtists.has(w));
-    if (artist.length && artist.length === words(raw).filter(w => w.length > 2).length)
-      add('artist', artist.join(' '), 0.6, 'the whole name is an artist you own');
-  }
-
-  return {
-    raw, base, qualifier,
-    concepts, dates, unaccounted,
-    dimensions,
-    // A name that said nothing is a real and common answer, and the caller
-    // must be able to tell it from a name that said something weak.
-    silent: dimensions.length === 0,
-    version: NAME_VERSION,
-  };
-}
-return { NAME_VERSION, conceptsIn, datesIn, unaccountedWords, splitQualifier, readName };
-})();
-/* ---- core/recommend/gaps.mjs ---- */
-__mod["core/recommend/gaps.mjs"] = (function () {
-const { resolveConcept, lineageOf } = __mod["core/ontology/index.mjs"];
-const { conceptsIn } = __mod["core/playlists/name.mjs"];
-// Gaps — genres this account plays but has no genre playlist for, and genre
-// playlists that are really two genres. docs/SMARTER-GENRES-PLAN.md §5.
-//
-// The question is the owner's, word for word: "make new playlists where I'm not
-// covering genres". Two halves, both proposals and nothing more — the screen
-// that shows them creates a playlist only on a tap, and never moves or removes
-// a track from one that exists.
-//
-//  - **Uncovered genres.** Every track outside the genre playlists gets a genre
-//    from its artist's tags, read through the ontology, rolled up to the level
-//    people name playlists at, most specific first, so forty bassline tracks
-//    become "Bassline" rather than disappearing into "UK Garage". A genre a
-//    playlist names is covered. One that only sits *under* a playlist's genre
-//    (donk under a "House" playlist) is still proposed when there is enough of
-//    it — marked as such, after the genres nothing covers.
-//  - **Two genres in one playlist.** A genre playlist whose tracks split into
-//    two genres, neither inside the other, each a real share of it.
-//
-// Ranked by listening, as CLAUDE.md asks: a gap in what you are playing right
-// now comes before a gap in what you liked four years ago. Spotify's top
-// artists and recently-played are the one listening signal every account has.
-//
-// Works for any account with tags for its artists — the shared table, Last.fm
-// if they have a key, Discogs if they have a token. Artists with no genre at all
-// are counted and said, not guessed at; the unnamed clusters on the same screen
-// are where those go.
-
-
-
-const GAPS_VERSION = '1.1.0';
-
-/** Fewer tracks than this is not a playlist anybody needs proposing. */
-const MIN_GAP = 12;
-
-/** Each half of a split must be at least this share of the playlist, and this many tracks. */
-const SPLIT = { minShare: 0.25, minTracks: 10 };
-
-/** How many of an artist's tags are read for a genre, strongest first. */
-const TAGS_READ = 8;
-
-/** A genre under a top-level one wins over it when tagged at least this share as strongly. */
-const UMBRELLA_YIELD = 0.5;
-
-const SMALL = new Set(['and', 'of', 'the']);
-const UPPER = new Map([['uk', 'UK'], ['us', 'US'], ['edm', 'EDM'], ['ebm', 'EBM'], ['idm', 'IDM'],
-                       ['rnb', 'R&B'], ['dnb', 'DnB'], ['nrg', 'NRG'], ['lo', 'Lo'], ['fi', 'Fi']]);
-
-/** A concept id as a playlist name: 'drum-and-bass' → 'Drum & Bass', 'uk-garage' → 'UK Garage'. */
-function conceptLabel(concept) {
-  return String(concept ?? '').split('-').filter(Boolean).map((w, i) => {
-    if (w === 'and') return '&';
-    if (UPPER.has(w)) return UPPER.get(w);
-    if (i > 0 && SMALL.has(w)) return w;
-    return w[0].toUpperCase() + w.slice(1);
-  }).join(' ').replace(/\bLo Fi\b/, 'Lo-Fi').replace(/\bHip Hop\b/, 'Hip-Hop');
-}
-
-/**
- * The genre an artist is tagged with most strongly: the first of their tags,
- * strongest first, that the ontology reads as a genre. Null for an artist with
- * no genre in their tags — a "british, 90s, chill" artist has none, and is
- * left unnamed rather than given one.
- *
- * @param {Array<[string, number]>} tags   [[tag, count], …], strongest first
- */
-function artistGenre(tags) {
-  // Sorted here rather than trusted: a listener's own tag corrections are
-  // appended at the end of a cloud, at whatever count they were given.
-  const strongest = (tags ?? []).filter(Array.isArray).slice().sort((a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0));
-  let umbrella = null;
-  for (const [t, count] of strongest.slice(0, TAGS_READ)) {
-    const r = resolveConcept(String(t));
-    if (r.facet !== 'genre' || !r.concept) continue;
-    if (!umbrella) {
-      // A top-level genre ("electronic") leads the tag cloud of most artists
-      // filed under it, often tied with the tag that says what they are. Read
-      // on for a genre under it tagged nearly as strongly: an artist tagged
-      // electronic 10, idm 10 is IDM. On the owner's table this alone moved 17
-      // of the 71 artists tagged IDM out of "Electronic".
-      if (lineageOf(r.concept).length > 1) return r.concept;
-      umbrella = { concept: r.concept, count: Number(count) || 0 };
-      continue;
-    }
-    if ((Number(count) || 0) < umbrella.count * UMBRELLA_YIELD) break;
-    if (r.concept !== umbrella.concept && lineageOf(r.concept).includes(umbrella.concept)) return r.concept;
-  }
-  return umbrella?.concept ?? null;
-}
-
-/** artistGenre over an account's tag lookup, worked out once per artist. */
-function genreLookup(tagsOf) {
-  const memo = new Map();
-  return id => {
-    if (!memo.has(id)) memo.set(id, artistGenre(tagsOf(id)));
-    return memo.get(id);
-  };
-}
-
-/** A track's genre: its first-billed artist's, else the next credit that has one.
- *  `tagsOf` may be a genreLookup() result's source; pass `lookup` to reuse one. */
-function trackGenre(track, tagsOf, lookup = null) {
-  const genreOf = lookup ?? (id => artistGenre(tagsOf(id)));
-  for (const a of track?.artists ?? []) {
-    if (!a?.id) continue;
-    const g = genreOf(a.id);
-    if (g) return g;
-  }
-  return null;
-}
-
-/** The genres a playlist's name says it is. "D&B Rollers" → drum-and-bass. */
-function playlistGenres(name) {
-  return conceptsIn(name).filter(c => c.facet === 'genre' && c.concept).map(c => c.concept);
-}
-
-/** Every distinct track the account has, liked and filed, mirrors aside. */
-function libraryTracks(lib, isMirror) {
-  const seen = new Map();
-  for (const t of lib?.liked ?? []) if (t?.id && !seen.has(t.id)) seen.set(t.id, t);
-  for (const p of lib?.playlists ?? []) {
-    if (!p?.id || isMirror?.(p)) continue;
-    for (const t of p.tracks ?? []) if (t?.id && !seen.has(t.id)) seen.set(t.id, t);
-  }
-  return seen;
-}
-
-const playedBy = (track, active) => !!active?.size && (track.artists ?? []).some(a => a?.name && active.has(a.name));
-
-/**
- * Genres the account has music in and no genre playlist for — counted over the
- * tracks that are in none of its genre playlists (liked and unfiled, or only in
- * mood, event and other playlists).
- *
- * @param {object} p
- * @param {object} p.lib
- * @param {Iterable<string>} p.targets     ids of the account's genre playlists
- * @param {(artistId: string) => Array<[string, number]>} p.tagsOf
- * @param {Set<string>} [p.active]         artist names Spotify says are being played
- * @param {Function} [p.isMirror]
- * @param {number} [p.minTracks]
- * @returns {{ gaps: object[], covered: string[], tracks: number, homeless: number, untagged: number,
- *             version: string }}
- */
-function uncoveredGenres({ lib, targets, tagsOf, active = null, isMirror = null, minTracks = MIN_GAP } = {}) {
-  const genrePlaylists = new Set(targets ?? []);
-  const lookup = genreLookup(tagsOf);
-  const covered = new Set();
-  for (const p of lib?.playlists ?? []) if (genrePlaylists.has(p.id)) for (const c of playlistGenres(p.name)) covered.add(c);
-  // The nearest genre playlist above a genre, if any. A broad "House" playlist
-  // *could* take donk — and treating that as covered is exactly the lumping that
-  // started this work, so such a genre is still proposed when there is enough of
-  // it, marked as sitting inside that playlist's genre and ranked after genres
-  // nothing covers at all.
-  const coveredBy = concept => lineageOf(concept).slice(1).find(c => covered.has(c)) ?? null;
-
-  const tracks = libraryTracks(lib, isMirror);
-  const liked = new Set((lib?.liked ?? []).map(t => t?.id));
-  // A track already in one of the genre playlists has a home. Whether that
-  // playlist is really two genres is splitCandidates()' question; counting the
-  // same tracks here too proposed "UK Garage" and "split Bass into UK Garage
-  // and Dubstep" for one pile of records.
-  const homed = new Set();
-  for (const p of lib?.playlists ?? []) if (genrePlaylists.has(p.id)) for (const t of p.tracks ?? []) if (t?.id) homed.add(t.id);
-  // concept -> ids of uncovered tracks at or below it
-  const under = new Map();
-  let untagged = 0;
-  const genreOf = new Map();
-  let homeless = 0;
-  for (const t of tracks.values()) {
-    if (homed.has(t.id)) continue;
-    homeless++;
-    const g = trackGenre(t, tagsOf, lookup);
-    if (!g) { untagged++; continue; }
-    genreOf.set(t.id, g);
-    for (const c of lineageOf(g)) {
-      // A genre a playlist names outright is covered, and so is everything
-      // above it: those tracks already have a playlist of exactly their genre.
-      if (covered.has(c)) break;
-      if (!under.has(c)) under.set(c, []);
-      under.get(c).push(t.id);
-    }
-  }
-
-  // Most specific first: a genre is proposed for the tracks its more specific
-  // proposals have not already claimed, and only if that is still enough.
-  const depth = c => lineageOf(c).length;
-  const candidates = [...under].filter(([, ids]) => ids.length >= minTracks)
-    .sort((a, b) => depth(b[0]) - depth(a[0]) || b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1));
-  const claimed = new Set();
-  const gaps = [];
-  for (const [concept, ids] of candidates) {
-    const mine = ids.filter(id => !claimed.has(id));
-    if (mine.length < minTracks) continue;
-    for (const id of mine) claimed.add(id);
-    const rows = mine.map(id => tracks.get(id));
-    const played = rows.filter(t => playedBy(t, active)).length;
-    // The tracks a person would want first: what they are playing, then what
-    // they liked, then the rest — and within each, the exact genre before ones
-    // that only sit under it.
-    const order = t => (playedBy(t, active) ? 0 : 2) + (liked.has(t.id) ? 0 : 1);
-    const ranked = rows.slice().sort((a, b) => order(a) - order(b)
-      || (genreOf.get(a.id) === concept ? 0 : 1) - (genreOf.get(b.id) === concept ? 0 : 1)
-      || String(a.name ?? '').localeCompare(String(b.name ?? '')));
-    const within = coveredBy(concept);
-    gaps.push({
-      concept, label: conceptLabel(concept), size: mine.length, played,
-      within, withinLabel: within ? conceptLabel(within) : null,
-      liked: rows.filter(t => liked.has(t.id)).length,
-      ids: ranked.map(t => t.id),
-      artists: [...new Set(ranked.flatMap(t => (t.artists ?? []).slice(0, 1).map(a => a?.name).filter(Boolean)))].slice(0, 5),
-    });
-  }
-  gaps.sort((a, b) => b.played - a.played || (a.within ? 1 : 0) - (b.within ? 1 : 0)
-    || b.size - a.size || (a.concept < b.concept ? -1 : 1));
-  return { gaps, covered: [...covered].sort(), tracks: tracks.size, homeless, untagged, version: GAPS_VERSION };
-}
-
-/**
- * Genres with no playlist of their own whose tracks are already filed, spread
- * across other genre playlists — the IDM that sits a few tracks at a time in
- * "Ambient", "Techno" and "Electronic". uncoveredGenres() never sees these,
- * since it counts only tracks with no genre playlist; splitCandidates() sees
- * one only when it is a quarter of a single playlist.
- *
- * A filed track counts towards a genre when no playlist names that genre and
- * the playlist it sits in is not already its home: one naming a genre above it
- * is, unless that is a top-level genre ("Electronic" holds IDM; "Techno" is
- * where minimal techno belongs). Its unfiled tracks of the same genre are
- * counted alongside, so one proposal carries all of it, and a genre proposed
- * here should not also be shown as an uncovered gap. Tracks a split proposal
- * already offers for a playlist, either half (pass `splits`), are left to it.
- *
- * Nothing moves: making one copies the tracks into a new playlist.
- *
- * @param {object} p  as uncoveredGenres, plus
- * @param {object[]} [p.splits]  splitCandidates().splits
- * @param {number} [p.minFiled]  filed tracks needed, so a plain gap is not re-proposed here
- * @returns {{ scattered: object[], version: string }}  each as an uncoveredGenres gap, plus
- *          from: [{ id, name, size }], filed, unfiled
- */
-function scatteredGenres({ lib, targets, tagsOf, active = null, isMirror = null, splits = [],
-                                  minTracks = MIN_GAP, minFiled = 3 } = {}) {
-  const genrePlaylists = new Set(targets ?? []);
-  const lookup = genreLookup(tagsOf);
-  const covered = new Set();
-  const lists = (lib?.playlists ?? []).filter(p => p?.id && genrePlaylists.has(p.id) && !isMirror?.(p));
-  for (const p of lists) for (const c of playlistGenres(p.name)) covered.add(c);
-  const carved = new Map();   // playlist id -> concepts a split already takes out of it
-  for (const s of splits ?? []) carved.set(s.playlistId, new Set(s.parts.map(x => x.concept)));
-
-  const tracks = libraryTracks(lib, isMirror);
-  const liked = new Set((lib?.liked ?? []).map(t => t?.id));
-  const homed = new Map();     // track id -> playlists it is filed in
-  for (const p of lists) for (const t of p.tracks ?? []) if (t?.id) {
-    if (!homed.has(t.id)) homed.set(t.id, []);
-    homed.get(t.id).push(p);
-  }
-  // The most specific uncovered genre a track has, above the top level.
-  const targetOf = id => {
-    const g = trackGenre(tracks.get(id), tagsOf, lookup);
-    if (!g) return null;
-    const line = lineageOf(g);
-    if (line.length < 2 || line.some(c => covered.has(c) && c !== line[line.length - 1])) {
-      // Covered at or under the top level: this genre, or one above it below
-      // the top, has a playlist, so the track has a home.
-      return null;
-    }
-    return g;
-  };
-  // concept -> { filed: Map(playlistId -> ids), unfiled: ids }
-  const by = new Map();
-  const slot = c => { if (!by.has(c)) by.set(c, { filed: new Map(), unfiled: [] }); return by.get(c); };
-  for (const id of tracks.keys()) {
-    const g = targetOf(id);
-    if (!g) continue;
-    const ps = homed.get(id);
-    if (!ps) { slot(g).unfiled.push(id); continue; }
-    for (const p of ps) {
-      if (carved.get(p.id)?.has(g)) continue;
-      const names = playlistGenres(p.name);
-      // Not counted where it already belongs: in a playlist for a genre above
-      // it that is not just the top level.
-      const home = names.some(c => lineageOf(g).includes(c) && lineageOf(c).length > 1);
-      if (home) continue;
-      const f = slot(g).filed;
-      if (!f.has(p.id)) f.set(p.id, []);
-      f.get(p.id).push(id);
-    }
-  }
-
-  const byId = new Map(lists.map(p => [p.id, p]));
-  const out = [];
-  for (const [concept, { filed, unfiled }] of by) {
-    const filedIds = new Set([...filed.values()].flat());
-    if (filedIds.size < minFiled) continue;
-    const all = [...new Set([...filedIds, ...unfiled])];
-    if (all.length < minTracks) continue;
-    const rows = all.map(id => tracks.get(id));
-    const order = t => (playedBy(t, active) ? 0 : 2) + (liked.has(t.id) ? 0 : 1);
-    const ranked = rows.slice().sort((a, b) => order(a) - order(b)
-      || String(a.name ?? '').localeCompare(String(b.name ?? '')));
-    const within = lineageOf(concept).slice(1).find(c => covered.has(c)) ?? null;
-    out.push({
-      concept, label: conceptLabel(concept), size: all.length,
-      played: rows.filter(t => playedBy(t, active)).length,
-      liked: rows.filter(t => liked.has(t.id)).length,
-      within, withinLabel: within ? conceptLabel(within) : null,
-      filed: filedIds.size, unfiled: unfiled.length,
-      from: [...filed].map(([id, ids]) => ({ id, name: byId.get(id)?.name ?? id, size: ids.length }))
-        .sort((a, b) => b.size - a.size || String(a.name).localeCompare(String(b.name))),
-      ids: ranked.map(t => t.id),
-      artists: [...new Set(ranked.flatMap(t => (t.artists ?? []).slice(0, 1).map(a => a?.name).filter(Boolean)))].slice(0, 5),
-    });
-  }
-  out.sort((a, b) => b.played - a.played || b.size - a.size || (a.concept < b.concept ? -1 : 1));
-  return { scattered: out, version: GAPS_VERSION };
-}
-
-/**
- * Genre playlists that are really two genres.
- *
- * Two kinds of pair count:
- *  - side by side: neither genre is inside the other (UKG and grime);
- *  - one inside the other, split as "the inner one" and "the rest of the outer
- *    one" (bassline, and the rest of UK garage) — the case the owner's library
- *    is full of, and one a sibling-only rule can never see.
- * Each half must be at least `minShare` of the playlist and `minTracks` tracks.
- * Top-level genres ("Electronic") are never a half: "electronic, and the rest"
- * is not a playlist anybody wants proposed. The most balanced pair wins, then
- * the most specific.
- *
- * The playlist's own name decides the wording, not whether it is offered: a
- * "Jungle" playlist that is 40% other drum & bass is as worth knowing about as
- * a "Bass" playlist that is UKG and bassline.
- */
-function splitCandidates({ lib, targets, tagsOf, isMirror = null, ...opts } = {}) {
-  const { minShare, minTracks } = { ...SPLIT, ...opts };
-  const genrePlaylists = new Set(targets ?? []);
-  const lookup = genreLookup(tagsOf);
-  const out = [];
-  for (const p of lib?.playlists ?? []) {
-    if (!genrePlaylists.has(p.id) || isMirror?.(p)) continue;
-    let total = 0;
-    // concept -> ids of this playlist's tracks at or below it
-    const rolled = new Map();
-    for (const t of p.tracks ?? []) {
-      if (!t?.id) continue;
-      total++;
-      const g = trackGenre(t, tagsOf, lookup);
-      if (!g) continue;
-      for (const c of lineageOf(g)) {
-        if (!rolled.has(c)) rolled.set(c, new Set());
-        rolled.get(c).add(t.id);
-      }
-    }
-    if (total < 2 * minTracks) continue;
-    const enough = n => n >= minTracks && n / total >= minShare;
-    const nodes = [...rolled].filter(([c, set]) => lineageOf(c).length > 1 && enough(set.size));
-
-    let best = null;
-    for (let i = 0; i < nodes.length; i++) for (let j = 0; j < nodes.length; j++) {
-      if (i === j) continue;
-      const [a, sa] = nodes[i], [b, sb] = nodes[j];
-      const bInA = lineageOf(b).includes(a), aInB = lineageOf(a).includes(b);
-      if (aInB) continue;                       // handled when the roles are swapped
-      if (!bInA && a > b) continue;             // a side-by-side pair, counted once
-      const outer = bInA ? [...sa].filter(id => !sb.has(id)) : [...sa];
-      const inner = [...sb];
-      if (!enough(outer.length) || !enough(inner.length)) continue;
-      const score = Math.min(outer.length, inner.length);
-      const deep = lineageOf(a).length + lineageOf(b).length;
-      if (!best || score > best.score || (score === best.score && deep > best.deep))
-        best = { score, deep, nested: bInA, parts: [[a, outer], [b, inner]] };
-    }
-    if (!best) continue;
-    const own = playlistGenres(p.name);
-    out.push({
-      playlistId: p.id, name: p.name ?? p.id, total, nested: best.nested,
-      named: own.find(c => best.parts.some(([g]) => lineageOf(g).includes(c))) ?? null,
-      parts: best.parts.map(([concept, ids], k) => ({
-        concept, label: conceptLabel(concept),
-        // The outer half of a nested pair is "the rest of" it, and says so.
-        rest: best.nested && k === 0,
-        size: ids.length, share: +(ids.length / total).toFixed(3), ids,
-      })),
-    });
-  }
-  out.sort((a, b) => Math.min(...b.parts.map(x => x.size)) - Math.min(...a.parts.map(x => x.size)));
-  return { splits: out, version: GAPS_VERSION };
-}
-return { GAPS_VERSION, MIN_GAP, SPLIT, UMBRELLA_YIELD, conceptLabel, artistGenre, genreLookup, trackGenre, playlistGenres, uncoveredGenres, scatteredGenres, splitCandidates };
-})();
-/* ---- core/audio/identify.mjs ---- */
-__mod["core/audio/identify.mjs"] = (function () {
-const { styleHints } = __mod["core/sources/audio-vocab.mjs"];
-const { GENRE_INDEX, lineageOf } = __mod["core/ontology/index.mjs"];
-const { tempoFit, resolveOctave, tempoRangeOf } = __mod["core/ontology/tempo.mjs"];
-const { hybridOf } = __mod["core/audio/sections.mjs"];
-const { tempoOf, filedNeighbours, genreMembership, displayTempo, deezerAgreement } = __mod["core/audio/match.mjs"];
-const { audioIndex } = __mod["core/intrinsic/audio.mjs"];
-const { conceptLabel } = __mod["core/recommend/gaps.mjs"];
-// What a heard track is: genre, sub-genre and tempo, with how sure, and why.
-//
-// Four sources, each a vote over the genre ontology (core/ontology/genres.mjs):
-//   model    the audio model's Discogs styles (core/sources/audio-vocab.mjs).
-//            Good at families, weak on scene genres: 29% top-1 on them in
-//            phase 0 (AUDIO-ANALYSIS-PLAN.md §0). Hears donk as "hard house".
-//   library  the heard tracks it sounds most like that you have already filed
-//            in a genre playlist, and what those playlists' names say
-//            (match.mjs `filedNeighbours`). This is what knows your scenes:
-//            if it sounds like the twelve tracks in your "Donk" playlist, it
-//            is donk, whatever the model calls it. Leads by default.
-//   tags     the artist's tag genres, at a discount: an artist is not a track.
-//   tempo    not a vote but a check (core/ontology/tempo.mjs): a genre whose
-//            working range excludes a confidently measured tempo is marked
-//            down, and a "87 or 174?" reading is settled by the genres heard.
-//
-// The votes are added up the hierarchy (a vote for jungle is a vote for drum
-// & bass), the genre is the best-supported top-level genre (inside electronic,
-// its children: house, techno, drum & bass…), and the path goes down while
-// a child holds at least SPECIFIC of its parent's support. So a track the
-// sources agree is "drum & bass" but split on which kind says "Drum & Bass",
-// not a coin-flip sub-genre.
-//
-// Nearest-neighbour lookups and counts on the account's own library only
-// (SMARTER-GENRES-PLAN.md §3, R3). Nothing is trained.
-
-
-
-
-
-
-
-
-
-const IDENTIFY_VERSION = '1.0.0';
-
-/** How much each source's (normalised) vote counts. */
-const SOURCES = Object.freeze({ model: 1.0, library: 1.6, tags: 0.5 });
-/** A child genre is named only when it holds at least this share of its parent's support. */
-const SPECIFIC = 0.5;
-/** Tempo at or above this confidence is used to check genres. */
-const TEMPO_CONF = 0.3;
-/** Worst a tempo mismatch can do to a genre's support: it keeps this share. */
-const TEMPO_FLOOR = 0.35;
-/** Below this share of all support, the genre is not named at all. */
-const MIN_GENRE = 0.25;
-
-const ROOT_FAMILY = 'electronic';
-
-/** The level a person calls "the genre": electronic's children, or a root elsewhere. */
-function genreLevel(slug) {
-  const line = lineageOf(slug);
-  if (!line.length) return null;
-  const root = line[line.length - 1];
-  if (root === ROOT_FAMILY) return line.length >= 2 ? line[line.length - 2] : root;
-  return root;
-}
-
-const nameOf = slug => conceptLabel(slug);
-
-function normalised(votes) {
-  let sum = 0;
-  for (const v of votes.values()) sum += v;
-  if (!(sum > 0)) return new Map();
-  return new Map([...votes].map(([k, v]) => [k, v / sum]));
-}
-
-function add(map, k, v) { if (k && v > 0) map.set(k, (map.get(k) ?? 0) + v); }
-
-/** Each source's vote, normalised to sum to 1 (empty when it has nothing to say). */
-function votesOf(record, { neighbours, tags }) {
-  const model = new Map();
-  for (const h of styleHints(record?.styles ?? [])) {
-    if (GENRE_INDEX.has(h.concept)) add(model, h.concept, h.p * h.reliability);
-  }
-  const library = new Map();
-  for (const n of neighbours ?? []) {
-    const cs = (n.concepts ?? []).filter(c => GENRE_INDEX.has(c));
-    const w = Math.max(0, n.sim) ** 2;
-    for (const c of cs) add(library, c, w / cs.length);
-  }
-  const tag = new Map();
-  for (const c of (tags ?? []).filter(c => GENRE_INDEX.has(c))) add(tag, c, 1);
-  return { model: normalised(model), library: normalised(library), tags: normalised(tag) };
-}
-
-/**
- * @param {object} record  an AudioRecord (a miss gives null)
- * @param {{ neighbours?: Array<{sim: number, concepts: string[], playlists?: string[]}>,
- *           tags?: string[], playlistName?: (id: string) => string, weights?: object }} [o]
- * @returns {null | {
- *   genre: { slug: string, name: string, conf: number },
- *   path: Array<{ slug: string, name: string, share: number }>,
- *   sub: { slug: string, name: string, share: number } | null,
- *   bpm: { value: number, conf: number, from: 'tracker'|'genre', fit: number|null,
- *          shown?: number, settled?: boolean, shownFrom?: string } | null,  (shown: the BPM to display, T2)
- *   blend: [string, string] | null,
- *   support: { model: number, library: number, tags: number },
- *   why: string[], version: string }}
- */
-function identify(record, { neighbours = [], tags = [], playlistName = null, weights = SOURCES,
-                                   specific = SPECIFIC, minGenre = MIN_GENRE } = {}) {
-  if (!record || record.miss) return null;
-  const votes = votesOf(record, { neighbours, tags });
-
-  // One weighted vote per concept.
-  const flat = new Map();
-  for (const [src, w] of Object.entries(weights)) for (const [c, v] of votes[src] ?? []) add(flat, c, w * v);
-
-  // Tempo: settle the octave with the genres heard, then check each genre against it.
-  const t = tempoOf(record);
-  let bpm = null;
-  if (t) {
-    let octave = resolveOctave(t.bpm, t.alt, [...flat]);
-    if (!t.alt && t.conf >= TEMPO_CONF) {
-      // Confident readings too: let the genres heard pick between x2 and x1/2 of it.
-      for (const p of [t.bpm * 2, t.bpm / 2]) {
-        const o = resolveOctave(octave.bpm, p, [...flat]);
-        if (o.from === 'genre') { octave = o; break; }
-      }
-    }
-    bpm = { value: +octave.bpm.toFixed(1), conf: t.conf, from: octave.from, fit: null };
-    if (t.conf >= TEMPO_CONF) {
-      for (const [c, v] of flat) {
-        const f = tempoFit(bpm.value, c);
-        if (f) flat.set(c, v * (TEMPO_FLOOR + (1 - TEMPO_FLOOR) * f.fit));
-      }
-    }
-  }
-
-  // T2: the BPM a listener sees, in the DJ range of the genre it sounds like.
-  const flatTop = [...flat].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c);
-  const showTempo = slugs => {
-    if (!bpm) return;
-    const d = displayTempo(record, { genres: slugs });
-    if (d) { bpm.shown = d.bpm; bpm.settled = d.settled; bpm.shownFrom = d.from; }
-  };
-
-  // Up the hierarchy: a vote for a sub-genre is a vote for everything above it.
-  const tree = new Map();
-  let total = 0;
-  for (const [c, v] of flat) { total += v; for (const a of lineageOf(c)) add(tree, a, v); }
-  if (!(total > 0)) showTempo(flatTop);
-  if (!(total > 0)) return bpm ? { genre: null, path: [], sub: null, bpm, blend: null,
-                                   support: { model: 0, library: 0, tags: 0 }, why: [], version: IDENTIFY_VERSION } : null;
-
-  // The genre: the best-supported genre-level node.
-  const level = new Map();
-  for (const c of flat.keys()) { const g = genreLevel(c); if (g && !level.has(g)) level.set(g, tree.get(g) ?? 0); }
-  const [gSlug, gMass] = [...level].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
-  const conf = gMass / total;
-  if (conf < minGenre) {
-    showTempo(flatTop);
-    return { genre: null, path: [], sub: null, bpm, blend: null,
-             support: { model: 0, library: 0, tags: 0 }, why: ['The sources disagree too much to name a genre.'],
-             version: IDENTIFY_VERSION };
-  }
-
-  // Down while a child holds enough of its parent.
-  const path = [{ slug: gSlug, name: nameOf(gSlug), share: +conf.toFixed(3) }];
-  for (let at = gSlug; ;) {
-    const kids = (GENRE_INDEX.get(at)?.children ?? []).map(k => [k, tree.get(k) ?? 0]).filter(([, v]) => v > 0)
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    if (!kids.length) break;
-    const [k, v] = kids[0], share = v / (tree.get(at) ?? 1);
-    if (share < specific) break;
-    path.push({ slug: k, name: nameOf(k), share: +share.toFixed(3) });
-    at = k;
-  }
-  showTempo([...path].reverse().map(p => p.slug).concat(flatTop));
-  if (bpm && t.conf >= TEMPO_CONF) bpm.fit = tempoFit(bpm.value, path[path.length - 1].slug)?.fit ?? null;
-
-  // How much each source backs the genre chosen.
-  const backs = src => { let s = 0; for (const [c, v] of votes[src] ?? []) if (lineageOf(c).includes(gSlug)) s += v; return +s.toFixed(3); };
-  const support = { model: backs('model'), library: backs('library'), tags: backs('tags') };
-
-  // Two genres in one clip (sections, or a near-tie at the top).
-  let blend = null;
-  const h = hybridOf(record);
-  if (h.hybrid) {
-    const named = h.styles.map(i => styleHints([[i, 1]])[0]?.concept).filter(Boolean).map(genreLevel);
-    if (named.length === 2 && named[0] && named[1] && named[0] !== named[1]) blend = [nameOf(named[0]), nameOf(named[1])];
-  }
-
-  const why = [];
-  if (support.library > 0) {
-    const near = (neighbours ?? []).filter(n => (n.concepts ?? []).some(c => lineageOf(c).includes(gSlug)));
-    const counts = new Map();
-    for (const n of near) for (const p of n.playlists ?? []) counts.set(p, (counts.get(p) ?? 0) + 1);
-    const top = [...counts].sort((a, b) => b[1] - a[1])[0];
-    const label = top && playlistName ? playlistName(top[0]) : null;
-    why.push(`${near.length} of the ${neighbours.length} tracks it sounds most like${label ? `, mostly in ${label},` : ''} are ${nameOf(gSlug)}`);
-  }
-  if (support.model > 0) {
-    const heard = styleHints(record.styles ?? []).filter(x => lineageOf(x.concept).includes(gSlug)).slice(0, 2).map(x => x.name);
-    if (heard.length) why.push(`the sound model hears ${heard.join(', ')}`);
-  }
-  if (support.tags > 0) why.push(`the artist is tagged ${nameOf(gSlug)}`);
-  if (bpm?.fit != null) why.push(bpm.fit >= 0.8 ? `${Math.round(bpm.value)} BPM fits` : `${Math.round(bpm.value)} BPM is unusual for it`);
-
-  return { genre: { slug: gSlug, name: nameOf(gSlug), conf: +conf.toFixed(3) }, path,
-           sub: path.length > 1 ? path[path.length - 1] : null, bpm, blend, support, why, version: IDENTIFY_VERSION };
-}
-
-/**
- * How well `identify` names the genres of tracks you have already filed, with
- * each held out from its own neighbours. Only tracks in a genre playlist whose
- * name the ontology reads are scored (a "Bangers" playlist says nothing).
- *
- *   genre     the genre named is the genre-level node of one of its playlists
- *   specific  the most specific name is that playlist's genre, or inside it
- *   modelOnly the same two with the sound model alone (no library votes)
- *   tempo     share whose settled tempo fits one of its playlists' genres
- *
- * @param {{ index: Map, membership: {playlists: Map, of: Map}, k?: number, limit?: number }} o
- */
-function identifyAccuracy({ index, membership, k = 12, limit = 600, weights = SOURCES, specific = SPECIFIC,
-                                  minGenre = MIN_GENRE, only = null } = {}) {
-  const ids = [...(index?.keys() ?? [])].filter(id => {
-    if (only && !only(id)) return false;
-    const pids = membership?.of?.get(id) ?? [];
-    return pids.some(p => membership.playlists.get(p)?.concepts?.length);
-  }).sort().slice(0, limit);
-  const tally = { scored: 0, genre: 0, specific: 0, model: { genre: 0, specific: 0 }, tempo: 0, tempoJudged: 0,
-                  bpmHeard: 0, dzBoth: 0, dzAgree: 0, bpmKnown: 0, bpmWhy: {}, bpmJudged: 0, bpmInRawRange: 0, bpmInShownRange: 0, bpmMoved: 0 };
-  const byGenre = new Map();
-  const judge = (res, truth) => {
-    if (!res?.genre) return { genre: false, specific: false };
-    const leaf = res.path[res.path.length - 1].slug;
-    return { genre: truth.some(c => genreLevel(c) === res.genre.slug),
-             specific: truth.some(c => leaf === c || lineageOf(leaf).includes(c)) };
-  };
-  for (const id of ids) {
-    const row = index.get(id);
-    const truth = [...new Set((membership.of.get(id) ?? []).flatMap(p => membership.playlists.get(p)?.concepts ?? []))];
-    const res = identify(row.rec, { neighbours: filedNeighbours(id, index, membership, { k }), weights, specific, minGenre });
-    const full = judge(res, truth);
-    const alone = judge(identify(row.rec, { specific, minGenre }), truth);
-    tally.scored++;
-    if (full.genre) tally.genre++;
-    if (full.specific) tally.specific++;
-    if (alone.genre) tally.model.genre++;
-    if (alone.specific) tally.model.specific++;
-    if (res?.bpm && res.bpm.conf >= TEMPO_CONF) {
-      const fits = truth.map(c => tempoFit(res.bpm.value, c)?.fit).filter(f => f != null);
-      if (fits.length) { tally.tempoJudged++; if (Math.max(...fits) >= 0.8) tally.tempo++; }
-    }
-    // T2/T3: how many tracks show a sure BPM, why the rest do not, and how many readings the fold moved into range.
-    tally.bpmHeard++;
-    { const ag = deezerAgreement(row.rec); if (ag) { tally.dzBoth++; if (ag === 'agree') tally.dzAgree++; } }
-    const sure = res?.bpm && res.bpm.conf >= TEMPO_CONF && res.bpm.settled !== false;
-    if (sure) {
-      tally.bpmKnown++;
-      const raw = tempoOf(row.rec)?.bpm, shown = res.bpm.shown ?? res.bpm.value;
-      const ranges = truth.map(c => tempoRangeOf(c)).filter(Boolean);
-      if (ranges.length) {
-        tally.bpmJudged++;
-        if (ranges.some(r => raw >= r[0] && raw <= r[1])) tally.bpmInRawRange++;
-        if (ranges.some(r => shown >= r[0] && shown <= r[1])) tally.bpmInShownRange++;
-        if (Math.abs(shown - raw) > 0.5) tally.bpmMoved++;
-      }
-    } else {
-      const why = !res?.bpm ? 'no-beat' : res.bpm.settled === false && res.bpm.conf >= TEMPO_CONF ? 'octave' : res.bpm.conf < 0.15 ? 'no-beat' : 'unsure';
-      tally.bpmWhy[why] = (tally.bpmWhy[why] ?? 0) + 1;
-    }
-    const g = genreLevel(truth[0]);
-    const b = byGenre.get(g) ?? { slug: g, name: nameOf(g), n: 0, right: 0 };
-    b.n++; if (full.genre) b.right++;
-    byGenre.set(g, b);
-  }
-  const rate = (a, n) => (n ? +(a / n).toFixed(4) : null);
-  return {
-    scored: tally.scored,
-    genre: rate(tally.genre, tally.scored), specific: rate(tally.specific, tally.scored),
-    modelOnly: { genre: rate(tally.model.genre, tally.scored), specific: rate(tally.model.specific, tally.scored) },
-    tempo: rate(tally.tempo, tally.tempoJudged), tempoJudged: tally.tempoJudged,
-    bpm: { heard: tally.bpmHeard, known: rate(tally.bpmKnown, tally.bpmHeard), why: tally.bpmWhy, judged: tally.bpmJudged,
-           inRangeRaw: rate(tally.bpmInRawRange, tally.bpmJudged), inRangeShown: rate(tally.bpmInShownRange, tally.bpmJudged), moved: tally.bpmMoved,
-           deezer: { both: tally.dzBoth, agree: tally.dzAgree, rate: rate(tally.dzAgree, tally.dzBoth) } },
-    byGenre: [...byGenre.values()].sort((a, b) => b.n - a.n).slice(0, 8),
-    version: IDENTIFY_VERSION,
-  };
-}
-
-/**
- * `identifyAccuracy` from a library and its heard records, for the Score run.
- * Null with nothing heard. `records` may be the engine's `{ records, feedback }`.
- */
-function identifyAccuracyFor(lib, records, { targets = null, isMirror = null, limit = 600, k = 12, ...more } = {}) {
-  const recs = records && !Array.isArray(records) && !(records instanceof Map) && 'records' in records ? records.records : records;
-  const index = audioIndex(recs);
-  if (!index.size) return null;
-  const membership = genreMembership(lib, { targets, isMirror });
-  const out = identifyAccuracy({ index, membership, k, limit, ...more });
-  return out.scored ? out : null;
-}
-return { IDENTIFY_VERSION, SOURCES, SPECIFIC, TEMPO_CONF, TEMPO_FLOOR, MIN_GENRE, genreLevel, identify, identifyAccuracy, identifyAccuracyFor };
-})();
-/* ---- core/intrinsic/family.mjs ---- */
-__mod["core/intrinsic/family.mjs"] = (function () {
-const { playlistConcepts } = __mod["core/audio/match.mjs"];
-const { resolveConcept } = __mod["core/ontology/index.mjs"];
-const { genreLevel } = __mod["core/audio/identify.mjs"];
-const { softmax, fitTemperature, fitCalibration, decide, DEFAULTS } = __mod["core/intrinsic/calibrate.mjs"];
-// Family first, then sub-genre (docs/review/ENGINE-REVIEW.md layer 3).
-//
-// A flat choice among ~29 genre playlists counts Rollers-for-Jungle as wrong as
-// Rollers-for-Techno, and the measured confusions are almost all inside a
-// family. So the decision is made in two steps:
-//
-//   1. the family: drum & bass, garage, house, hip-hop… Its probability is the
-//      sum of its playlists' (softmax with the calibrated temperature);
-//   2. the playlist inside it.
-//
-// A card can then commit to the family and ask only the last step: "Drum &
-// bass: Rollers or Jungle?". And "Sure" can be checked at the family level,
-// on the account's own held-out filing, exactly like the playlist level.
-//
-// A playlist's family comes from the genre its name names (core/audio/match.mjs
-// playlistConcepts), read at the level a person calls "the genre"
-// (identify.mjs genreLevel: electronic's children, or a root elsewhere). A
-// playlist whose name names no known genre is a family of its own, so it is
-// never merged with anything it may not belong with.
-//
-// Nothing here is trained: a sum of probabilities and the same threshold fit
-// calibrate.mjs makes, on the account's own held-out rows (plan §3, R3).
-
-
-
-
-
-const FAMILY_VERSION = '1.0.0';
-
-/**
- * Each playlist's family: `{ id, name }` (or a space's destinations, or `[id, name]`
- * pairs) → Map id → family key. The key is a genre slug, or `own:<id>` for a
- * playlist whose name names no genre.
- */
-function playlistFamilies(playlists) {
-  const out = new Map();
-  const list = playlists instanceof Map ? [...playlists.values()] : (playlists ?? []);
-  for (const p of list) {
-    const [id, name] = Array.isArray(p) ? p : [p?.id, p?.name];
-    if (!id) continue;
-    const fams = [...new Set(conceptsIn(name).map(genreLevel).filter(Boolean))];
-    // A name that spans two families ("House & Garage") is its own family too:
-    // it would be wrong to count it inside either.
-    out.set(id, fams.length === 1 ? fams[0] : `own:${id}`);
-  }
-  return out;
-}
-
-/**
- * The genres a playlist's name names. playlistConcepts first (whole name, or
- * its "&" / "/" parts); failing that, every phrase of up to four words, longest
- * first, so "Dancehall Emma" or "Late Night House" still find their genre.
- */
-function conceptsIn(name) {
-  const direct = playlistConcepts(name);
-  if (direct.length) return direct;
-  const words = String(name ?? '').split(/[\s/|,+]+/).filter(Boolean);
-  const out = [], used = new Set();
-  for (let len = Math.min(4, words.length); len >= 1; len--)
-    for (let i = 0; i + len <= words.length; i++) {
-      if ([...Array(len).keys()].some(k => used.has(i + k))) continue;
-      const r = resolveConcept(words.slice(i, i + len).join(' '));
-      if (r?.facet === 'genre' && r.concept) {
-        if (!out.includes(r.concept)) out.push(r.concept);
-        for (let k = 0; k < len; k++) used.add(i + k);
-      }
-    }
-  return out;
-}
-
-const famOf = (map, id) => map.get(id) ?? `own:${id}`;
-
-/**
- * One held-out row's family view: probabilities summed per family.
- * @param {{scores: Array<[string, number]>, truth?: string[]}} row
- * @returns {{ fams: Array<[string, number]>, truth: string[] }}  highest first
- */
-function familyRow(row, families, T) {
-  const sum = new Map();
-  for (const [id, p] of softmax(row.scores, T)) { const f = famOf(families, id); sum.set(f, (sum.get(f) ?? 0) + p); }
-  return { fams: [...sum.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)),
-           truth: [...new Set((row.truth ?? []).map(id => famOf(families, id)))] };
-}
-
-/** Log-probabilities as scores, so calibrate.mjs can fit a threshold on families like on playlists. */
-const asScores = fams => fams.map(([f, p]) => [f, Math.log(Math.max(p, 1e-12))]);
-
-/**
- * How family-first does on held-out rows (placementAccuracy collect rows):
- *   family     top-1 family right
- *   within     of tracks whose family was right, the playlist right inside it
- *   flat       the ordinary top-1, on the same rows, for comparison
- *   families   how many families the account's genre playlists form
- *   sure       family-level "confident" checked on rows it was not fitted on
- *              (calibrate.mjs calibrationReport on family scores)
- */
-function familyAccuracy(rows, families, opts = {}) {
-  const usable = (rows ?? []).filter(r => r?.id && r.scores?.length && r.truth?.length);
-  if (!usable.length) return null;
-  const T = fitTemperature(usable);
-  let fam = 0, within = 0, flat = 0;
-  const famRows = [];
-  for (const r of usable) {
-    const truth = new Set(r.truth);
-    if (truth.has(r.scores[0][0])) flat++;
-    const fr = familyRow(r, families, T);
-    // I2: the situation pockets (not the playlist-bound ones) carry over to the family level.
-    const pk = (r.pockets ?? []).filter(k => k.startsWith('sit:') || k.includes('|sit:'));
-    famRows.push({ id: r.id, scores: asScores(fr.fams), truth: fr.truth, ...(pk.length ? { pockets: pk } : {}) });
-    if (!fr.truth.includes(fr.fams[0][0])) continue;
-    fam++;
-    // Inside the family it chose: the best-scoring playlist of that family.
-    const lead = fr.fams[0][0];
-    const inside = r.scores.find(([id]) => famOf(families, id) === lead);
-    if (inside && truth.has(inside[0])) within++;
-  }
-  const rate = (a, b) => (b ? +(a / b).toFixed(4) : null);
-  const n = usable.length;
-  return {
-    version: FAMILY_VERSION, n,
-    family: rate(fam, n), within: rate(within, fam), flat: rate(flat, n),
-    families: new Set([...families.values()]).size,
-    rows: famRows,
-    ...(opts.report ? { sure: opts.report(famRows) } : {}),
-  };
-}
-
-/** Bars set before the owner's numbers: family top-1 at least this, else the card stays flat. */
-const FAMILY_GATE = Object.freeze({ minFamily: 0.85 });
-
-/**
- * Build 8 I1 (docs/BUILD-8-PLAN.md): the second bar, on the family calls the
- * engine is confident about, checked on held-out rows (`familyAccuracy`'s
- * `sure`, a calibrationReport). The same shape as AGREE_GATE: right at least
- * `minPrecision` of the time, on at least `minN` tracks, covering at least
- * `coverage` of them. decideCard already abstains when the family is not
- * confident, so this judges the population the card actually speaks for,
- * where the top-1 bar judged every track. Set before the owner's run.
- */
-const FAMILY_CONFIDENT_GATE = Object.freeze({ minPrecision: 0.95, minN: 20, coverage: 0.25 });
-
-/**
- * Which bar family-first clears on one Score run, and why not when neither:
- *   { use, by: 'top1' | 'confident' | null, why }
- * `why` is plain words for the Score line, null when in use.
- */
-function familyGate(acc, bar = FAMILY_GATE, conf = FAMILY_CONFIDENT_GATE) {
-  if (!acc || acc.family == null) return { use: false, by: null, why: 'not measured' };
-  if (!(acc.families >= 2)) return { use: false, by: null, why: 'fewer than two families' };
-  if (acc.family >= bar.minFamily) return { use: true, by: 'top1', why: null };
-  const c = acc.sure?.checked ?? acc.sure ?? null;
-  const n = c?.confidentN ?? 0, right = c?.confidentRight ?? null, share = c?.confidentShare ?? null;
-  const pc = x => `${Math.round(x * 100)}%`;
-  if (n >= conf.minN && right != null && right >= conf.minPrecision && share != null && share >= conf.coverage)
-    return { use: true, by: 'confident', why: null };
-  const why = !n ? `family top-1 under ${pc(bar.minFamily)} and no confident family calls yet`
-    : n < conf.minN ? `family top-1 under ${pc(bar.minFamily)}; only ${n} confident family calls, ${conf.minN} needed`
-    : right == null || right < conf.minPrecision ? `confident family calls right ${pc(right ?? 0)}, ${pc(conf.minPrecision)} needed`
-    : `confident on ${pc(share ?? 0)} of tracks, ${pc(conf.coverage)} needed`;
-  return { use: false, by: null, why };
-}
-
-/** May File commit to a family and ask only the last step? Read from one Score run. */
-function familyInUse(acc, bar = FAMILY_GATE, conf = FAMILY_CONFIDENT_GATE) {
-  return familyGate(acc, bar, conf).use;
-}
-
-/**
- * Fit the family-level calibration on held-out family rows (from familyAccuracy).
- * Same rules as the playlist level: "confident" only where held-out rows this
- * sure were right at least `target` of the time, by a lower bound.
- */
-function fitFamilyCalibration(famRows, opts = {}) {
-  return fitCalibration(famRows, { ...DEFAULTS, ...opts });
-}
-
-/**
- * What the File card says, in three states (USER-REVIEW "abstain out loud"):
- *   { kind: 'sure', playlists: [id] }                     the playlist itself is confident
- *   { kind: 'family', family, playlists: [a, b?] }        the family is confident; pick inside it
- *   { kind: 'choose' | 'unsure', playlists }              as calibrate.mjs decide()
- *
- * @param {Array<[string, number]>} scores  raw scores, highest first
- * @param {object} cal     playlist-level calibration (calibrate.mjs fitCalibration)
- * @param {object|null} famCal  family-level calibration, or null when family-first is not in use
- * @param {Map<string,string>} families
- */
-function decideCard(scores, cal, famCal, families, opts = {}) {
-  const flat = decide(scores, cal, opts);
-  if (flat.kind === 'confident') return { kind: 'sure', playlists: flat.playlists, p: flat.p };
-  if (!famCal || !families || !scores?.length || !cal) return flat;
-  const fr = familyRow({ scores }, families, cal.T);
-  const lead = fr.fams[0];
-  const pk = (opts.pockets ?? []).filter(k => k.startsWith('sit:') || k.includes('|sit:'));
-  const fd = decide(asScores(fr.fams), famCal, pk.length ? { pockets: pk } : {});
-  if (fd.kind !== 'confident' || fd.playlists[0] !== lead[0]) return flat;
-  // Inside the family: its playlists in score order, the top two offered.
-  const inside = scores.filter(([id]) => famOf(families, id) === lead[0]).map(([id]) => id);
-  if (inside.length === 1) return { kind: 'sure', playlists: inside, p: +lead[1].toFixed(4), via: 'family' };
-  return { kind: 'family', family: lead[0], playlists: inside.slice(0, 2), p: +lead[1].toFixed(4) };
-}
-
-/**
- * S1 (docs/BUILD-7-PLAN.md): the family a track's ranking is confident about,
- * or null. The family-level "confident" of `decideCard`, on its own: the
- * playlists' probabilities (temperature `T`) summed per family, and the leader
- * confident under `famCal` (fitFamilyCalibration). Used to keep a pick inside
- * that family when this account's Score run said doing so helps.
- */
-function familyConfident(scores, families, T, famCal) {
-  if (!scores?.length || !famCal || !families || !Number.isFinite(T)) return null;
-  const fr = familyRow({ scores }, families, T);
-  const d = decide(asScores(fr.fams), famCal);
-  return d.kind === 'confident' && d.playlists[0] === fr.fams[0]?.[0] ? fr.fams[0][0] : null;
-}
-
-/** A ranking kept to one family's playlists; the ranking itself when none of it is. */
-function narrowToFamily(ids, family, families) {
-  if (!family) return ids;
-  const kept = ids.filter(id => famOf(families, id) === family);
-  return kept.length ? kept : ids;
-}
-
-/** Build 8 A1: rows needed before the confusion line names anything. */
-const CONFUSION_MIN = 40;
-
-/**
- * Build 8 A1, confusion by family: of held-out rows whose first pick was wrong,
- * where it went. Each miss is counted once, against the track's first true
- * playlist, as a playlist pair (sibling when both sit in one family) and as a
- * family pair when the families differ. Top `top` of each, most first.
- * Counts only; no placement changes.
- * @returns {{ n, misses, need, pairs: [{from, to, n, sibling}], families: [{from, to, n}] }}
- */
-function familyConfusion(rows, families, { inScope = null, top = 3, min = CONFUSION_MIN } = {}) {
-  const ok = id => !!id && (!inScope || inScope(id));
-  const pairs = new Map(), fams = new Map();
-  let n = 0, misses = 0;
-  for (const r of rows ?? []) {
-    const ranked = (r?.scores ?? []).filter(x => ok(x?.[0]));
-    const truth = (r?.truth ?? []).filter(ok);
-    if (!ranked.length || !truth.length) continue;
-    n++;
-    const first = ranked[0][0];
-    if (truth.includes(first)) continue;
-    misses++;
-    const from = truth[0], ff = famOf(families, from), tf = famOf(families, first);
-    const sibling = ff === tf && !ff.startsWith('own:');
-    const pk = `${from}\u0000${first}`;
-    const p = pairs.get(pk) ?? { from, to: first, n: 0, sibling };
-    p.n++; pairs.set(pk, p);
-    if (ff !== tf) {
-      const fk = `${ff}\u0000${tf}`;
-      const f = fams.get(fk) ?? { from: ff, to: tf, n: 0 };
-      f.n++; fams.set(fk, f);
-    }
-  }
-  const order = (a, b) => b.n - a.n || (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : 1);
-  return { n, misses, need: Math.max(0, min - n),
-           pairs: n >= min ? [...pairs.values()].filter(p => p.n >= 2).sort(order).slice(0, top) : [],
-           families: n >= min ? [...fams.values()].filter(f => f.n >= 2).sort(order).slice(0, top) : [] };
-}
-
-/** A family key in words: "drum-and-bass" → "Drum and bass"; a playlist on its own by its name. */
-const famWords = (key, nameOf) => String(key).startsWith('own:') ? nameOf(String(key).slice(4))
-  : String(key).replace(/-/g, ' ').replace(/^./, c => c.toUpperCase());
-
-/** The Score line for A1: playlist names and counts only. */
-function confusionLine(c, nameOf = id => id) {
-  if (!c) return '';
-  if (c.need > 0) return `Mix-ups by family: needs ${c.need} more scored tracks`;
-  if (!c.pairs.length) return `Mix-ups by family: no mix-up repeats on ${c.n} tracks`;
-  const pairs = c.pairs.map(p => `${nameOf(p.from)} read as ${nameOf(p.to)} ${p.n} times${p.sibling ? ' (same family)' : ''}`);
-  const fams = c.families.map(f => `${famWords(f.from, nameOf)} → ${famWords(f.to, nameOf)} ${f.n}`);
-  return `Mix-ups by family (${c.misses} misses of ${c.n}): ${pairs.join('; ')}${fams.length ? `. Across families: ${fams.join(', ')}` : ''}`;
-}
-return { FAMILY_VERSION, playlistFamilies, conceptsIn, familyRow, familyAccuracy, FAMILY_GATE, FAMILY_CONFIDENT_GATE, familyGate, familyInUse, fitFamilyCalibration, decideCard, familyConfident, narrowToFamily, CONFUSION_MIN, familyConfusion, confusionLine };
 })();
 /* ---- core/validate/blend.mjs ---- */
 __mod["core/validate/blend.mjs"] = (function () {
@@ -12434,7 +12653,7 @@ return { MISFIT_VERSION, MISFIT, heardPerPlaylist, neighbourShares, judge, sound
 /* ---- core/audio/plprofile.mjs ---- */
 __mod["core/audio/plprofile.mjs"] = (function () {
 const { identify, genreLevel, TEMPO_CONF } = __mod["core/audio/identify.mjs"];
-const { nearest, genreMembership, playlistConcepts } = __mod["core/audio/match.mjs"];
+const { nearest, genreMembership, namedGenres } = __mod["core/audio/match.mjs"];
 const { tempoRangeOf } = __mod["core/ontology/tempo.mjs"];
 const { audioIndex } = __mod["core/intrinsic/audio.mjs"];
 const { tempoRange } = __mod["core/intrinsic/tempo.mjs"];
@@ -12642,7 +12861,7 @@ function createProfiler(lib, records, { index = null, targets = null, isMirror =
       out.bpm = [Math.round(quantile(bpms, 0.1)), Math.round(quantile(bpms, 0.9))];
     }
     // T2: at the octave the playlist's own genre is played at, when its name says one.
-    const gRange = playlistConcepts(p.name).map(tempoRangeOf).find(Boolean) ?? null;
+    const gRange = namedGenres(p.name).map(tempoRangeOf).find(Boolean) ?? null;
     const settle = r => {
       if (!r || !gRange) return r;
       const mid = (r[0] + r[1]) / 2;
@@ -12666,7 +12885,7 @@ function createProfiler(lib, records, { index = null, targets = null, isMirror =
     const sa = a.n / identified, sb = b.n / identified;
     if (sb < SPLIT_MIN_SHARE || b.n < SPLIT_MIN_TRACKS || sa + sb < SPLIT_MIN_PAIR) return null;
     // Named for both on purpose: a mix, not a mistake.
-    const says = new Set(playlistConcepts(p.name).map(genreLevel).filter(Boolean));
+    const says = new Set(namedGenres(p.name).map(genreLevel).filter(Boolean));
     if (says.has(a.slug) && says.has(b.slug)) return null;
     const sep = separation(a.ids, b.ids, idx);
     if (!sep || sep.sep < SPLIT_MIN_SEP || sep.clean < SPLIT_MIN_CLEAN) return null;

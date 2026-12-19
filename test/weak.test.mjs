@@ -157,6 +157,11 @@ test('Library: the advice for each weak playlist, a merge only through the wizar
   assert.match(sheet, /data-act="wizmerge" data-a="P" data-b="Q">Merge with Bashment…/);
   assert.ok(!LISTS.weakSheetHTML(c, 'L').includes('wizmerge'), 'adding tracks is the listener\'s to do');
   assert.equal(LISTS.weakSheetHTML(c, 'Q'), '');
+  // S2: "add tracks" is a tap to the Fill section, once the playlist has the five tracks Fill needs.
+  assert.ok(!LISTS.weakSheetHTML(c, 'L').includes('plfillgo'), 'no tracks yet: nothing to fill from');
+  const five = { ...c, LIB: { playlists: c.LIB.playlists.map(p => (p.id === 'L' ? { ...p, tracks: [1, 2, 3, 4, 5] } : p)) } };
+  assert.match(LISTS.weakSheetHTML(five, 'L'), /data-act="plfillgo">Find tracks for it</);
+  assert.ok(!LISTS.weakSheetHTML(five, 'P').includes('plfillgo'), 'a merge is not an add');
   assert.equal(LISTS.weakListHTML({ ...c, weakSaved: () => null }), '');
   assert.equal(LISTS.weakListHTML(libCtx([{ ...rows[0], fix: 'wait', cause: 'unheard' }])), '', 'nothing for the listener to do');
 });

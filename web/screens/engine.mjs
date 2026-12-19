@@ -187,6 +187,7 @@ export function audioCard(v, p, esc, maestScoreText) {
     ${w.arms?.maest && maestScoreText ? `<p class="why eng-mt8" id="maestScore">${esc(maestScoreText(w))}</p>` : ''}
     ${w.nearChoice?.text ? `<p class="why eng-mt8" id="nearScore">${esc(w.nearChoice.text)}</p>` : ''}
     ${w.centresChoice?.text ? `<p class="why eng-mt8" id="centresScore">${esc(w.centresChoice.text)}</p>` : ''}
+    ${w.priorChoice?.text ? `<p class="why eng-mt8" id="priorScore">${esc(w.priorChoice.text)}</p>` : ''}
     ${identifyHTML(v.identify, p, esc)}
   </div>`;
 }
@@ -511,6 +512,15 @@ export function splitsLine(w, nameOf = () => null) {
   return `Holds several sounds: ${shown.join('; ')}${s.length > 6 ? `; and ${s.length - 6} more` : ''}. Each could be split into one playlist per sound.`;
 }
 
+/** BUILD-8 S2: the small playlists that borrowed a sound, and from where. */
+export function borrowedLine(w, nameOf = () => null) {
+  const b = w?.priorChoice?.borrowed ?? w?.arms?.prior?.borrowed ?? [];
+  if (!b.length) return null;
+  const from = f => (f === 'both' ? 'family and name' : f === 'name' ? 'its name' : 'its family');
+  const shown = b.slice(0, 6).map(x => `${nameOf(x.id) ?? 'a playlist'} (${x.members} heard, from ${from(x.from)})`);
+  return `Small playlists borrowing a sound: ${shown.join('; ')}${b.length > 6 ? `; and ${b.length - 6} more` : ''}.`;
+}
+
 /** Sound's part of the pasteable summary. Counts and rates only. */
 function audioLines(v, pc, maestScoreText, nameOf = () => null) {
   const w = v.mine?.withAudio;
@@ -526,6 +536,8 @@ function audioLines(v, pc, maestScoreText, nameOf = () => null) {
     ...(w.nearChoice?.text ? [w.nearChoice.text] : []),
     ...(w.centresChoice?.text ? [w.centresChoice.text] : []),
     ...(splitsLine(w, nameOf) ? [splitsLine(w, nameOf)] : []),
+    ...(w.priorChoice?.text ? [w.priorChoice.text] : []),
+    ...(borrowedLine(w, nameOf) ? [borrowedLine(w, nameOf)] : []),
     ...(v.identify?.scored ? [
       `Naming genres by sound (${v.identify.scored} filed tracks): genre ${pc(v.identify.genre)}, sub-genre ${pc(v.identify.specific)}; `
         + `model alone ${pc(v.identify.modelOnly.genre)} / ${pc(v.identify.modelOnly.specific)}; `

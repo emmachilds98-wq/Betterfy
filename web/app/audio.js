@@ -252,11 +252,15 @@ const engineAudioIn = audio => {
   const ear = audio ? engineEar(audio) : 'effnet';
   // Nearest tracks (ENGINE-REVIEW layer 1): only once a Score run chose them.
   // Several sounds per big mixed playlist (BUILD-8 B1): likewise, only once a Score run chose it.
+  // Small playlists borrowing their family's or name's sound (BUILD-8 S2): likewise, and with either.
+  const prior = ear === 'effnet' && audio && globalThis.BetterfyAudio?.priorInUse?.(ENG.calib?.soundChoice ?? null, ear)
+    ? { prior: BetterfyAudio.PRIOR_SETTING } : {};
   if (ear === 'effnet' && audio && globalThis.BetterfyAudio?.centresInUse?.(ENG.calib?.soundChoice ?? null, ear))
-    return { ...base, centres: BetterfyAudio.CENTRES_SETTING };
+    return { ...base, ...prior, centres: BetterfyAudio.CENTRES_SETTING };
   if (ear === 'effnet' && audio && globalThis.BetterfyAudio?.nearInUse?.(ENG.calib?.soundChoice ?? null, ear))
-    return { ...base, near: BetterfyAudio.NEAR_SETTING };
-  return ear === 'effnet' ? base : { ...base, ear };
+    return { ...base, ...prior, near: BetterfyAudio.NEAR_SETTING };
+  if (!audio) return base;
+  return ear === 'effnet' ? { ...base, ...prior } : { ...base, ear };
 };
 /** Which ear places tracks: the first, unless a Score run chose a second ear. */
 const engineEar = audio => (globalThis.BetterfyAudio?.chosenEar ? BetterfyAudio.chosenEar(ENG.calib?.soundChoice ?? null, audio) : 'effnet');

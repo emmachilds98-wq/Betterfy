@@ -14,14 +14,14 @@
 // on the account's own held-out filing, exactly like the playlist level.
 //
 // A playlist's family comes from the genre its name names (core/audio/match.mjs
-// playlistConcepts), read at the level a person calls "the genre"
+// namedGenres), read at the level a person calls "the genre"
 // (identify.mjs genreLevel: electronic's children, or a root elsewhere). A
 // playlist whose name names no known genre is a family of its own, so it is
 // never merged with anything it may not belong with.
 //
 // Nothing here is trained: a sum of probabilities and the same threshold fit
 // calibrate.mjs makes, on the account's own held-out rows (plan §3, R3).
-import { playlistConcepts } from '../audio/match.mjs';
+import { namedGenres } from '../audio/match.mjs';
 import { resolveConcept } from '../ontology/index.mjs';
 import { genreLevel } from '../audio/identify.mjs';
 import { softmax, fitTemperature, fitCalibration, decide, DEFAULTS } from './calibrate.mjs';
@@ -48,26 +48,10 @@ export function playlistFamilies(playlists) {
 }
 
 /**
- * The genres a playlist's name names. playlistConcepts first (whole name, or
- * its "&" / "/" parts); failing that, every phrase of up to four words, longest
- * first, so "Dancehall Emma" or "Late Night House" still find their genre.
+ * The genres a playlist's name names: match.mjs namedGenres (it lives there so
+ * the sound side, which family.mjs imports, reads names the same way).
  */
-export function conceptsIn(name) {
-  const direct = playlistConcepts(name);
-  if (direct.length) return direct;
-  const words = String(name ?? '').split(/[\s/|,+]+/).filter(Boolean);
-  const out = [], used = new Set();
-  for (let len = Math.min(4, words.length); len >= 1; len--)
-    for (let i = 0; i + len <= words.length; i++) {
-      if ([...Array(len).keys()].some(k => used.has(i + k))) continue;
-      const r = resolveConcept(words.slice(i, i + len).join(' '));
-      if (r?.facet === 'genre' && r.concept) {
-        if (!out.includes(r.concept)) out.push(r.concept);
-        for (let k = 0; k < len; k++) used.add(i + k);
-      }
-    }
-  return out;
-}
+export const conceptsIn = name => namedGenres(name);
 
 const famOf = (map, id) => map.get(id) ?? `own:${id}`;
 

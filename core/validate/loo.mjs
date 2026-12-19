@@ -35,8 +35,8 @@ import { buildSpace, placements, withAudioLayer, componentParts, BANDS, WEIGHTS 
 import { mirrorPredicate } from '../playlists/mirror.mjs';
 import { scoresOf } from '../intrinsic/calibrate.mjs';
 import { sourceTops } from '../intrinsic/agree.mjs';
-import { audioIndex, NEAR_DEFAULT, CENTRES_DEFAULT } from '../intrinsic/audio.mjs';
-import { audioGate, earChoice, nearChoice, centresChoice } from './gate.mjs';
+import { audioIndex, NEAR_DEFAULT, CENTRES_DEFAULT, PRIOR_DEFAULT } from '../intrinsic/audio.mjs';
+import { audioGate, earChoice, nearChoice, centresChoice, priorChoice } from './gate.mjs';
 
 // 4.1.0: `audio` (WP-E2). Without it the result is key for key what 4.0.0 gave.
 // `audio.arms` (WP-C1) adds `withAudio.arms` and nothing else, so the version
@@ -239,6 +239,9 @@ export function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
     // Which playlists each split arm found several sounds in (the last fold's view).
     arms.forEach((a, i) => { if (a.t.splits) for (const [pid, p] of armSpaces[i].audio?.profiles ?? [])
       if (p.centres) a.t.splits.set(pid, { id: pid, k: p.centres.k, sil: p.centres.sil, members: p.members }); });
+    // Which small playlists borrowed a sound, and from where (the last fold's view).
+    arms.forEach((a, i) => { if (a.t.borrowed) for (const [pid, p] of armSpaces[i].audio?.profiles ?? [])
+      if (p.prior) a.t.borrowed.set(pid, { id: pid, members: p.members, from: p.priorFrom }); });
 
     for (const id of members) {
       const track = byId.get(id);
@@ -319,6 +322,21 @@ export function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
           if (a.t.split && [...want].some(pid => sp.audio?.profiles?.get(pid)?.centres)) {
             a.t.split.scored++; if (a1) a.t.split.top1++; if (a3) a.t.split.top3++;
             a.t.splitBase.scored++; if (s1) a.t.splitBase.top1++; if (s3) a.t.splitBase.top3++;
+          }
+          // S2: tracks whose home is a small playlist that borrowed a sound, against
+          // the first ear on the same tracks (recall: is that playlist named first? top3: among the top three),
+          // and every other track (top-1 must not drop).
+          if (a.t.small) {
+            const small = [...want].filter(pid => sp.audio?.profiles?.get(pid)?.prior);
+            if (small.length) {
+              const inA = ra.slice(0, 3).some(x => small.includes(x.playlistId));
+              const inB = r.slice(0, 3).some(x => small.includes(x.playlistId));
+              a.t.small.scored++; if (ra[0] && small.includes(ra[0].playlistId)) a.t.small.top1++; if (inA) a.t.small.top3++;
+              a.t.smallBase.scored++; if (r[0] && small.includes(r[0].playlistId)) a.t.smallBase.top1++; if (inB) a.t.smallBase.top3++;
+            } else {
+              a.t.rest.scored++; if (a1) a.t.rest.top1++; if (a3) a.t.rest.top3++;
+              a.t.restBase.scored++; if (s1) a.t.restBase.top1++; if (s3) a.t.restBase.top3++;
+            }
           }
           if (fresh) { a.t.neverFiled.scored++; if (a1) a.t.neverFiled.top1++; if (a3) a.t.neverFiled.top3++; }
         });
@@ -423,7 +441,10 @@ export function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
                     heard: a.t.heard, heardNeverFiled: a.t.heardNeverFiled, judged: a.t.judged, changed: a.t.changed,
                     analysed: a.opts.index.size, ...(a.t.rows ? { rows: a.t.rows } : {}),
                     ...(a.t.split ? { split: tallyOut(a.t.split), splitBase: tallyOut(a.t.splitBase),
-                                      splits: [...a.t.splits.values()].sort((x, y) => y.k - x.k || y.members - x.members) } : {}) };
+                                      splits: [...a.t.splits.values()].sort((x, y) => y.k - x.k || y.members - x.members) } : {}),
+                    ...(a.t.small ? { small: tallyOut(a.t.small), smallBase: tallyOut(a.t.smallBase),
+                                      rest: tallyOut(a.t.rest), restBase: tallyOut(a.t.restBase),
+                                      borrowed: [...a.t.borrowed.values()].sort((x, y) => x.members - y.members) } : {}) };
       // Each arm's own verdict against no sound at all, on the same run.
       arm.gate = audioGate({ ...result, withAudio: arm });
       withAudio.arms[a.ear] = arm;
@@ -434,6 +455,8 @@ export function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
     if (withAudio.arms.near) withAudio.nearChoice = nearChoice(result);
     // And whether big mixed playlists may be scored by their nearest sound (B1).
     if (withAudio.arms.centres) withAudio.centresChoice = centresChoice(result);
+    // And whether small playlists may borrow their family's or their name's sound (S2).
+    if (withAudio.arms.prior) withAudio.priorChoice = priorChoice(result);
   }
   return result;
 }
@@ -442,18 +465,22 @@ export function placementAccuracy(lib, { folds = DEFAULT_FOLDS, leaky = false,
 function armsOf(audio, base, collect) {
   let list = audio && typeof audio === 'object' && Array.isArray(audio.arms) ? audio.arms : [];
   if (!list.length) return [];
-  if (!audio.records) list = list.filter(ear => ear === 'near' || ear === 'centres');
+  if (!audio.records) list = list.filter(ear => ear === 'near' || ear === 'centres' || ear === 'prior');
   // 'near' is not an ear: the first ear's index, scored with its nearest
   // members mixed in (core/intrinsic/audio.mjs nearMix). gate.mjs nearChoice reads it.
   // 'centres' (BUILD-8 B1) is not an ear either: the first ear with each big
   // playlist split into its sounds. gate.mjs centresChoice reads it.
+  // 'prior' (BUILD-8 S2): the first ear with small playlists borrowing their
+  // family's or their name's sound. gate.mjs priorChoice reads it.
   return [...new Set(list)].filter(ear => ear !== 'effnet').map(ear => ({
     ear,
     opts: ear === 'near' ? { ...base, near: audio.near ?? NEAR_DEFAULT }
       : ear === 'centres' ? { ...base, centres: audio.centres ?? CENTRES_DEFAULT }
+      : ear === 'prior' ? { ...base, prior: audio.prior ?? PRIOR_DEFAULT }
       : { ...base, index: audioIndex(audio.records, { mel: audio.mel, ear }) },
     t: { all: tally(), neverFiled: tally(), heard: 0, heardNeverFiled: 0, judged: 0, changed: 0, rows: collect ? [] : null,
-         ...(ear === 'centres' ? { split: tally(), splitBase: tally(), splits: new Map() } : {}) },
+         ...(ear === 'centres' ? { split: tally(), splitBase: tally(), splits: new Map() } : {}),
+         ...(ear === 'prior' ? { small: tally(), smallBase: tally(), rest: tally(), restBase: tally(), borrowed: new Map() } : {}) },
   }));
 }
 

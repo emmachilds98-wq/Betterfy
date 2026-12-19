@@ -336,8 +336,14 @@ async function engineCalibrate(v) {
   const centresOk = choice?.ear === 'effnet' && mine.withAudio?.centresChoice?.use === true;
   const centres = centresOk && (!nearOk || (mine.withAudio.arms?.centres?.top1 ?? 0) >= (mine.withAudio.arms?.near?.top1 ?? 0));
   const near = nearOk && !centres;
+  // Small playlists borrowing a sound (S2) touch only playlists under a dozen heard members, so they go with either.
+  const prior = choice?.ear === 'effnet' && mine.withAudio?.priorChoice?.use === true;
+  // Until a run can judge it (too few held-out tracks in small playlists, or no arm), it stays on (maest-run.mjs priorInUse).
+  const priorDefault = !prior && choice?.ear === 'effnet'
+    && ['UNDECIDED', 'NO_ARM', 'NO_SMALL'].includes(mine.withAudio?.priorChoice?.reason ?? 'NO_ARM');
   const soundChoice = choice ? { ear: choice.ear, reason: choice.reason, gate: choice.gate ?? null,
-                                 ...(near ? { near: true } : {}), ...(centres ? { centres: true } : {}) } : null;
+                                 ...(near ? { near: true } : {}), ...(centres ? { centres: true } : {}),
+                                 ...(prior ? { prior: true } : {}), ...(priorDefault ? { priorDefault: true } : {}) } : null;
   // Calibrated on the engine that will place: the chosen ear, or the first ear with its nearest tracks.
   const soundRows = choice && choice.ear !== 'effnet' ? mine.withAudio.arms?.[choice.ear]?.rows
     : centres ? mine.withAudio.arms?.centres?.rows : near ? mine.withAudio.arms?.near?.rows : mine.withAudio?.rows;
