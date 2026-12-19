@@ -2,14 +2,14 @@
 /* The Shuffle screen (docs/archive/BUILD-5-PLAN.md A4): view and actions only. The spacing, DJ-order and
  * All Songs mirror code stays classic in web/app/shuffle-engine.js; ctx comes from SCREEN_CTX.shuffle. */
 const mixPct = x => `${Math.round(x * 100)}%`;
-import { tempoShown, playlistConcepts } from '../../core/audio/match.mjs';
+import { tempoShown, namedGenres } from '../../core/audio/match.mjs';
 /** The BPM a mix row shows (T2/T3): the sure one in its playlist's genre convention, else null ("BPM unknown"). */
 export function mixBpmOf(index, id, ctx = {}) {
   const t = tempoShown(index.get(id)?.rec, ctx);
   return t.state === 'sure' ? Math.round(t.bpm) : null;
 }
 /** The genre ctx a playlist's name gives its rows (so 87 reads 174 in a Drum & Bass playlist). */
-export const mixTempoCtx = p => ({ genres: playlistConcepts(p?.name) });
+export const mixTempoCtx = p => ({ genres: namedGenres(p?.name) });
 /** The energy along the mix as a row of bars; only once energy labels have been checked. */
 function mixEnergyHTML(energy, { labelsShownNow, esc }) {
   const shown = labelsShownNow();

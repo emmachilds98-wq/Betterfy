@@ -5069,6 +5069,42 @@ function playlistConcepts(name) {
 }
 
 /**
+ * The genres a playlist's name names. playlistConcepts first (whole name, or
+ * its "&" / "/" parts); failing that, every phrase of up to four words, longest
+ * first, so "Dancehall Emma" or "Late Night House" still find their genre.
+ */
+function namedGenres(name) {
+  const direct = playlistConcepts(name);
+  // A name in parts ("Dancehall & Early Jungle alarms") whose other parts did
+  // not resolve whole: each such part is read phrase by phrase too, so the
+  // second genre is not lost to the words around it.
+  const parts = String(name ?? '').split(/\s*(?:&|\+|\/|,|\||\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
+  if (direct.length && parts.length > 1) {
+    const out = [...direct];
+    for (const part of parts) if (!playlistConcepts(part).length) for (const c of phrasesIn(part)) if (!out.includes(c)) out.push(c);
+    return out;
+  }
+  if (direct.length) return direct;
+  return phrasesIn(name);
+}
+
+/** Every genre named by a phrase of up to four words, longest first. */
+function phrasesIn(name) {
+  const words = String(name ?? '').split(/[\s/|,+]+/).filter(Boolean);
+  const out = [], used = new Set();
+  for (let len = Math.min(4, words.length); len >= 1; len--)
+    for (let i = 0; i + len <= words.length; i++) {
+      if ([...Array(len).keys()].some(k => used.has(i + k))) continue;
+      const r = resolveConcept(words.slice(i, i + len).join(' '));
+      if (r?.facet === 'genre' && r.concept) {
+        if (!out.includes(r.concept)) out.push(r.concept);
+        for (let k = 0; k < len; k++) used.add(i + k);
+      }
+    }
+  return out;
+}
+
+/**
  * Which genre playlists each track is in, and what each playlist's name says.
  * Only `targets` (the genre playlists) count; mirrors are left out.
  * @returns {{ playlists: Map<string, {name: string, concepts: string[]}>, of: Map<string, string[]> }}
@@ -5079,7 +5115,9 @@ function genreMembership(lib, { targets = null, isMirror = null } = {}) {
   const playlists = new Map(), of = new Map();
   for (const p of lib?.playlists ?? []) {
     if (!p?.id || mirror(p) || (allowed && !allowed.has(p.id))) continue;
-    playlists.set(p.id, { name: p.name ?? p.id, concepts: playlistConcepts(p.name) });
+    // Names read in parts and phrase by phrase ("Jungle Alarms", "Dancehall & Early Jungle alarms"):
+    // a playlist whose name the whole-name reading missed still says its genre to identify().
+    playlists.set(p.id, { name: p.name ?? p.id, concepts: namedGenres(p.name) });
     for (const t of p.tracks ?? []) {
       if (!t?.id) continue;
       const list = of.get(t.id) ?? [];
@@ -5277,7 +5315,7 @@ const TEMPO_UNKNOWN_TEXT = Object.freeze({
   'octave': 'Could be half or double: file it to a playlist and it will settle',
   'unsure': 'A pulse, but the reading isn\u2019t reliable enough to show',
 });
-return { MATCH_VERSION, MIX_TOLERANCE, MIX_MIN_CONF, KEY_MIN_CONF, KEY_RANK_BONUS, keyOfRecord, keyFit, nearest, playlistConcepts, genreMembership, filedNeighbours, DEEZER_BPM_TOL, deezerBpmOf, deezerAgreement, tempoOf, tempoRelation, mixesWith, BPM_MIN_CONF, BPM_NO_BEAT_CONF, foldIntoRange, displayTempo, tempoShown, TEMPO_UNKNOWN_TEXT };
+return { MATCH_VERSION, MIX_TOLERANCE, MIX_MIN_CONF, KEY_MIN_CONF, KEY_RANK_BONUS, keyOfRecord, keyFit, nearest, playlistConcepts, namedGenres, genreMembership, filedNeighbours, DEEZER_BPM_TOL, deezerBpmOf, deezerAgreement, tempoOf, tempoRelation, mixesWith, BPM_MIN_CONF, BPM_NO_BEAT_CONF, foldIntoRange, displayTempo, tempoShown, TEMPO_UNKNOWN_TEXT };
 })();
 /* ---- core/audio/sections.mjs ---- */
 __mod["core/audio/sections.mjs"] = (function () {
@@ -6753,7 +6791,7 @@ return { CALIBRATE_VERSION, DEFAULTS, BIN, scoresOf, softmax, TEMPERATURES, fitT
 })();
 /* ---- core/intrinsic/family.mjs ---- */
 __mod["core/intrinsic/family.mjs"] = (function () {
-const { playlistConcepts } = __mod["core/audio/match.mjs"];
+const { namedGenres } = __mod["core/audio/match.mjs"];
 const { resolveConcept } = __mod["core/ontology/index.mjs"];
 const { genreLevel } = __mod["core/audio/identify.mjs"];
 const { softmax, fitTemperature, fitCalibration, decide, DEFAULTS } = __mod["core/intrinsic/calibrate.mjs"];
@@ -6772,7 +6810,7 @@ const { softmax, fitTemperature, fitCalibration, decide, DEFAULTS } = __mod["cor
 // on the account's own held-out filing, exactly like the playlist level.
 //
 // A playlist's family comes from the genre its name names (core/audio/match.mjs
-// playlistConcepts), read at the level a person calls "the genre"
+// namedGenres), read at the level a person calls "the genre"
 // (identify.mjs genreLevel: electronic's children, or a root elsewhere). A
 // playlist whose name names no known genre is a family of its own, so it is
 // never merged with anything it may not belong with.
@@ -6806,40 +6844,10 @@ function playlistFamilies(playlists) {
 }
 
 /**
- * The genres a playlist's name names. playlistConcepts first (whole name, or
- * its "&" / "/" parts); failing that, every phrase of up to four words, longest
- * first, so "Dancehall Emma" or "Late Night House" still find their genre.
+ * The genres a playlist's name names: match.mjs namedGenres (it lives there so
+ * the sound side, which family.mjs imports, reads names the same way).
  */
-function conceptsIn(name) {
-  const direct = playlistConcepts(name);
-  // A name in parts ("Dancehall & Early Jungle alarms") whose other parts did
-  // not resolve whole: each such part is read phrase by phrase too, so the
-  // second genre is not lost to the words around it.
-  const parts = String(name ?? '').split(/\s*(?:&|\+|\/|,|\||\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
-  if (direct.length && parts.length > 1) {
-    const out = [...direct];
-    for (const part of parts) if (!playlistConcepts(part).length) for (const c of phrasesIn(part)) if (!out.includes(c)) out.push(c);
-    return out;
-  }
-  if (direct.length) return direct;
-  return phrasesIn(name);
-}
-
-/** Every genre named by a phrase of up to four words, longest first. */
-function phrasesIn(name) {
-  const words = String(name ?? '').split(/[\s/|,+]+/).filter(Boolean);
-  const out = [], used = new Set();
-  for (let len = Math.min(4, words.length); len >= 1; len--)
-    for (let i = 0; i + len <= words.length; i++) {
-      if ([...Array(len).keys()].some(k => used.has(i + k))) continue;
-      const r = resolveConcept(words.slice(i, i + len).join(' '));
-      if (r?.facet === 'genre' && r.concept) {
-        if (!out.includes(r.concept)) out.push(r.concept);
-        for (let k = 0; k < len; k++) used.add(i + k);
-      }
-    }
-  return out;
-}
+const conceptsIn = name => namedGenres(name);
 
 const famOf = (map, id) => map.get(id) ?? `own:${id}`;
 
@@ -12645,7 +12653,7 @@ return { MISFIT_VERSION, MISFIT, heardPerPlaylist, neighbourShares, judge, sound
 /* ---- core/audio/plprofile.mjs ---- */
 __mod["core/audio/plprofile.mjs"] = (function () {
 const { identify, genreLevel, TEMPO_CONF } = __mod["core/audio/identify.mjs"];
-const { nearest, genreMembership, playlistConcepts } = __mod["core/audio/match.mjs"];
+const { nearest, genreMembership, namedGenres } = __mod["core/audio/match.mjs"];
 const { tempoRangeOf } = __mod["core/ontology/tempo.mjs"];
 const { audioIndex } = __mod["core/intrinsic/audio.mjs"];
 const { tempoRange } = __mod["core/intrinsic/tempo.mjs"];
@@ -12853,7 +12861,7 @@ function createProfiler(lib, records, { index = null, targets = null, isMirror =
       out.bpm = [Math.round(quantile(bpms, 0.1)), Math.round(quantile(bpms, 0.9))];
     }
     // T2: at the octave the playlist's own genre is played at, when its name says one.
-    const gRange = playlistConcepts(p.name).map(tempoRangeOf).find(Boolean) ?? null;
+    const gRange = namedGenres(p.name).map(tempoRangeOf).find(Boolean) ?? null;
     const settle = r => {
       if (!r || !gRange) return r;
       const mid = (r[0] + r[1]) / 2;
@@ -12877,7 +12885,7 @@ function createProfiler(lib, records, { index = null, targets = null, isMirror =
     const sa = a.n / identified, sb = b.n / identified;
     if (sb < SPLIT_MIN_SHARE || b.n < SPLIT_MIN_TRACKS || sa + sb < SPLIT_MIN_PAIR) return null;
     // Named for both on purpose: a mix, not a mistake.
-    const says = new Set(playlistConcepts(p.name).map(genreLevel).filter(Boolean));
+    const says = new Set(namedGenres(p.name).map(genreLevel).filter(Boolean));
     if (says.has(a.slug) && says.has(b.slug)) return null;
     const sep = separation(a.ids, b.ids, idx);
     if (!sep || sep.sep < SPLIT_MIN_SEP || sep.clean < SPLIT_MIN_CLEAN) return null;

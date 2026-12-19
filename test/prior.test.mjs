@@ -195,3 +195,20 @@ test('playlist names people use resolve to a genre, so a new account\'s playlist
   for (const [name, style] of [['Emo', 'Rock---Emo'], ['Highlife', 'Folk, World, & Country---Highlife'], ['Vaporwave', 'Electronic---Vaporwave'], ['Bashment', 'Reggae---Dancehall']])
     assert.equal(namedShareOf([[STYLE(style), 0.6]], conceptsIn(name)[0]), 1, name);
 });
+
+test('naming by sound hears the account\'s own sub-genre playlists, whatever words are round the genre', async () => {
+  const { genreMembership, filedNeighbours } = await import('../core/audio/match.mjs');
+  const { identify } = await import('../core/audio/identify.mjs');
+  const J = dir(71);
+  const playlists = [{ id: 'j', name: 'Jungle Alarms', tracks: [] }, { id: 'd', name: 'Dancehall & Early Jungle alarms', tracks: [] }];
+  const records = [];
+  for (let i = 0; i < 10; i++) { const id = `j${i}`; playlists[0].tracks.push(track(id, i)); records.push(rec(id, J, { style: 'Electronic---Drum n Bass' })); }
+  const m = genreMembership({ playlists });
+  assert.deepEqual(m.playlists.get('j').concepts, ['jungle'], 'was [] before: "Jungle Alarms" said no genre');
+  assert.deepEqual(m.playlists.get('d').concepts, ['dancehall', 'jungle']);
+  const probe = rec('probe', J, { style: 'Electronic---Drum n Bass' });
+  const index = audioIndex([...records, probe]);
+  const out = identify(probe, { neighbours: filedNeighbours('probe', index, m) });
+  assert.equal(out.genre.slug, 'drum-and-bass');
+  assert.equal(out.sub?.slug, 'jungle', 'your Jungle playlist names the sub-genre the model alone calls plain drum & bass');
+});
