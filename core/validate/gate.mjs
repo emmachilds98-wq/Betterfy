@@ -124,7 +124,7 @@ export function earChoice(acc, opts = {}) {
   const first = w?.gate ?? (w ? audioGate(acc) : null);
   const keep = (reason, text, vsFirst = {}) => ({ ear: 'effnet', gate: first, reason, text, vsFirst, bar });
   // 'near' is the first ear scored another way, not an ear: nearChoice reads it.
-  const arms = w?.arms ? Object.entries(w.arms).filter(([ear]) => ear !== 'near' && ear !== 'centres') : [];
+  const arms = w?.arms ? Object.entries(w.arms).filter(([ear]) => ear !== 'near' && ear !== 'centres' && ear !== 'prior') : [];
   if (!arms.length) return keep('NO_ARMS', 'Only the first ear was scored.');
 
   const vsFirst = {};
@@ -204,4 +204,37 @@ export function centresChoice(acc, opts = {}) {
   const use = a.gate.pass === true && lift + EPS >= bar.minLift && overall >= -bar.maxLoss - EPS && nf >= -bar.maxLoss - EPS;
   return { ...out, use, reason: use ? 'CENTRES_USED' : 'CENTRES_NOT_USED',
            text: `Scoring mixed playlists by their nearest sound: ${pts(lift)} on ${tracks} tracks in them, ${pts(overall)} overall — ${use ? 'used' : 'not used'}.` };
+}
+
+/**
+ * Small playlists borrow a sound (BUILD-8 S2): may a playlist with under a
+ * dozen heard members lean on its family's sound, or on what its name means
+ * to the ear? Read from the `prior` arm of one Score run. The bar was set
+ * before the owner's numbers (BUILD-8 S2: +10 recall on the small group,
+ * pooled, no top-1 loss on the other playlists):
+ *   1. the arm passes the same gate against no sound at all,
+ *   2. at least `minTracks` held-out tracks belong to a playlist that borrowed,
+ *   3. recall on them (that playlist named first) at least `minLift`
+ *      above the first ear on the same tracks,
+ *   4. top-1 on every other track, and on never-filed artists, no more than `maxLoss` lower.
+ * Returns `{ use, reason, text, lift, rest, neverFiled, tracks, borrowed, bar }`.
+ */
+export const PRIOR_GATE = Object.freeze({ minLift: 0.10, minTracks: 15, maxLoss: 0.005 });
+
+export function priorChoice(acc, opts = {}) {
+  const bar = { ...PRIOR_GATE, ...opts };
+  const w = acc?.withAudio ?? null, a = w?.arms?.prior ?? null;
+  if (!a) return { use: false, reason: 'NO_ARM', text: 'Small playlists borrowing a sound were not scored.', bar };
+  const borrowed = a.borrowed ?? [];
+  const tracks = a.small?.scored ?? 0;
+  const lift = (a.small?.top1 ?? 0) - (a.smallBase?.top1 ?? 0);
+  const rest = (a.rest?.top1 ?? 0) - (a.restBase?.top1 ?? 0);
+  const nf = (a.neverFiled?.top1 ?? 0) - (w.neverFiled?.top1 ?? 0);
+  const out = { lift: +lift.toFixed(4), rest: +rest.toFixed(4), neverFiled: +nf.toFixed(4), tracks, borrowed, bar };
+  if (!borrowed.length) return { ...out, use: false, reason: 'NO_SMALL', text: 'No small playlist had a family or a genre name to borrow a sound from.' };
+  if (a.gate?.pass == null || tracks < bar.minTracks)
+    return { ...out, use: false, reason: 'UNDECIDED', text: `Small playlists borrowing a sound: only ${tracks} held-out tracks in them, ${bar.minTracks} needed to judge.` };
+  const use = a.gate.pass === true && lift + EPS >= bar.minLift && rest >= -bar.maxLoss - EPS && nf >= -bar.maxLoss - EPS;
+  return { ...out, use, reason: use ? 'PRIOR_USED' : 'PRIOR_NOT_USED',
+           text: `Small playlists borrowing their family's or name's sound: ${pts(lift)} recall on ${tracks} tracks in them, ${pts(rest)} on the rest — ${use ? 'used' : 'not used'}.` };
 }

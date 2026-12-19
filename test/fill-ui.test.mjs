@@ -40,7 +40,8 @@ test('no section without liked-but-unfiled tracks, or on a short playlist', () =
   const { c } = ctx({ backlog: false, measure: { recall: 0.9 } });
   assert.equal(LISTS.fillHTML(c, 'PA', c.LIB.playlists[0]), '');
   const { c: c2 } = ctx({ measure: { recall: 0.9 } });
-  assert.equal(LISTS.fillHTML(c2, 'PA', { ...c2.LIB.playlists[0], tracks: c2.LIB.playlists[0].tracks.slice(0, 9) }), '');
+  assert.equal(LISTS.fillHTML(c2, 'PA', { ...c2.LIB.playlists[0], tracks: c2.LIB.playlists[0].tracks.slice(0, 4) }), '', 'under five tracks (the engine cannot define it)');
+  assert.notEqual(LISTS.fillHTML(c2, 'PA', { ...c2.LIB.playlists[0], tracks: c2.LIB.playlists[0].tracks.slice(0, 5) }), '', 'five is enough: small playlists need examples most (S2)');
 });
 
 test('unmeasured: offers the check; below the bar: off, in one line (C3)', () => {

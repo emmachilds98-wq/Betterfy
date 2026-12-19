@@ -17,7 +17,7 @@
 // first ear's worker.
 import { fillMaest, needsMaest } from '../../core/audio/maest.mjs';
 import { earCurrent, withEar } from '../../core/audio/record.mjs';
-import { NEAR_DEFAULT, CENTRES_DEFAULT } from '../../core/intrinsic/audio.mjs';
+import { NEAR_DEFAULT, CENTRES_DEFAULT, PRIOR_DEFAULT } from '../../core/intrinsic/audio.mjs';
 import { withTimeout, TRACK_TIMEOUT_MS, MODEL_TIMEOUT_MS } from '../../core/audio/timeout.mjs';
 
 export const MAEST_PER_RUN = 50;
@@ -190,14 +190,16 @@ export function chosenEar(choice, records) {
 export function scoreArms(records) {
   let any = false;
   for (const r of records?.values?.() ?? records ?? []) {
-    if (earCurrent(r, 'maest')) return ['maest', 'both', 'near', 'centres'];
+    if (earCurrent(r, 'maest')) return ['maest', 'both', 'near', 'centres', 'prior'];
     any = true;
   }
   // 'near' (ENGINE-REVIEW layer 1): the first ear scored against each
   // playlist's nearest heard tracks too. gate.mjs nearChoice decides it.
   // 'centres' (BUILD-8 B1): big mixed playlists scored by their nearest sound too.
   // gate.mjs centresChoice decides it.
-  return any ? ['near', 'centres'] : null;
+  // 'prior' (BUILD-8 S2): small playlists borrow their family's or name's sound.
+  // gate.mjs priorChoice decides it.
+  return any ? ['near', 'centres', 'prior'] : null;
 }
 
 /** The nearest-members setting the Score arm uses (core/intrinsic/audio.mjs NEAR_DEFAULT). */
@@ -218,6 +220,27 @@ export const CENTRES_SETTING = CENTRES_DEFAULT;
 /** May the File engine score big mixed playlists by their nearest sound? Only when a Score run chose it. */
 export function centresInUse(choice, ear = 'effnet') {
   return ear === 'effnet' && choice?.centres === true;
+}
+
+/** The borrowed-sound setting the Score arm uses (core/intrinsic/audio.mjs PRIOR_DEFAULT). */
+export const PRIOR_SETTING = PRIOR_DEFAULT;
+
+/**
+ * May small playlists borrow their family's or their name's sound on File?
+ * First ear only. It touches only playlists under a dozen heard members, so it
+ * goes with near or centres.
+ *
+ * Unlike near and centres it is on *before* a Score run can judge it: a new
+ * account (no Score run yet, or too few held-out tracks in small playlists)
+ * is exactly the account whose playlists are all small, and the borrowed sound
+ * is general knowledge (the ear's named styles, the account's own families),
+ * not something fitted. Once a run can judge it, that run decides: `prior`
+ * true keeps it, a judged "not used" turns it off for that account.
+ */
+export function priorInUse(choice, ear = 'effnet') {
+  if (ear !== 'effnet') return false;
+  if (!choice) return true;
+  return choice.prior === true || choice.priorDefault === true;
 }
 
 /** The Score card's line for nearest tracks, or '' when the run had no such arm. */

@@ -27,6 +27,8 @@
 // wiring unbuildable. The value is restated as `MIN_AUDIO_MEMBERS` and a test
 // pins the two equal, so they cannot drift apart silently.
 import { validRecord, isCurrent, unpackEmbedding, earCurrent, EMB_DIM, MAEST_DIM } from '../audio/record.mjs';
+import { styleHints } from '../sources/audio-vocab.mjs';
+import { lineageOf } from '../ontology/index.mjs';
 
 // 1.1.0 (WP-C1): `audioIndex(records, { ear })` can read the second ear.
 // Without `ear` it is exactly 1.0.0.
@@ -181,7 +183,124 @@ export function profileWithout(profile, trackId, index) {
   for (let i = 0; i < sum.length; i++) sum[i] -= row.emb[i];
   const ids = new Set(profile.ids);
   ids.delete(id);
-  return { centroid: unit(sum), members: ids.size, sum, ids };
+  return { centroid: unit(sum), members: ids.size, sum, ids, ...(profile.prior ? { prior: profile.prior, priorFrom: profile.priorFrom } : {}) };
+}
+
+/**
+ * Small playlists borrow their family's sound (BUILD-8 S2). Seven heard tracks
+ * are seven tracks, not a sound: Dancehall (0 of 7 right) and Late Night House
+ * (1 of 7) lose to bigger siblings because their own average is mostly noise.
+ * With `prior`, a playlist with fewer than `under` heard members is scored
+ * against its own members *plus* `strength` virtual members at its family's
+ * sound (the heard members of the other playlists whose names name the same
+ * genre family, family.mjs playlistFamilies), so the borrowed part shrinks as
+ * its own members arrive and is gone at `under`. A playlist whose name names
+ * no genre (family `own:…`) has no family to borrow from.
+ *
+ * A small playlist with no siblings (Dancehall, alone in its family) can still
+ * borrow from what its *name* means to the ear: the sound model was trained on
+ * hundreds of named styles (core/sources/audio-vocab.mjs), so the account's
+ * own heard tracks that the model itself hears as that genre (at least
+ * `namedShare` of their mapped style weight inside the genre's lineage) give
+ * the genre a sound, whether or not they were ever filed. With both, the two
+ * are averaged. Nothing is trained: an average of pretrained embeddings of
+ * this account's own tracks (SMARTER-GENRES §3).
+ *
+ *   under     heard members below which a playlist borrows
+ *   strength  virtual members at the family's sound
+ *   minOwn    own heard members it needs before it is judged at all, with a
+ *             family to lean on (without one, MIN_AUDIO_MEMBERS as before)
+ *   minFamily heard members the family's other playlists must have between them
+ *   namedShare share of a track's mapped style weight that must name the genre
+ *   minNamed  tracks the ear must hear as the genre before the name lends a sound
+ *
+ * Off unless a Score run chose it (gate.mjs priorChoice), like `near` and `centres`.
+ */
+export const PRIOR_DEFAULT = Object.freeze({ under: 12, strength: 4, minOwn: 3, minFamily: 10, namedShare: 0.3, minNamed: 5 });
+
+/** Share of a style list's mapped weight whose concept falls inside `genre`'s lineage. */
+export function namedShareOf(styles, genre) {
+  let all = 0, inside = 0;
+  for (const h of styleHints(styles ?? [])) {
+    if (h.reliability < 1) continue;
+    all += h.p;
+    if (lineageOf(h.concept).includes(genre)) inside += h.p;
+  }
+  return all > 0 ? inside / all : 0;
+}
+
+/**
+ * The sound the ear gives a genre's name: unit average of the heard tracks it
+ * hears as that genre, weighted by how much. `skip` (a Score fold) is left
+ * out, so a held-out track never lends its own sound. Null below `minNamed`.
+ */
+export function namedSound(index, genres, { skip = null, namedShare = PRIOR_DEFAULT.namedShare, minNamed = PRIOR_DEFAULT.minNamed } = {}) {
+  if (!index?.size || !genres?.length) return null;
+  let sum = null, n = 0;
+  for (const [id, row] of index) {
+    if (skip?.has(id) || !row?.emb) continue;
+    const w = Math.max(...genres.map(g => namedShareOf(row.styles, g)));
+    if (!(w >= namedShare)) continue;
+    sum ??= new Float64Array(row.emb.length);
+    for (let i = 0; i < sum.length; i++) sum[i] += w * row.emb[i];
+    n++;
+  }
+  return n >= minNamed ? { centroid: unit(sum), n } : null;
+}
+
+/**
+ * Give each small profile its family's sound, in place. `families` is
+ * destination id → family key (family.mjs playlistFamilies). The family's
+ * sound is the unit average of every heard member of its *other* playlists
+ * (track-weighted, so one big sibling counts for what it holds), scaled by
+ * `strength` and kept on the profile as `prior`.
+ */
+export function addPriors(profiles, families, opts = {}) {
+  const o = { ...PRIOR_DEFAULT, ...opts };
+  if (!(families instanceof Map) || !profiles?.size) return 0;
+  // Each small playlist's own genres (from its name), for the named sound; one lookup per genre set.
+  const named = o.named instanceof Map && o.index?.size ? o.named : null;
+  const namedMemo = new Map();
+  const namedOf = pid => {
+    const gs = named?.get(pid);
+    if (!gs?.length) return null;
+    const key = [...gs].sort().join('|');
+    if (!namedMemo.has(key)) namedMemo.set(key, namedSound(o.index, gs, o));
+    return namedMemo.get(key);
+  };
+  const famSum = new Map(), famN = new Map();
+  for (const [pid, prof] of profiles) {
+    const f = families.get(pid);
+    if (!f || String(f).startsWith('own:') || !prof?.sum) continue;
+    const s = famSum.get(f) ?? famSum.set(f, new Float64Array(prof.sum.length)).get(f);
+    for (let i = 0; i < s.length; i++) s[i] += prof.sum[i];
+    famN.set(f, (famN.get(f) ?? 0) + prof.members);
+  }
+  let n = 0;
+  for (const [pid, prof] of profiles) {
+    if (!prof?.sum || prof.members >= o.under) continue;
+    const f = families.get(pid);
+    const fam = famSum.has(f) && famN.get(f) - prof.members >= o.minFamily
+      ? unit(Float64Array.from(famSum.get(f), (v, i) => v - prof.sum[i])) : null;
+    const nm = namedOf(pid)?.centroid ?? null;
+    const u = fam && nm ? unit(Float64Array.from(fam, (v, i) => v + nm[i])) : (fam ?? nm);
+    if (!u) continue;
+    prof.prior = Float64Array.from(u, v => v * o.strength);
+    prof.priorFrom = fam && nm ? 'both' : fam ? 'family' : 'name';
+    n++;
+  }
+  return n;
+}
+
+/** A profile's centroid with its family's sound mixed in, worked out once per membership. */
+function priorCentroid(prof) {
+  if (prof._pc && prof._pcN === prof.members && prof._pcS === prof.sum) return prof._pc;
+  const s = Float64Array.from(prof.sum, (v, i) => v + prof.prior[i]);
+  const c = unit(s);
+  Object.defineProperties(prof, { _pc: { value: c, writable: true, configurable: true, enumerable: false },
+    _pcN: { value: prof.members, writable: true, configurable: true, enumerable: false },
+    _pcS: { value: prof.sum, writable: true, configurable: true, enumerable: false } });
+  return c;
 }
 
 /**
@@ -290,7 +409,7 @@ function memberIdsOf(d) {
  * @returns {{ index: Map, profiles: Map<string, object>, size: number, version: string, minMembers: number }}
  *          `size` counts destinations with enough analysed members to judge.
  */
-export function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null } = {}) {
+export function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null, prior = null } = {}) {
   const profiles = new Map();
   let size = 0;
   if (index?.size) {
@@ -308,10 +427,13 @@ export function buildAudioProfiles(destinations, index, { skip = null, minMember
       profiles.set(d.id, prof);
       if (prof.members >= minMembers && prof.centroid) size++;
     }
+    // Small playlists borrow their family's sound (S2): only once a Score run picked it.
+    if (prior?.families) addPriors(profiles, prior.families, { ...prior, index, skip: prior.skip ?? skip });
   }
   return { index: index ?? new Map(), profiles, size, version: AUDIO_COMPONENT_VERSION, minMembers,
            ...(near && near.mix > 0 ? { near: { k: near.k, mix: near.mix } } : {}),
-           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}) };
+           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}),
+           ...(prior?.families ? { prior: { under: prior.under ?? PRIOR_DEFAULT.under, minOwn: prior.minOwn ?? PRIOR_DEFAULT.minOwn } } : {}) };
 }
 
 /**
@@ -374,11 +496,14 @@ export function audioScores(track, space, { leaveOneOut = false, minMembers = nu
     if (!simOf.has(mid)) { const r = audio.index.get(mid); simOf.set(mid, r ? dot(row.emb, r.emb) : null); }
     return simOf.get(mid);
   };
+  const prior = audio.prior ?? null;
   const out = new Map();
   for (const [destId, base] of audio.profiles) {
     const prof = leaveOneOut ? profileWithout(base, id, audio.index) : base;
-    if (!(prof?.centroid && prof.members >= floor)) { out.set(destId, null); continue; }
-    let c = dot(row.emb, prof.centroid);
+    // S2: a small playlist with a family leans on the family's sound, and is judged from fewer members.
+    const lean = !!(prior && prof?.prior && prof.members < prior.under);
+    if (!(prof?.centroid && prof.members >= (lean ? Math.min(prior.minOwn, floor) : floor))) { out.set(destId, null); continue; }
+    let c = dot(row.emb, lean ? (priorCentroid(prof) ?? prof.centroid) : prof.centroid);
     // Several sounds (B1): the nearest of them counts too. Not on the
     // leave-one-out path, whose sounds would still hold the track itself.
     if (audio.centres && prof.centres && !leaveOneOut) {

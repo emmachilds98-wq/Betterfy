@@ -54,7 +54,21 @@ export function playlistFamilies(playlists) {
  */
 export function conceptsIn(name) {
   const direct = playlistConcepts(name);
+  // A name in parts ("Dancehall & Early Jungle alarms") whose other parts did
+  // not resolve whole: each such part is read phrase by phrase too, so the
+  // second genre is not lost to the words around it.
+  const parts = String(name ?? '').split(/\s*(?:&|\+|\/|,|\||\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
+  if (direct.length && parts.length > 1) {
+    const out = [...direct];
+    for (const part of parts) if (!playlistConcepts(part).length) for (const c of phrasesIn(part)) if (!out.includes(c)) out.push(c);
+    return out;
+  }
   if (direct.length) return direct;
+  return phrasesIn(name);
+}
+
+/** Every genre named by a phrase of up to four words, longest first. */
+function phrasesIn(name) {
   const words = String(name ?? '').split(/[\s/|,+]+/).filter(Boolean);
   const out = [], used = new Set();
   for (let len = Math.min(4, words.length); len >= 1; len--)

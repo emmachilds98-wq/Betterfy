@@ -7792,9 +7792,517 @@ async function fillMaest(deps, record, track = {}) {
 }
 return { MAEST_VERSION, MAEST_FILE, MAEST_LABELS_FILE, MAEST_PATCH_FRAMES, MAEST_PATCH_HOP, MAEST_MIN_FRAMES, MAEST_MEAN, MAEST_STD, INPUT_NAME, ACT_OUTPUT, EMB_OUTPUT, maestPatches, createMaestEar, pickMaestOutputs, hearMaest, needsMaest, fillMaest };
 })();
+/* ---- core/sources/audio-vocab.mjs ---- */
+__mod["core/sources/audio-vocab.mjs"] = (function () {
+// The audio model's style vocabulary, mapped once to the ontology (WP-V1).
+//
+// Discogs-EffNet outputs 400 fixed "Genre---Style" labels, the same for every
+// listener, so they map through a reviewed static table rather than through
+// resolveConcept() at runtime (docs/AUDIO-ANALYSIS-PLAN.md §4.2). Two reasons:
+//   - resolveConcept() gets some of them wrong in ways only a person catches
+//     (Rock---Hardcore is hardcore punk, not rave hardcore; Reggae---Lovers
+//     Rock is reggae, not rock; Electronic---Hi NRG is disco, not hard NRG).
+//   - an unmapped label must never reach unknownConcepts(), or every
+//     listener's review queue fills with the same 200 model labels.
+//
+// The labels are HINTS AND NAMES, not verdicts. Phase 0 measured them at 29%
+// top-1 on scene genres (§0); placement learned from the account's own
+// playlists is what decides. This table is for naming proposals and for v3
+// evidence at a discount.
+//
+// How the table was made: seeded from resolveConcept() on the style name
+// (203/400 resolved), then every row reviewed by hand. `null` is explicit:
+// no ontology concept fits, so the label falls back to its parent genre
+// (PARENT_MAP) at FALLBACK_RELIABILITY, the same discount discogs.mjs gives
+// Discogs' coarse genre field. Parents that are not music (Non-Music,
+// Children's) or have no concept (Brass & Military) fall back to nothing.
+//
+// STYLE_LABELS is in the model's output order: class index i in an
+// AudioRecord's `styles` is STYLE_LABELS[i]. Source: the label list shipped
+// with discogs-effnet-bsdynamic-1 (MTG). Change the order and every stored
+// record is misread, so a test pins its length and a few known positions.
+
+const AUDIO_VOCAB_VERSION = '1.0.0';
+const FALLBACK_RELIABILITY = 0.5;
+
+/** Style label -> genre concept slug, or null (fall back to the parent). Every label has an entry. */
+const STYLE_MAP = Object.freeze({
+  // Blues
+  "Blues---Boogie Woogie": null,
+  "Blues---Chicago Blues": 'blues',
+  "Blues---Country Blues": 'blues',
+  "Blues---Delta Blues": 'blues',
+  "Blues---Electric Blues": 'blues',
+  "Blues---Harmonica Blues": 'blues',
+  "Blues---Jump Blues": 'blues',
+  "Blues---Louisiana Blues": 'blues',
+  "Blues---Modern Electric Blues": 'blues',
+  "Blues---Piano Blues": 'blues',
+  "Blues---Rhythm & Blues": 'rnb',
+  "Blues---Texas Blues": 'blues',
+  // Brass & Military
+  "Brass & Military---Brass Band": null,
+  "Brass & Military---Marches": null,
+  "Brass & Military---Military": null,
+  // Children's
+  "Children's---Educational": null,
+  "Children's---Nursery Rhymes": null,
+  "Children's---Story": null,
+  // Classical
+  "Classical---Baroque": 'classical',
+  "Classical---Choral": 'classical',
+  "Classical---Classical": 'classical',
+  "Classical---Contemporary": 'classical',
+  "Classical---Impressionist": 'classical',
+  "Classical---Medieval": 'classical',
+  "Classical---Modern": 'classical',
+  "Classical---Neo-Classical": 'classical',
+  "Classical---Neo-Romantic": 'classical',
+  "Classical---Opera": 'classical',
+  "Classical---Post-Modern": 'classical',
+  "Classical---Renaissance": 'classical',
+  "Classical---Romantic": 'classical',
+  // Electronic
+  "Electronic---Abstract": null,
+  "Electronic---Acid": 'acid-house',
+  "Electronic---Acid House": 'acid-house',
+  "Electronic---Acid Jazz": 'nu-jazz',
+  "Electronic---Ambient": 'ambient',
+  "Electronic---Bassline": 'bassline',
+  "Electronic---Beatdown": 'deep-house',
+  "Electronic---Berlin-School": 'ambient',
+  "Electronic---Big Beat": 'big-beat',
+  "Electronic---Bleep": 'techno',
+  "Electronic---Breakbeat": 'breakbeat',
+  "Electronic---Breakcore": 'breakcore',
+  "Electronic---Breaks": 'breakbeat',
+  "Electronic---Broken Beat": 'nu-jazz',
+  "Electronic---Chillwave": 'synth-pop',
+  "Electronic---Chiptune": null,
+  "Electronic---Dance-pop": 'dance-pop',
+  "Electronic---Dark Ambient": 'ambient',
+  "Electronic---Darkwave": 'synth-pop',
+  "Electronic---Deep House": 'deep-house',
+  "Electronic---Deep Techno": 'techno',
+  "Electronic---Disco": 'disco',
+  "Electronic---Disco Polo": 'eurodance',
+  "Electronic---Donk": 'donk',
+  "Electronic---Downtempo": 'downtempo',
+  "Electronic---Drone": 'ambient',
+  "Electronic---Drum n Bass": 'drum-and-bass',
+  "Electronic---Dub": 'dub',
+  "Electronic---Dub Techno": 'dub-techno',
+  "Electronic---Dubstep": 'dubstep',
+  "Electronic---Dungeon Synth": 'ambient',
+  "Electronic---EBM": null,
+  "Electronic---Electro": 'electro',
+  "Electronic---Electro House": 'electro-house',
+  "Electronic---Electroclash": 'electro',
+  "Electronic---Euro House": 'eurodance',
+  "Electronic---Euro-Disco": 'disco',
+  "Electronic---Eurobeat": 'eurodance',
+  "Electronic---Eurodance": 'eurodance',
+  "Electronic---Experimental": null,
+  "Electronic---Freestyle": 'electro',
+  "Electronic---Future Jazz": 'nu-jazz',
+  "Electronic---Gabber": 'gabber',
+  "Electronic---Garage House": 'garage-house',
+  "Electronic---Ghetto": 'house',
+  "Electronic---Ghetto House": 'house',
+  "Electronic---Glitch": 'idm',
+  "Electronic---Goa Trance": 'psytrance',
+  "Electronic---Grime": 'grime',
+  "Electronic---Halftime": 'halftime',
+  "Electronic---Hands Up": 'eurodance',
+  "Electronic---Happy Hardcore": 'hardcore',
+  "Electronic---Hard House": 'hard-house',
+  "Electronic---Hard Techno": 'hard-techno',
+  "Electronic---Hard Trance": 'hard-trance',
+  "Electronic---Hardcore": 'hardcore',
+  "Electronic---Hardstyle": 'hardstyle',
+  "Electronic---Hi NRG": 'disco',
+  "Electronic---Hip Hop": 'hip-hop',
+  "Electronic---Hip-House": 'house',
+  "Electronic---House": 'house',
+  "Electronic---IDM": 'idm',
+  "Electronic---Illbient": 'downtempo',
+  "Electronic---Industrial": null,
+  "Electronic---Italo House": 'house',
+  "Electronic---Italo-Disco": 'disco',
+  "Electronic---Italodance": 'eurodance',
+  "Electronic---Jazzdance": 'nu-jazz',
+  "Electronic---Juke": 'footwork',
+  "Electronic---Jumpstyle": 'jumpstyle',
+  "Electronic---Jungle": 'jungle',
+  "Electronic---Latin": 'latin',
+  "Electronic---Leftfield": null,
+  "Electronic---Makina": 'makina',
+  "Electronic---Minimal": 'minimal-techno',
+  "Electronic---Minimal Techno": 'minimal-techno',
+  "Electronic---Modern Classical": 'classical',
+  "Electronic---Musique Concrète": null,
+  "Electronic---Neofolk": 'folk',
+  "Electronic---New Age": 'ambient',
+  "Electronic---New Beat": null,
+  "Electronic---New Wave": 'synth-pop',
+  "Electronic---Noise": null,
+  "Electronic---Nu-Disco": 'disco-house',
+  "Electronic---Power Electronics": null,
+  "Electronic---Progressive Breaks": 'uk-breaks',
+  "Electronic---Progressive House": 'progressive-house',
+  "Electronic---Progressive Trance": 'progressive-trance',
+  "Electronic---Psy-Trance": 'psytrance',
+  "Electronic---Rhythmic Noise": null,
+  "Electronic---Schranz": 'hard-techno',
+  "Electronic---Sound Collage": null,
+  "Electronic---Speed Garage": 'uk-garage',
+  "Electronic---Speedcore": 'gabber',
+  "Electronic---Synth-pop": 'synth-pop',
+  "Electronic---Synthwave": 'synthwave',
+  "Electronic---Tech House": 'tech-house',
+  "Electronic---Tech Trance": 'trance',
+  "Electronic---Techno": 'techno',
+  "Electronic---Trance": 'trance',
+  "Electronic---Tribal": null,
+  "Electronic---Tribal House": 'house',
+  "Electronic---Trip Hop": 'downtempo',
+  "Electronic---Tropical House": 'house',
+  "Electronic---UK Garage": 'uk-garage',
+  "Electronic---Vaporwave": 'synthwave',
+  // Folk, World, & Country
+  "Folk, World, & Country---African": null,
+  "Folk, World, & Country---Bluegrass": 'country',
+  "Folk, World, & Country---Cajun": 'folk',
+  "Folk, World, & Country---Canzone Napoletana": 'folk',
+  "Folk, World, & Country---Catalan Music": 'folk',
+  "Folk, World, & Country---Celtic": 'folk',
+  "Folk, World, & Country---Country": 'country',
+  "Folk, World, & Country---Fado": 'folk',
+  "Folk, World, & Country---Flamenco": 'folk',
+  "Folk, World, & Country---Folk": 'folk',
+  "Folk, World, & Country---Gospel": null,
+  "Folk, World, & Country---Highlife": 'afrobeats',
+  "Folk, World, & Country---Hillbilly": 'country',
+  "Folk, World, & Country---Hindustani": 'folk',
+  "Folk, World, & Country---Honky Tonk": 'country',
+  "Folk, World, & Country---Indian Classical": 'classical',
+  "Folk, World, & Country---Laïkó": 'folk',
+  "Folk, World, & Country---Nordic": 'folk',
+  "Folk, World, & Country---Pacific": 'folk',
+  "Folk, World, & Country---Polka": 'folk',
+  "Folk, World, & Country---Raï": 'folk',
+  "Folk, World, & Country---Romani": 'folk',
+  "Folk, World, & Country---Soukous": null,
+  "Folk, World, & Country---Séga": 'folk',
+  "Folk, World, & Country---Volksmusik": 'folk',
+  "Folk, World, & Country---Zouk": null,
+  "Folk, World, & Country---Éntekhno": 'folk',
+  // Funk / Soul
+  "Funk / Soul---Afrobeat": 'afrobeats',
+  "Funk / Soul---Boogie": 'disco',
+  "Funk / Soul---Contemporary R&B": 'rnb',
+  "Funk / Soul---Disco": 'disco',
+  "Funk / Soul---Free Funk": 'funk',
+  "Funk / Soul---Funk": 'funk',
+  "Funk / Soul---Gospel": 'soul',
+  "Funk / Soul---Neo Soul": 'neo-soul',
+  "Funk / Soul---New Jack Swing": 'rnb',
+  "Funk / Soul---P.Funk": 'funk',
+  "Funk / Soul---Psychedelic": 'funk',
+  "Funk / Soul---Rhythm & Blues": 'rnb',
+  "Funk / Soul---Soul": 'soul',
+  "Funk / Soul---Swingbeat": 'rnb',
+  "Funk / Soul---UK Street Soul": 'soul',
+  // Hip Hop
+  "Hip Hop---Bass Music": 'uk-bass',
+  "Hip Hop---Boom Bap": 'boom-bap',
+  "Hip Hop---Bounce": 'hip-hop',
+  "Hip Hop---Britcore": 'uk-hip-hop',
+  "Hip Hop---Cloud Rap": 'hip-hop',
+  "Hip Hop---Conscious": 'conscious-hip-hop',
+  "Hip Hop---Crunk": 'hip-hop',
+  "Hip Hop---Cut-up/DJ": 'hip-hop',
+  "Hip Hop---DJ Battle Tool": 'hip-hop',
+  "Hip Hop---Electro": 'electro',
+  "Hip Hop---G-Funk": 'g-funk',
+  "Hip Hop---Gangsta": 'hip-hop',
+  "Hip Hop---Grime": 'grime',
+  "Hip Hop---Hardcore Hip-Hop": 'hip-hop',
+  "Hip Hop---Horrorcore": 'hip-hop',
+  "Hip Hop---Instrumental": 'hip-hop',
+  "Hip Hop---Jazzy Hip-Hop": 'hip-hop',
+  "Hip Hop---Miami Bass": 'electro',
+  "Hip Hop---Pop Rap": 'hip-hop',
+  "Hip Hop---Ragga HipHop": 'hip-hop',
+  "Hip Hop---RnB/Swing": 'rnb',
+  "Hip Hop---Screw": 'hip-hop',
+  "Hip Hop---Thug Rap": 'hip-hop',
+  "Hip Hop---Trap": 'trap',
+  "Hip Hop---Trip Hop": 'downtempo',
+  "Hip Hop---Turntablism": 'hip-hop',
+  // Jazz
+  "Jazz---Afro-Cuban Jazz": 'jazz',
+  "Jazz---Afrobeat": 'afrobeats',
+  "Jazz---Avant-garde Jazz": 'jazz',
+  "Jazz---Big Band": 'jazz',
+  "Jazz---Bop": 'jazz',
+  "Jazz---Bossa Nova": 'latin',
+  "Jazz---Contemporary Jazz": 'jazz',
+  "Jazz---Cool Jazz": 'jazz',
+  "Jazz---Dixieland": 'jazz',
+  "Jazz---Easy Listening": null,
+  "Jazz---Free Improvisation": 'jazz',
+  "Jazz---Free Jazz": 'jazz',
+  "Jazz---Fusion": 'jazz-funk',
+  "Jazz---Gypsy Jazz": 'jazz',
+  "Jazz---Hard Bop": 'jazz',
+  "Jazz---Jazz-Funk": 'jazz-funk',
+  "Jazz---Jazz-Rock": 'jazz',
+  "Jazz---Latin Jazz": 'jazz',
+  "Jazz---Modal": 'jazz',
+  "Jazz---Post Bop": 'jazz',
+  "Jazz---Ragtime": 'jazz',
+  "Jazz---Smooth Jazz": 'jazz',
+  "Jazz---Soul-Jazz": 'jazz',
+  "Jazz---Space-Age": null,
+  "Jazz---Swing": 'jazz',
+  // Latin
+  "Latin---Afro-Cuban": 'latin',
+  "Latin---Baião": 'latin',
+  "Latin---Batucada": 'latin',
+  "Latin---Beguine": 'latin',
+  "Latin---Bolero": 'latin',
+  "Latin---Boogaloo": 'latin',
+  "Latin---Bossanova": 'latin',
+  "Latin---Cha-Cha": 'latin',
+  "Latin---Charanga": 'latin',
+  "Latin---Compas": 'latin',
+  "Latin---Cubano": 'latin',
+  "Latin---Cumbia": 'latin',
+  "Latin---Descarga": 'latin',
+  "Latin---Forró": 'latin',
+  "Latin---Guaguancó": 'latin',
+  "Latin---Guajira": 'latin',
+  "Latin---Guaracha": 'latin',
+  "Latin---MPB": 'latin',
+  "Latin---Mambo": 'latin',
+  "Latin---Mariachi": 'latin',
+  "Latin---Merengue": 'latin',
+  "Latin---Norteño": 'latin',
+  "Latin---Nueva Cancion": 'latin',
+  "Latin---Pachanga": 'latin',
+  "Latin---Porro": 'latin',
+  "Latin---Ranchera": 'latin',
+  "Latin---Reggaeton": 'latin',
+  "Latin---Rumba": 'latin',
+  "Latin---Salsa": 'latin',
+  "Latin---Samba": 'latin',
+  "Latin---Son": 'latin',
+  "Latin---Son Montuno": 'latin',
+  "Latin---Tango": 'latin',
+  "Latin---Tejano": 'latin',
+  "Latin---Vallenato": 'latin',
+  // Non-Music
+  "Non-Music---Audiobook": null,
+  "Non-Music---Comedy": null,
+  "Non-Music---Dialogue": null,
+  "Non-Music---Education": null,
+  "Non-Music---Field Recording": null,
+  "Non-Music---Interview": null,
+  "Non-Music---Monolog": null,
+  "Non-Music---Poetry": null,
+  "Non-Music---Political": null,
+  "Non-Music---Promotional": null,
+  "Non-Music---Radioplay": null,
+  "Non-Music---Religious": null,
+  "Non-Music---Spoken Word": null,
+  // Pop
+  "Pop---Ballad": 'pop',
+  "Pop---Bollywood": 'pop',
+  "Pop---Bubblegum": 'pop',
+  "Pop---Chanson": 'pop',
+  "Pop---City Pop": 'pop',
+  "Pop---Europop": 'dance-pop',
+  "Pop---Indie Pop": 'indie-pop',
+  "Pop---J-pop": 'pop',
+  "Pop---K-pop": 'k-pop',
+  "Pop---Kayōkyoku": 'pop',
+  "Pop---Light Music": null,
+  "Pop---Music Hall": null,
+  "Pop---Novelty": null,
+  "Pop---Parody": null,
+  "Pop---Schlager": 'pop',
+  "Pop---Vocal": 'pop',
+  // Reggae
+  "Reggae---Calypso": null,
+  "Reggae---Dancehall": 'dancehall',
+  "Reggae---Dub": 'dub',
+  "Reggae---Lovers Rock": 'reggae',
+  "Reggae---Ragga": 'dancehall',
+  "Reggae---Reggae": 'reggae',
+  "Reggae---Reggae-Pop": 'reggae',
+  "Reggae---Rocksteady": 'reggae',
+  "Reggae---Roots Reggae": 'reggae',
+  "Reggae---Ska": 'reggae',
+  "Reggae---Soca": null,
+  // Rock
+  "Rock---AOR": 'rock',
+  "Rock---Acid Rock": 'rock',
+  "Rock---Acoustic": null,
+  "Rock---Alternative Rock": 'alternative-rock',
+  "Rock---Arena Rock": 'rock',
+  "Rock---Art Rock": 'rock',
+  "Rock---Atmospheric Black Metal": 'black-metal',
+  "Rock---Avantgarde": null,
+  "Rock---Beat": 'rock',
+  "Rock---Black Metal": 'black-metal',
+  "Rock---Blues Rock": 'rock',
+  "Rock---Brit Pop": 'britpop',
+  "Rock---Classic Rock": 'rock',
+  "Rock---Coldwave": null,
+  "Rock---Country Rock": 'rock',
+  "Rock---Crust": 'hardcore-punk',
+  "Rock---Death Metal": 'death-metal',
+  "Rock---Deathcore": 'metalcore',
+  "Rock---Deathrock": 'punk',
+  "Rock---Depressive Black Metal": 'black-metal',
+  "Rock---Doo Wop": 'soul',
+  "Rock---Doom Metal": 'metal',
+  "Rock---Dream Pop": 'shoegaze',
+  "Rock---Emo": 'punk',
+  "Rock---Ethereal": null,
+  "Rock---Experimental": null,
+  "Rock---Folk Metal": 'metal',
+  "Rock---Folk Rock": 'rock',
+  "Rock---Funeral Doom Metal": 'metal',
+  "Rock---Funk Metal": 'metal',
+  "Rock---Garage Rock": 'garage-rock',
+  "Rock---Glam": 'rock',
+  "Rock---Goregrind": 'death-metal',
+  "Rock---Goth Rock": 'rock',
+  "Rock---Gothic Metal": 'metal',
+  "Rock---Grindcore": 'death-metal',
+  "Rock---Grunge": 'grunge',
+  "Rock---Hard Rock": 'rock',
+  "Rock---Hardcore": 'hardcore-punk',
+  "Rock---Heavy Metal": 'metal',
+  "Rock---Indie Rock": 'indie-rock',
+  "Rock---Industrial": null,
+  "Rock---Krautrock": 'psychedelic-rock',
+  "Rock---Lo-Fi": 'indie-rock',
+  "Rock---Lounge": null,
+  "Rock---Math Rock": 'post-rock',
+  "Rock---Melodic Death Metal": 'death-metal',
+  "Rock---Melodic Hardcore": 'hardcore',
+  "Rock---Metalcore": 'metalcore',
+  "Rock---Mod": 'rock',
+  "Rock---Neofolk": 'folk',
+  "Rock---New Wave": 'synth-pop',
+  "Rock---No Wave": 'punk',
+  "Rock---Noise": null,
+  "Rock---Noisecore": 'hardcore-punk',
+  "Rock---Nu Metal": 'metal',
+  "Rock---Oi": 'punk',
+  "Rock---Parody": null,
+  "Rock---Pop Punk": 'pop-punk',
+  "Rock---Pop Rock": 'rock',
+  "Rock---Pornogrind": 'death-metal',
+  "Rock---Post Rock": 'post-rock',
+  "Rock---Post-Hardcore": 'hardcore-punk',
+  "Rock---Post-Metal": 'metal',
+  "Rock---Post-Punk": 'punk',
+  "Rock---Power Metal": 'metal',
+  "Rock---Power Pop": 'pop',
+  "Rock---Power Violence": 'hardcore-punk',
+  "Rock---Prog Rock": 'rock',
+  "Rock---Progressive Metal": 'metal',
+  "Rock---Psychedelic Rock": 'psychedelic-rock',
+  "Rock---Psychobilly": 'punk',
+  "Rock---Pub Rock": 'rock',
+  "Rock---Punk": 'punk',
+  "Rock---Rock & Roll": 'rock',
+  "Rock---Rockabilly": 'rock',
+  "Rock---Shoegaze": 'shoegaze',
+  "Rock---Ska": 'reggae',
+  "Rock---Sludge Metal": 'metal',
+  "Rock---Soft Rock": 'rock',
+  "Rock---Southern Rock": 'rock',
+  "Rock---Space Rock": 'rock',
+  "Rock---Speed Metal": 'metal',
+  "Rock---Stoner Rock": 'rock',
+  "Rock---Surf": 'rock',
+  "Rock---Symphonic Rock": 'rock',
+  "Rock---Technical Death Metal": 'death-metal',
+  "Rock---Thrash": 'metal',
+  "Rock---Twist": 'rock',
+  "Rock---Viking Metal": 'metal',
+  "Rock---Yé-Yé": 'pop',
+  // Stage & Screen
+  "Stage & Screen---Musical": 'soundtrack',
+  "Stage & Screen---Score": 'soundtrack',
+  "Stage & Screen---Soundtrack": 'soundtrack',
+  "Stage & Screen---Theme": 'soundtrack',
+});
+
+/** The Discogs top-level genre -> concept, for labels whose style has no concept. */
+const PARENT_MAP = Object.freeze({
+  'Blues': 'blues',
+  'Brass & Military': null,
+  "Children's": null,
+  'Classical': 'classical',
+  'Electronic': 'electronic',
+  'Folk, World, & Country': 'folk',
+  'Funk / Soul': 'soul',
+  'Hip Hop': 'hip-hop',
+  'Jazz': 'jazz',
+  'Latin': 'latin',
+  'Non-Music': null,
+  'Pop': 'pop',
+  'Reggae': 'reggae',
+  'Rock': 'rock',
+  'Stage & Screen': 'soundtrack',
+});
+
+/** The 400 labels in model output order. */
+const STYLE_LABELS = Object.freeze(Object.keys(STYLE_MAP));
+
+/** "Electronic---Deep House" -> "Deep House", for showing a label to a person. */
+const styleName = label => String(label).split('---')[1] ?? String(label);
+
+/**
+ * What a label means to the ontology.
+ * @param {string|number} labelOrIndex  a label, or a class index into STYLE_LABELS
+ * @returns {{ label: string, concept: string|null, reliability: number, via: 'style'|'parent'|'none' }}
+ */
+function styleConcept(labelOrIndex) {
+  const label = typeof labelOrIndex === 'number' ? STYLE_LABELS[labelOrIndex] : labelOrIndex;
+  if (label === undefined || !(label in STYLE_MAP)) return { label: label ?? null, concept: null, reliability: 0, via: 'none' };
+  const c = STYLE_MAP[label];
+  if (c) return { label, concept: c, reliability: 1, via: 'style' };
+  const p = PARENT_MAP[label.split('---')[0]] ?? null;
+  return p ? { label, concept: p, reliability: FALLBACK_RELIABILITY, via: 'parent' }
+           : { label, concept: null, reliability: 0, via: 'none' };
+}
+
+/**
+ * A record's top styles as named, mapped hints: [{ label, name, p, concept, reliability }].
+ * Unmapped labels are dropped here, never passed on as unknown concepts.
+ */
+function styleHints(styles = []) {
+  const out = [];
+  for (const [i, p] of styles) {
+    const m = styleConcept(i);
+    if (m.concept) out.push({ label: m.label, name: styleName(m.label), p, concept: m.concept, reliability: m.reliability });
+  }
+  return out;
+}
+return { AUDIO_VOCAB_VERSION, FALLBACK_RELIABILITY, STYLE_MAP, PARENT_MAP, STYLE_LABELS, styleName, styleConcept, styleHints };
+})();
 /* ---- core/intrinsic/audio.mjs ---- */
 __mod["core/intrinsic/audio.mjs"] = (function () {
 const { validRecord, isCurrent, unpackEmbedding, earCurrent, EMB_DIM, MAEST_DIM } = __mod["core/audio/record.mjs"];
+const { styleHints } = __mod["core/sources/audio-vocab.mjs"];
+const { lineageOf } = __mod["core/ontology/index.mjs"];
 // What a track sounds like, against what each of this account's playlists
 // sounds like.
 //
@@ -7823,6 +8331,8 @@ const { validRecord, isCurrent, unpackEmbedding, earCurrent, EMB_DIM, MAEST_DIM 
 // emit one in), so importing `MIN_DEFINITION_TRACKS` from there would make the
 // wiring unbuildable. The value is restated as `MIN_AUDIO_MEMBERS` and a test
 // pins the two equal, so they cannot drift apart silently.
+
+
 
 
 // 1.1.0 (WP-C1): `audioIndex(records, { ear })` can read the second ear.
@@ -7978,7 +8488,124 @@ function profileWithout(profile, trackId, index) {
   for (let i = 0; i < sum.length; i++) sum[i] -= row.emb[i];
   const ids = new Set(profile.ids);
   ids.delete(id);
-  return { centroid: unit(sum), members: ids.size, sum, ids };
+  return { centroid: unit(sum), members: ids.size, sum, ids, ...(profile.prior ? { prior: profile.prior, priorFrom: profile.priorFrom } : {}) };
+}
+
+/**
+ * Small playlists borrow their family's sound (BUILD-8 S2). Seven heard tracks
+ * are seven tracks, not a sound: Dancehall (0 of 7 right) and Late Night House
+ * (1 of 7) lose to bigger siblings because their own average is mostly noise.
+ * With `prior`, a playlist with fewer than `under` heard members is scored
+ * against its own members *plus* `strength` virtual members at its family's
+ * sound (the heard members of the other playlists whose names name the same
+ * genre family, family.mjs playlistFamilies), so the borrowed part shrinks as
+ * its own members arrive and is gone at `under`. A playlist whose name names
+ * no genre (family `own:…`) has no family to borrow from.
+ *
+ * A small playlist with no siblings (Dancehall, alone in its family) can still
+ * borrow from what its *name* means to the ear: the sound model was trained on
+ * hundreds of named styles (core/sources/audio-vocab.mjs), so the account's
+ * own heard tracks that the model itself hears as that genre (at least
+ * `namedShare` of their mapped style weight inside the genre's lineage) give
+ * the genre a sound, whether or not they were ever filed. With both, the two
+ * are averaged. Nothing is trained: an average of pretrained embeddings of
+ * this account's own tracks (SMARTER-GENRES §3).
+ *
+ *   under     heard members below which a playlist borrows
+ *   strength  virtual members at the family's sound
+ *   minOwn    own heard members it needs before it is judged at all, with a
+ *             family to lean on (without one, MIN_AUDIO_MEMBERS as before)
+ *   minFamily heard members the family's other playlists must have between them
+ *   namedShare share of a track's mapped style weight that must name the genre
+ *   minNamed  tracks the ear must hear as the genre before the name lends a sound
+ *
+ * Off unless a Score run chose it (gate.mjs priorChoice), like `near` and `centres`.
+ */
+const PRIOR_DEFAULT = Object.freeze({ under: 12, strength: 4, minOwn: 3, minFamily: 10, namedShare: 0.3, minNamed: 5 });
+
+/** Share of a style list's mapped weight whose concept falls inside `genre`'s lineage. */
+function namedShareOf(styles, genre) {
+  let all = 0, inside = 0;
+  for (const h of styleHints(styles ?? [])) {
+    if (h.reliability < 1) continue;
+    all += h.p;
+    if (lineageOf(h.concept).includes(genre)) inside += h.p;
+  }
+  return all > 0 ? inside / all : 0;
+}
+
+/**
+ * The sound the ear gives a genre's name: unit average of the heard tracks it
+ * hears as that genre, weighted by how much. `skip` (a Score fold) is left
+ * out, so a held-out track never lends its own sound. Null below `minNamed`.
+ */
+function namedSound(index, genres, { skip = null, namedShare = PRIOR_DEFAULT.namedShare, minNamed = PRIOR_DEFAULT.minNamed } = {}) {
+  if (!index?.size || !genres?.length) return null;
+  let sum = null, n = 0;
+  for (const [id, row] of index) {
+    if (skip?.has(id) || !row?.emb) continue;
+    const w = Math.max(...genres.map(g => namedShareOf(row.styles, g)));
+    if (!(w >= namedShare)) continue;
+    sum ??= new Float64Array(row.emb.length);
+    for (let i = 0; i < sum.length; i++) sum[i] += w * row.emb[i];
+    n++;
+  }
+  return n >= minNamed ? { centroid: unit(sum), n } : null;
+}
+
+/**
+ * Give each small profile its family's sound, in place. `families` is
+ * destination id → family key (family.mjs playlistFamilies). The family's
+ * sound is the unit average of every heard member of its *other* playlists
+ * (track-weighted, so one big sibling counts for what it holds), scaled by
+ * `strength` and kept on the profile as `prior`.
+ */
+function addPriors(profiles, families, opts = {}) {
+  const o = { ...PRIOR_DEFAULT, ...opts };
+  if (!(families instanceof Map) || !profiles?.size) return 0;
+  // Each small playlist's own genres (from its name), for the named sound; one lookup per genre set.
+  const named = o.named instanceof Map && o.index?.size ? o.named : null;
+  const namedMemo = new Map();
+  const namedOf = pid => {
+    const gs = named?.get(pid);
+    if (!gs?.length) return null;
+    const key = [...gs].sort().join('|');
+    if (!namedMemo.has(key)) namedMemo.set(key, namedSound(o.index, gs, o));
+    return namedMemo.get(key);
+  };
+  const famSum = new Map(), famN = new Map();
+  for (const [pid, prof] of profiles) {
+    const f = families.get(pid);
+    if (!f || String(f).startsWith('own:') || !prof?.sum) continue;
+    const s = famSum.get(f) ?? famSum.set(f, new Float64Array(prof.sum.length)).get(f);
+    for (let i = 0; i < s.length; i++) s[i] += prof.sum[i];
+    famN.set(f, (famN.get(f) ?? 0) + prof.members);
+  }
+  let n = 0;
+  for (const [pid, prof] of profiles) {
+    if (!prof?.sum || prof.members >= o.under) continue;
+    const f = families.get(pid);
+    const fam = famSum.has(f) && famN.get(f) - prof.members >= o.minFamily
+      ? unit(Float64Array.from(famSum.get(f), (v, i) => v - prof.sum[i])) : null;
+    const nm = namedOf(pid)?.centroid ?? null;
+    const u = fam && nm ? unit(Float64Array.from(fam, (v, i) => v + nm[i])) : (fam ?? nm);
+    if (!u) continue;
+    prof.prior = Float64Array.from(u, v => v * o.strength);
+    prof.priorFrom = fam && nm ? 'both' : fam ? 'family' : 'name';
+    n++;
+  }
+  return n;
+}
+
+/** A profile's centroid with its family's sound mixed in, worked out once per membership. */
+function priorCentroid(prof) {
+  if (prof._pc && prof._pcN === prof.members && prof._pcS === prof.sum) return prof._pc;
+  const s = Float64Array.from(prof.sum, (v, i) => v + prof.prior[i]);
+  const c = unit(s);
+  Object.defineProperties(prof, { _pc: { value: c, writable: true, configurable: true, enumerable: false },
+    _pcN: { value: prof.members, writable: true, configurable: true, enumerable: false },
+    _pcS: { value: prof.sum, writable: true, configurable: true, enumerable: false } });
+  return c;
 }
 
 /**
@@ -8087,7 +8714,7 @@ function memberIdsOf(d) {
  * @returns {{ index: Map, profiles: Map<string, object>, size: number, version: string, minMembers: number }}
  *          `size` counts destinations with enough analysed members to judge.
  */
-function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null } = {}) {
+function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN_AUDIO_MEMBERS, near = null, centres = null, prior = null } = {}) {
   const profiles = new Map();
   let size = 0;
   if (index?.size) {
@@ -8105,10 +8732,13 @@ function buildAudioProfiles(destinations, index, { skip = null, minMembers = MIN
       profiles.set(d.id, prof);
       if (prof.members >= minMembers && prof.centroid) size++;
     }
+    // Small playlists borrow their family's sound (S2): only once a Score run picked it.
+    if (prior?.families) addPriors(profiles, prior.families, { ...prior, index, skip: prior.skip ?? skip });
   }
   return { index: index ?? new Map(), profiles, size, version: AUDIO_COMPONENT_VERSION, minMembers,
            ...(near && near.mix > 0 ? { near: { k: near.k, mix: near.mix } } : {}),
-           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}) };
+           ...(centres && centres.mix > 0 ? { centres: { mix: centres.mix } } : {}),
+           ...(prior?.families ? { prior: { under: prior.under ?? PRIOR_DEFAULT.under, minOwn: prior.minOwn ?? PRIOR_DEFAULT.minOwn } } : {}) };
 }
 
 /**
@@ -8171,11 +8801,14 @@ function audioScores(track, space, { leaveOneOut = false, minMembers = null } = 
     if (!simOf.has(mid)) { const r = audio.index.get(mid); simOf.set(mid, r ? dot(row.emb, r.emb) : null); }
     return simOf.get(mid);
   };
+  const prior = audio.prior ?? null;
   const out = new Map();
   for (const [destId, base] of audio.profiles) {
     const prof = leaveOneOut ? profileWithout(base, id, audio.index) : base;
-    if (!(prof?.centroid && prof.members >= floor)) { out.set(destId, null); continue; }
-    let c = dot(row.emb, prof.centroid);
+    // S2: a small playlist with a family leans on the family's sound, and is judged from fewer members.
+    const lean = !!(prior && prof?.prior && prof.members < prior.under);
+    if (!(prof?.centroid && prof.members >= (lean ? Math.min(prior.minOwn, floor) : floor))) { out.set(destId, null); continue; }
+    let c = dot(row.emb, lean ? (priorCentroid(prof) ?? prof.centroid) : prof.centroid);
     // Several sounds (B1): the nearest of them counts too. Not on the
     // leave-one-out path, whose sounds would still hold the track itself.
     if (audio.centres && prof.centres && !leaveOneOut) {
@@ -8190,13 +8823,13 @@ function audioScores(track, space, { leaveOneOut = false, minMembers = null } = 
   }
   return out;
 }
-return { AUDIO_COMPONENT_VERSION, EARS, MIN_AUDIO_MEMBERS, audioIndex, audioProfileOf, profileWithout, CENTRES_DEFAULT, soundClusters, buildAudioProfiles, nearMix, NEAR_DEFAULT, audioScores };
+return { AUDIO_COMPONENT_VERSION, EARS, MIN_AUDIO_MEMBERS, audioIndex, audioProfileOf, profileWithout, PRIOR_DEFAULT, namedShareOf, namedSound, addPriors, CENTRES_DEFAULT, soundClusters, buildAudioProfiles, nearMix, NEAR_DEFAULT, audioScores };
 })();
 /* ---- web/audio/maest-run.mjs ---- */
 __mod["web/audio/maest-run.mjs"] = (function () {
 const { fillMaest, needsMaest } = __mod["core/audio/maest.mjs"];
 const { earCurrent, withEar } = __mod["core/audio/record.mjs"];
-const { NEAR_DEFAULT, CENTRES_DEFAULT } = __mod["core/intrinsic/audio.mjs"];
+const { NEAR_DEFAULT, CENTRES_DEFAULT, PRIOR_DEFAULT } = __mod["core/intrinsic/audio.mjs"];
 const { withTimeout, TRACK_TIMEOUT_MS, MODEL_TIMEOUT_MS } = __mod["core/audio/timeout.mjs"];
 // The laptop "second ear" run (WP-C1): give heard tracks a MAEST answer.
 //
@@ -8390,14 +9023,16 @@ function chosenEar(choice, records) {
 function scoreArms(records) {
   let any = false;
   for (const r of records?.values?.() ?? records ?? []) {
-    if (earCurrent(r, 'maest')) return ['maest', 'both', 'near', 'centres'];
+    if (earCurrent(r, 'maest')) return ['maest', 'both', 'near', 'centres', 'prior'];
     any = true;
   }
   // 'near' (ENGINE-REVIEW layer 1): the first ear scored against each
   // playlist's nearest heard tracks too. gate.mjs nearChoice decides it.
   // 'centres' (BUILD-8 B1): big mixed playlists scored by their nearest sound too.
   // gate.mjs centresChoice decides it.
-  return any ? ['near', 'centres'] : null;
+  // 'prior' (BUILD-8 S2): small playlists borrow their family's or name's sound.
+  // gate.mjs priorChoice decides it.
+  return any ? ['near', 'centres', 'prior'] : null;
 }
 
 /** The nearest-members setting the Score arm uses (core/intrinsic/audio.mjs NEAR_DEFAULT). */
@@ -8420,6 +9055,27 @@ function centresInUse(choice, ear = 'effnet') {
   return ear === 'effnet' && choice?.centres === true;
 }
 
+/** The borrowed-sound setting the Score arm uses (core/intrinsic/audio.mjs PRIOR_DEFAULT). */
+const PRIOR_SETTING = PRIOR_DEFAULT;
+
+/**
+ * May small playlists borrow their family's or their name's sound on File?
+ * First ear only. It touches only playlists under a dozen heard members, so it
+ * goes with near or centres.
+ *
+ * Unlike near and centres it is on *before* a Score run can judge it: a new
+ * account (no Score run yet, or too few held-out tracks in small playlists)
+ * is exactly the account whose playlists are all small, and the borrowed sound
+ * is general knowledge (the ear's named styles, the account's own families),
+ * not something fitted. Once a run can judge it, that run decides: `prior`
+ * true keeps it, a judged "not used" turns it off for that account.
+ */
+function priorInUse(choice, ear = 'effnet') {
+  if (ear !== 'effnet') return false;
+  if (!choice) return true;
+  return choice.prior === true || choice.priorDefault === true;
+}
+
 /** The Score card's line for nearest tracks, or '' when the run had no such arm. */
 function nearScoreText(w) {
   return w?.nearChoice?.text ?? '';
@@ -8435,7 +9091,7 @@ function maestScoreText(w, pc = x => (x == null ? '—' : `${Math.round(x * 1000
     + `; first ear: top-1 ${pc(w.top1)}, never-filed ${pc(w.neverFiled?.top1)}. `
     + `Placing with: ${c.ear === 'maest' ? 'the second ear' : c.ear === 'both' ? 'both ears' : 'the first ear'} (${c.reason ?? '—'})`;
 }
-return { MAEST_PER_RUN, createWorkerMaest, createMaestRunner, maestStatusText, chosenEar, scoreArms, NEAR_SETTING, nearInUse, CENTRES_SETTING, centresInUse, nearScoreText, maestScoreText };
+return { MAEST_PER_RUN, createWorkerMaest, createMaestRunner, maestStatusText, chosenEar, scoreArms, NEAR_SETTING, nearInUse, CENTRES_SETTING, centresInUse, PRIOR_SETTING, priorInUse, nearScoreText, maestScoreText };
 })();
 /* ---- core/audio/funnel.mjs ---- */
 __mod["core/audio/funnel.mjs"] = (function () {
@@ -8542,7 +9198,7 @@ const { measureWindows, needsDsp, DSP_VERSION } = __mod["core/audio/dsp/combine.
 const { LABEL_TYPES, AGREE_MIN, REVIEW_MIN, REVIEW_SIZE, LABELS_UI_KEY, CHECKS_KEY, readingsOf, checksFor, withVerdict, agreement, labelsShown, labelSoundVM, mergeSoundVM, withProfileEnergy, reviewSample, reviewVM, reviewHTML, seenOf, askFor, askText, askHTML, askProgress, ASK_SESSION_KEY } = __mod["web/audio/labels-view.mjs"];
 const { readDeepSettings, writeDeepSettings, deepListenAllowed, DEEP_SETTINGS_KEY, DEFAULT_DEEP_SETTINGS, DEEP_EARS, DEEP_TEXT, MAEST_MIN_MEMORY_GB } = __mod["web/audio/deep-settings.mjs"];
 const { readTable, clapIndex, clapHeard, findPrompt, suggestPrompts, soundsLike, nameGroup, libraryMean, confirmName, confirmedName, CLAP_SEARCH, CLAP_SEARCH_VERSION } = __mod["core/audio/clap-search.mjs"];
-const { createMaestRunner, createWorkerMaest, maestStatusText, chosenEar, scoreArms, maestScoreText, MAEST_PER_RUN, nearInUse, nearScoreText, NEAR_SETTING, centresInUse, CENTRES_SETTING } = __mod["web/audio/maest-run.mjs"];
+const { createMaestRunner, createWorkerMaest, maestStatusText, chosenEar, scoreArms, maestScoreText, MAEST_PER_RUN, nearInUse, nearScoreText, NEAR_SETTING, centresInUse, CENTRES_SETTING, priorInUse, PRIOR_SETTING } = __mod["web/audio/maest-run.mjs"];
 const { MAEST_FILE, MAEST_LABELS_FILE, needsMaest } = __mod["core/audio/maest.mjs"];
 const { needsBeatsFlagged, withBeats, BEAT_MODEL_FILE, BEATS_FILL_PER_RUN } = __mod["core/audio/dsp/beats.mjs"];
 const { needsKeyNet, KEYNET_MODEL_FILE, KEYNET_FILL_PER_RUN, KEYNET_VERSION } = __mod["core/audio/dsp/keynet.mjs"];
@@ -8551,7 +9207,7 @@ const { hearingFunnel, funnelText, funnelStages, funnelLines, FUNNEL_INSTEAD } =
 const { decodeTo48k, needsClap, CLAP_MODEL_FILE, CLAP_FILL_PER_RUN } = __mod["core/audio/clap.mjs"];
 // What the page's lazy audio bundle (docs/audio.js) exposes as `BetterfyAudio`.
 // One namespace so the template reaches core/audio through a single name.
-return { openAudioStore, AUDIO_DB, AUDIO_STORE, readAudioSettings, writeAudioSettings, defaultAudioSettings, connectionVerdict, scopeIds, SCOPES, DEFAULT_AUDIO_SETTINGS, AUDIO_SETTINGS_KEY, createAudioController, createWorkerEar, listenVM, profileVM, styleName, MISS_TEXT, DSP_FILL_PER_RUN, audioQueue, lookup, fetchPreview, decodeTo16k, analyseOne, MISS, validRecord, isCurrent, RECORD_VERSION, MODEL, MEL_VERSION, HEADS, summariseHeads, dspSoundVM, dspShown, bpmShown, keyShown, DSP_UI_DEFAULT, BPM_UI_DEFAULT, KEY_UI_DEFAULT, KEY_MIN_CONF, DSP_UI_KEY, measureWindows, needsDsp, DSP_VERSION, LABEL_TYPES, AGREE_MIN, REVIEW_MIN, REVIEW_SIZE, LABELS_UI_KEY, CHECKS_KEY, readingsOf, checksFor, withVerdict, agreement, labelsShown, labelSoundVM, mergeSoundVM, withProfileEnergy, reviewSample, reviewVM, reviewHTML, seenOf, askFor, askText, askHTML, askProgress, ASK_SESSION_KEY, readDeepSettings, writeDeepSettings, deepListenAllowed, DEEP_SETTINGS_KEY, DEFAULT_DEEP_SETTINGS, DEEP_EARS, DEEP_TEXT, MAEST_MIN_MEMORY_GB, readTable, clapIndex, clapHeard, findPrompt, suggestPrompts, soundsLike, nameGroup, libraryMean, confirmName, confirmedName, CLAP_SEARCH, CLAP_SEARCH_VERSION, createMaestRunner, createWorkerMaest, maestStatusText, chosenEar, scoreArms, maestScoreText, MAEST_PER_RUN, nearInUse, nearScoreText, NEAR_SETTING, centresInUse, CENTRES_SETTING, MAEST_FILE, MAEST_LABELS_FILE, needsMaest, needsBeatsFlagged, withBeats, BEAT_MODEL_FILE, BEATS_FILL_PER_RUN, needsKeyNet, KEYNET_MODEL_FILE, KEYNET_FILL_PER_RUN, KEYNET_VERSION, createTimer, timeDeps, summariseTimings, timingLine, timingReportLines, deviceClass, TIMING_STAGES, hearingFunnel, funnelText, funnelStages, funnelLines, FUNNEL_INSTEAD, decodeTo48k, needsClap, CLAP_MODEL_FILE, CLAP_FILL_PER_RUN };
+return { openAudioStore, AUDIO_DB, AUDIO_STORE, readAudioSettings, writeAudioSettings, defaultAudioSettings, connectionVerdict, scopeIds, SCOPES, DEFAULT_AUDIO_SETTINGS, AUDIO_SETTINGS_KEY, createAudioController, createWorkerEar, listenVM, profileVM, styleName, MISS_TEXT, DSP_FILL_PER_RUN, audioQueue, lookup, fetchPreview, decodeTo16k, analyseOne, MISS, validRecord, isCurrent, RECORD_VERSION, MODEL, MEL_VERSION, HEADS, summariseHeads, dspSoundVM, dspShown, bpmShown, keyShown, DSP_UI_DEFAULT, BPM_UI_DEFAULT, KEY_UI_DEFAULT, KEY_MIN_CONF, DSP_UI_KEY, measureWindows, needsDsp, DSP_VERSION, LABEL_TYPES, AGREE_MIN, REVIEW_MIN, REVIEW_SIZE, LABELS_UI_KEY, CHECKS_KEY, readingsOf, checksFor, withVerdict, agreement, labelsShown, labelSoundVM, mergeSoundVM, withProfileEnergy, reviewSample, reviewVM, reviewHTML, seenOf, askFor, askText, askHTML, askProgress, ASK_SESSION_KEY, readDeepSettings, writeDeepSettings, deepListenAllowed, DEEP_SETTINGS_KEY, DEFAULT_DEEP_SETTINGS, DEEP_EARS, DEEP_TEXT, MAEST_MIN_MEMORY_GB, readTable, clapIndex, clapHeard, findPrompt, suggestPrompts, soundsLike, nameGroup, libraryMean, confirmName, confirmedName, CLAP_SEARCH, CLAP_SEARCH_VERSION, createMaestRunner, createWorkerMaest, maestStatusText, chosenEar, scoreArms, maestScoreText, MAEST_PER_RUN, nearInUse, nearScoreText, NEAR_SETTING, centresInUse, CENTRES_SETTING, priorInUse, PRIOR_SETTING, MAEST_FILE, MAEST_LABELS_FILE, needsMaest, needsBeatsFlagged, withBeats, BEAT_MODEL_FILE, BEATS_FILL_PER_RUN, needsKeyNet, KEYNET_MODEL_FILE, KEYNET_FILL_PER_RUN, KEYNET_VERSION, createTimer, timeDeps, summariseTimings, timingLine, timingReportLines, deviceClass, TIMING_STAGES, hearingFunnel, funnelText, funnelStages, funnelLines, FUNNEL_INSTEAD, decodeTo48k, needsClap, CLAP_MODEL_FILE, CLAP_FILL_PER_RUN };
 })();
 /* ---- core/audio/infer.mjs ---- */
 __mod["core/audio/infer.mjs"] = (function () {
