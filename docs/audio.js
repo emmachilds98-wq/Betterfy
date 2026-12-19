@@ -5770,7 +5770,7 @@ __mod["core/ontology/genres.mjs"] = (function () {
 // unknown candidate, so a gap here costs recall, never data.
 
 /** Bumped whenever a genre is added, removed, re-parented or re-aliased. */
-const GENRE_ONTOLOGY_VERSION = '3.1.0';
+const GENRE_ONTOLOGY_VERSION = '3.2.0';
 
 /** @typedef {{parent: string|null, aliases?: string[], related?: string[], contradicts?: string[]}} GenreNode */
 
@@ -5855,8 +5855,8 @@ const GENRES = {
   // flags any alias the two vocabularies disagree about.
   'downtempo': { parent: 'electronic', aliases: ['trip hop', 'trip-hop', 'triphop', 'lounge'], related: ['ambient', 'hip-hop'] },
   'idm': { parent: 'electronic', aliases: ['intelligent dance music', 'braindance', 'glitch'] },
-  'electro': { parent: 'electronic', aliases: ['electro funk', 'electrofunk', 'miami bass'], related: ['hip-hop', 'electro-house'] },
-  'synthwave': { parent: 'electronic', aliases: ['retrowave', 'outrun', 'darksynth'] },
+  'electro': { parent: 'electronic', aliases: ['electro funk', 'electrofunk', 'miami bass', 'electroclash'], related: ['hip-hop', 'electro-house'] },
+  'synthwave': { parent: 'electronic', aliases: ['retrowave', 'outrun', 'darksynth', 'vaporwave', 'future funk'] },
   'synth-pop': { parent: 'electronic', aliases: ['synthpop', 'new wave', 'electropop', 'electro pop'], related: ['pop'] },
   'eurodance': { parent: 'electronic', aliases: ['euro dance', 'euro house', 'hands up'] },
 
@@ -5883,7 +5883,7 @@ const GENRES = {
   'rock': { parent: null, aliases: ['rock music', 'classic rock'] },
   'indie-rock': { parent: 'rock', aliases: ['indie', 'indie music'] },
   'alternative-rock': { parent: 'rock', aliases: ['alternative', 'alt rock', 'alternative music'] },
-  'punk': { parent: 'rock', aliases: ['punk rock'] },
+  'punk': { parent: 'rock', aliases: ['punk rock', 'emo', 'emo rock', 'midwest emo', 'emocore'] },
   'pop-punk': { parent: 'punk', aliases: ['poppunk'] },
   'hardcore-punk': { parent: 'punk', aliases: ['post hardcore', 'post-hardcore'], contradicts: ['hardcore'] },
   'metal': { parent: 'rock', aliases: ['heavy metal'] },
@@ -5893,7 +5893,7 @@ const GENRES = {
   'psychedelic-rock': { parent: 'rock', aliases: ['psych rock', 'psychedelic'] },
   'shoegaze': { parent: 'rock', aliases: ['dream pop', 'dreampop'] },
   'post-rock': { parent: 'rock', aliases: ['postrock', 'math rock'] },
-  'britpop': { parent: 'rock', aliases: ['brit pop'], related: ['indie-rock'] },
+  'britpop': { parent: 'rock', aliases: ['brit pop', 'madchester', 'baggy'], related: ['indie-rock'] },
   'grunge': { parent: 'rock', aliases: [] },
   'garage-rock': { parent: 'rock', aliases: ['garage punk'], contradicts: ['uk-garage'] },
 
@@ -5908,11 +5908,16 @@ const GENRES = {
   'jazz-funk': { parent: 'jazz', aliases: ['jazz fusion', 'fusion'], related: ['funk'] },
   'nu-jazz': { parent: 'jazz', aliases: ['broken beat', 'acid jazz'], related: ['downtempo'] },
 
-  'reggae': { parent: null, aliases: ['roots reggae'] },
+  'reggae': { parent: null, aliases: ['roots reggae', 'soca', 'calypso'] },
   'dub': { parent: 'reggae', aliases: ['dub music'] },
-  'dancehall': { parent: 'reggae', aliases: ['ragga'] },
-  'afrobeats': { parent: null, aliases: ['afrobeat', 'afro beats', 'amapiano'] },
-  'latin': { parent: null, aliases: ['latin music', 'reggaeton', 'salsa', 'bossa nova'] },
+  'dancehall': { parent: 'reggae', aliases: ['ragga', 'bashment', 'dancehall reggae'] },
+  'afrobeats': { parent: null, aliases: ['afrobeat', 'afro beats', 'amapiano', 'afropop', 'afro pop', 'highlife'] },
+  // 3.2.0: names people give playlists that fell through to no genre at all, so a
+  // new account's "Bashment", "Highlife" or "Soca" playlist had no family and no
+  // sound to borrow (S2). Aliases only, the same places the ear's Discogs styles
+  // already land (audio-vocab.mjs: Emo → punk, Highlife → afrobeats, Soca → Reggae's
+  // parent), so the CLAP prompt table needs no new genre.
+  'latin': { parent: null, aliases: ['latin music', 'reggaeton', 'salsa', 'bossa nova', 'cumbia', 'dembow', 'bachata', 'merengue', 'latin pop', 'urbano latino'] },
 
   'folk': { parent: null, aliases: ['folk music', 'singer songwriter', 'singer-songwriter'] },
   'country': { parent: null, aliases: ['country music', 'americana'] },

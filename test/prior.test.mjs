@@ -181,3 +181,17 @@ test('page: Score asks for the arm whenever something is heard; File borrows unt
   assert.equal(priorInUse({ ear: 'effnet', prior: true }, 'maest'), false);
   assert.equal(borrowedLine({}), null);
 });
+
+test('playlist names people use resolve to a genre, so a new account\'s playlists have a family and a name to borrow from', () => {
+  const names = ['Bashment', 'Afrobeats', 'Amapiano', 'Afropop', 'Highlife', 'Soca', 'Dembow', 'Cumbia', 'Reggaeton', 'UK Drill', 'Grime', 'Phonk',
+    'Hyperpop', 'Shoegaze', 'Emo', 'Pop Punk', 'Madchester', 'Vaporwave', 'Synthwave', 'Electroclash', 'Lo-fi', 'Jersey Club', 'Gqom',
+    'Footwork', 'Jungle', 'Liquid', 'Rollers', 'Garage', 'Bassline', 'Dubstep', 'Trance', 'Hardstyle', 'Deep House', 'Melodic Techno',
+    'Trip Hop', 'Neo Soul', 'Jazz Rap', 'Bossa Nova', 'Country', 'Folk', 'Classical', 'Indie', 'Ambient', 'Disco', 'Italo Disco'];
+  const miss = names.filter(n => !conceptsIn(n).length);
+  assert.deepEqual(miss, [], `no genre for: ${miss.join(', ')}`);
+  assert.deepEqual(conceptsIn('Bashment'), ['dancehall']);
+  assert.deepEqual(conceptsIn('Emo'), ['punk']);
+  // The names land where the ear's own Discogs styles already do, so a name's sound can be found.
+  for (const [name, style] of [['Emo', 'Rock---Emo'], ['Highlife', 'Folk, World, & Country---Highlife'], ['Vaporwave', 'Electronic---Vaporwave'], ['Bashment', 'Reggae---Dancehall']])
+    assert.equal(namedShareOf([[STYLE(style), 0.6]], conceptsIn(name)[0]), 1, name);
+});
